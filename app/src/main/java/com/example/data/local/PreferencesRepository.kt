@@ -1,0 +1,108 @@
+package com.example.data.local
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.AudioPresetType
+import com.example.data.model.HudConfig
+import com.example.ui.theme.ThemeMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.zayonDataStore: DataStore<Preferences> by preferencesDataStore(name = "zayon_prefs")
+
+class PreferencesRepository(private val context: Context) {
+
+    private object Keys {
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val AUDIO_PRESET = stringPreferencesKey("audio_preset")
+        val EQ_BANDS = stringPreferencesKey("eq_bands_csv")
+        val HUD_SHOW_FPS = booleanPreferencesKey("hud_show_fps")
+        val HUD_SHOW_TEMP = booleanPreferencesKey("hud_show_temp")
+        val HUD_SHOW_PING = booleanPreferencesKey("hud_show_ping")
+        val HUD_SHOW_BATTERY = booleanPreferencesKey("hud_show_battery")
+        val HUD_SHOW_RAM = booleanPreferencesKey("hud_show_ram")
+        val HUD_COMPACT = booleanPreferencesKey("hud_compact")
+        val LAST_BOOST_TIMESTAMP = stringPreferencesKey("last_boost_ts")
+        val BOOST_COUNT = intPreferencesKey("boost_count")
+    }
+
+    val themeMode: Flow<ThemeMode> = context.zayonDataStore.data.map { prefs ->
+        val raw = prefs[Keys.THEME_MODE] ?: ThemeMode.DARK.name
+        runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.DARK)
+    }
+
+    val dynamicColor: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.DYNAMIC_COLOR] ?: false
+    }
+
+    val audioPreset: Flow<AudioPresetType> = context.zayonDataStore.data.map { prefs ->
+        val raw = prefs[Keys.AUDIO_PRESET] ?: AudioPresetType.FOOTSTEPS.name
+        runCatching { AudioPresetType.valueOf(raw) }.getOrDefault(AudioPresetType.FOOTSTEPS)
+    }
+
+    val eqBands: Flow<List<Int>> = context.zayonDataStore.data.map { prefs ->
+        val csv = prefs[Keys.EQ_BANDS]
+        if (csv.isNullOrBlank()) {
+            AudioPresetType.FOOTSTEPS.bandLevels
+        } else {
+            val parsed = csv.split(",").mapNotNull { it.toIntOrNull() }
+            if (parsed.size == 5) parsed else AudioPresetType.FOOTSTEPS.bandLevels
+        }
+    }
+
+    val hudConfig: Flow<HudConfig> = context.zayonDataStore.data.map { prefs ->
+        HudConfig(
+            showFps = prefs[Keys.HUD_SHOW_FPS] ?: true,
+            showTemp = prefs[Keys.HUD_SHOW_TEMP] ?: true,
+            showPing = prefs[Keys.HUD_SHOW_PING] ?: true,
+            showBattery = prefs[Keys.HUD_SHOW_BATTERY] ?: true,
+            showRam = prefs[Keys.HUD_SHOW_RAM] ?: false,
+            compactMode = prefs[Keys.HUD_COMPACT] ?: false
+        )
+    }
+
+    val boostCount: Flow<Int> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.BOOST_COUNT] ?: 0
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.zayonDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setDynamicColor(enabled: Boolean) {
+        context.zayonDataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
+    }
+
+    suspend fun setAudioPreset(preset: AudioPresetType, bands: List<Int> = preset.bandLevels) {
+        context.zayonDataStore.edit {
+            it[Keys.AUDIO_PRESET] = preset.name
+            it[Keys.EQ_BANDS] = bands.joinToString(",")
+        }
+    }
+
+    suspend fun updateHudConfig(config: HudConfig) {
+        context.zayonDataStore.edit {
+            it[Keys.HUD_SHOW_FPS] = config.showFps
+            it[Keys.HUD_SHOW_TEMP] = config.showTemp
+            it[Keys.HUD_SHOW_PING] = config.showPing
+            it[Keys.HUD_SHOW_BATTERY] = config.showBattery
+            it[Keys.HUD_SHOW_RAM] = config.showRam
+            it[Keys.HUD_COMPACT] = config.compactMode
+        }
+    }
+
+    suspend fun recordBoost() {
+        context.zayonDataStore.edit {
+            val current = it[Keys.BOOST_COUNT] ?: 0
+            it[Keys.BOOST_COUNT] = current + 1
+            it[Keys.LAST_BOOST_TIMESTAMP] = System.currentTimeMillis().toString()
+        }
+    }
+}

@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Zayon Space</string>
+    <string name="nav_space">Espaço</string>
+    <string name="nav_lab">Game Lab</string>
+    <string name="nav_audio_hud">Áudio &amp; HUD</string>
+    <string name="nav_system">Sistema</string>
+    <string name="boost_now">Otimizar Agora</string>
+    <string name="boosting">Otimizando…</string>
+    <string name="add_game">Adicionar App</string>
+    <string name="launch_game">Iniciar Jogo</string>
+    <string name="empty_games_title">Nenhum jogo selecionado</string>
+    <string name="empty_games_hint">Toque em Adicionar App para incluir seus jogos e criar perfis personalizados.</string>
+</resources>

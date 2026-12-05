@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AudioPresetType
 import com.example.ui.components.FloatingHudPreview
+import com.example.ui.components.FloatingModMenuControlCard
 import com.example.ui.theme.ZayonMonoStyles
 import kotlin.math.roundToInt
 
@@ -267,6 +268,10 @@ fun AudioHudScreen(
                     }
                 }
             }
+        }
+
+        item(key = "floating_mod_menu_full") {
+            FloatingModMenuControlCard(showCrosshairQuickSetup = true)
         }
 
         item(key = "hud_config_card") {

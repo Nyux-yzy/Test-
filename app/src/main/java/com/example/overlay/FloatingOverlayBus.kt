@@ -1,0 +1,33 @@
+package com.example.overlay
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+data class FloatingOverlayState(
+    val isServiceRunning: Boolean = false,
+    val isMenuExpanded: Boolean = false,
+    val performanceMode: String = "Turbo Pro",
+    val focusModeEnabled: Boolean = true,
+    val touchBoostEnabled: Boolean = true,
+    val sensiX: Float = 1.25f,
+    val sensiY: Float = 1.45f,
+    val highDpiBoost: Boolean = false,
+    val reducedGraphicsScale: Float = 1.0f,
+    val activeGamePackage: String = "",
+    val crosshairEnabled: Boolean = false,
+    val crosshairStyle: CrosshairStyle = CrosshairStyle.CROSS,
+    val crosshairColor: CrosshairColorOption = CrosshairColorOption.CYAN,
+    val crosshairSizeDp: Float = 22f,
+    val audioPresetLabel: String = "Passos (FPS)"
+)
+
+object FloatingOverlayBus {
+    private val _state = MutableStateFlow(FloatingOverlayState())
+    val state: StateFlow<FloatingOverlayState> = _state.asStateFlow()
+
+    fun update(transform: (FloatingOverlayState) -> FloatingOverlayState) {
+        _state.update(transform)
+    }
+}

@@ -44,6 +44,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.ShizukuControlCard
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.ZayonMonoStyles
 
@@ -121,6 +122,10 @@ fun SystemScreen(
                     SpecRow("Otimizações realizadas", "${state.boostCount}x")
                 }
             }
+        }
+
+        item(key = "shizuku_card") {
+            ShizukuControlCard(showAdvancedControls = true)
         }
 
         item(key = "permissions_card") {

@@ -40,9 +40,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AudioPresetType
 import com.example.data.model.GameProfile
 import com.example.data.model.PerformanceMode
+import com.example.shizuku.ShizukuBridge
 import com.example.ui.components.GameAppIcon
 import com.example.ui.theme.ZayonMonoStyles
 
@@ -56,10 +58,14 @@ fun GameProfileSheet(
     onLaunch: (GameProfile) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
+    val maxSensi = if (shizukuStatus.isReady) 5.0f else 3.0f
+
     var selectedMode by remember(profile) { mutableStateOf(profile.modeEnum) }
     var targetFps by remember(profile) { mutableIntStateOf(profile.targetFps) }
     var resScale by remember(profile) { mutableIntStateOf(profile.resolutionScale) }
-    var touchSens by remember(profile) { mutableFloatStateOf(profile.touchSensitivity) }
+    var sensiX by remember(profile) { mutableFloatStateOf(profile.sensiX) }
+    var sensiY by remember(profile) { mutableFloatStateOf(profile.sensiY) }
     var aimStability by remember(profile) { mutableStateOf(profile.aimStability) }
     var focusMode by remember(profile) { mutableStateOf(profile.focusModeEnabled) }
     var audioPreset by remember(profile) { mutableStateOf(profile.audioPresetEnum) }
@@ -72,7 +78,9 @@ fun GameProfileSheet(
         performanceMode = selectedMode.name,
         targetFps = targetFps,
         resolutionScale = resScale,
-        touchSensitivity = touchSens,
+        touchSensitivity = ((sensiX + sensiY) / 2f),
+        sensiX = sensiX,
+        sensiY = sensiY,
         aimStability = aimStability,
         focusModeEnabled = focusMode,
         audioPreset = audioPreset.name
@@ -153,44 +161,114 @@ fun GameProfileSheet(
                 }
             }
 
-            // Resolution Scale
+            // Resolution Scale / Reduced Graphics
             Text(
-                text = "Qualidade de Renderização",
+                text = if (shizukuStatus.isReady) {
+                    "Gráficos Reduzidos (Shizuku Ativo)"
+                } else {
+                    "Qualidade de Renderização"
+                },
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(75, 85, 100).forEach { scale ->
+                listOf(50, 65, 75, 100).forEach { scale ->
                     FilterChip(
                         selected = resScale == scale,
                         onClick = { resScale = scale },
-                        label = { Text(if (scale == 100) "100% Nativo" else "$scale% Leve") }
+                        label = {
+                            Text(
+                                when (scale) {
+                                    100 -> "100% Nativo"
+                                    50 -> "50% Ultra Leve"
+                                    else -> "$scale% Reduzido"
+                                }
+                            )
+                        }
                     )
                 }
             }
 
-            // Touch Sensitivity
+            // Sensi X & Sensi Y
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Resposta & Sensibilidade Tátil",
+                    text = "Sensibilidade (Sensi X / Y)",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = String.format("%.2fx", touchSens),
+                    text = if (shizukuStatus.isReady) "Shizuku até 5.00x" else "Máx 3.00x",
+                    style = ZayonMonoStyles.metricSmall,
+                    color = if (shizukuStatus.isReady) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary
+                )
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    Triple("Padrão 1.0", 1.0f, 1.0f),
+                    Triple("Capa 1.8 / 2.6", 1.8f, 2.6f),
+                    Triple("Ultra 3.5 / 4.5", 3.5f, 4.5f)
+                ).forEach { (label, px, py) ->
+                    val targetX = px.coerceAtMost(maxSensi)
+                    val targetY = py.coerceAtMost(maxSensi)
+                    FilterChip(
+                        selected = kotlin.math.abs(sensiX - targetX) < 0.05f && kotlin.math.abs(sensiY - targetY) < 0.05f,
+                        onClick = {
+                            sensiX = targetX
+                            sensiY = targetY
+                        },
+                        label = { Text(label) }
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Sensi X (Horizontal)",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = String.format("%.2fx", sensiX),
                     style = ZayonMonoStyles.metricSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
             Slider(
-                value = touchSens,
-                onValueChange = { touchSens = it },
-                valueRange = 0.8f..2.0f,
-                modifier = Modifier.testTag("touch_sensitivity_slider")
+                value = sensiX.coerceIn(0.5f, maxSensi),
+                onValueChange = { sensiX = it },
+                valueRange = 0.5f..maxSensi,
+                modifier = Modifier.testTag("sensi_x_slider")
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Sensi Y (Vertical)",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = String.format("%.2fx", sensiY),
+                    style = ZayonMonoStyles.metricSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+            Slider(
+                value = sensiY.coerceIn(0.5f, maxSensi),
+                onValueChange = { sensiY = it },
+                valueRange = 0.5f..maxSensi,
+                modifier = Modifier.testTag("sensi_y_slider")
             )
 
             // Switches

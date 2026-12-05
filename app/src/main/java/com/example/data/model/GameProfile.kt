@@ -27,6 +27,8 @@ data class GameProfile(
     val targetFps: Int = 60,
     val resolutionScale: Int = 100,
     val touchSensitivity: Float = 1.25f,
+    val sensiX: Float = 1.25f,
+    val sensiY: Float = 1.45f,
     val aimStability: Boolean = true,
     val focusModeEnabled: Boolean = true,
     val audioPreset: String = AudioPresetType.FOOTSTEPS.name,

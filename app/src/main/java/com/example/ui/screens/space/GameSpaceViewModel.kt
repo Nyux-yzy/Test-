@@ -10,6 +10,8 @@ import com.example.data.model.InstalledAppInfo
 import com.example.engine.DeviceTelemetryEngine
 import com.example.engine.InstalledAppsScanner
 import com.example.engine.NetworkPingEngine
+import com.example.overlay.FloatingOverlayBus
+import com.example.shizuku.ShizukuBridge
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -172,6 +174,15 @@ class GameSpaceViewModel(
     fun saveProfile(profile: GameProfile) {
         viewModelScope.launch {
             gameRepository.saveProfile(profile)
+            preferencesRepository.setSensiXY(profile.sensiX, profile.sensiY)
+            FloatingOverlayBus.update {
+                it.copy(
+                    sensiX = profile.sensiX,
+                    sensiY = profile.sensiY,
+                    performanceMode = profile.modeEnum.label,
+                    focusModeEnabled = profile.focusModeEnabled
+                )
+            }
             _selectedProfile.value = null
         }
     }
@@ -179,9 +190,35 @@ class GameSpaceViewModel(
     fun launchGame(profile: GameProfile) {
         viewModelScope.launch {
             gameRepository.recordLaunch(profile.packageName)
+            preferencesRepository.setSensiXY(profile.sensiX, profile.sensiY)
+            val scaleFactor = profile.resolutionScale / 100f
+            val shizukuReady = ShizukuBridge.status.value.isReady
+            if (shizukuReady) {
+                ShizukuBridge.applyReducedGraphics(
+                    packageName = profile.packageName,
+                    scaleFactor = scaleFactor,
+                    performanceMode = profile.performanceMode != "ECO"
+                )
+                ShizukuBridge.applyHighSensitivity(
+                    sensiX = profile.sensiX,
+                    sensiY = profile.sensiY,
+                    highDpiBoost = FloatingOverlayBus.state.value.highDpiBoost
+                )
+            }
+            FloatingOverlayBus.update {
+                it.copy(
+                    sensiX = profile.sensiX,
+                    sensiY = profile.sensiY,
+                    activeGamePackage = profile.packageName,
+                    reducedGraphicsScale = scaleFactor,
+                    performanceMode = profile.modeEnum.label,
+                    focusModeEnabled = profile.focusModeEnabled
+                )
+            }
             val launched = appsScanner.launchPackage(profile.packageName)
             _launchFeedback.value = if (launched) {
-                "Perfil ${profile.modeEnum.label} (${profile.targetFps} FPS) aplicado para ${profile.appName}."
+                val shizukuSuffix = if (shizukuReady) " • Shizuku ON" else ""
+                "Perfil ${profile.modeEnum.label} (${profile.targetFps} FPS • X:${String.format("%.2f", profile.sensiX)} Y:${String.format("%.2f", profile.sensiY)}$shizukuSuffix) aplicado."
             } else {
                 "Não foi possível abrir ${profile.appName} neste dispositivo."
             }

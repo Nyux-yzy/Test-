@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -31,6 +32,10 @@ class PreferencesRepository(private val context: Context) {
         val HUD_COMPACT = booleanPreferencesKey("hud_compact")
         val LAST_BOOST_TIMESTAMP = stringPreferencesKey("last_boost_ts")
         val BOOST_COUNT = intPreferencesKey("boost_count")
+        val SENSI_X = floatPreferencesKey("sensi_x")
+        val SENSI_Y = floatPreferencesKey("sensi_y")
+        val REDUCED_GRAPHICS_SCALE = floatPreferencesKey("reduced_graphics_scale")
+        val HIGH_DPI_BOOST = booleanPreferencesKey("high_dpi_boost")
     }
 
     val themeMode: Flow<ThemeMode> = context.zayonDataStore.data.map { prefs ->
@@ -72,6 +77,22 @@ class PreferencesRepository(private val context: Context) {
         prefs[Keys.BOOST_COUNT] ?: 0
     }
 
+    val sensiX: Flow<Float> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.SENSI_X] ?: 1.25f
+    }
+
+    val sensiY: Flow<Float> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.SENSI_Y] ?: 1.45f
+    }
+
+    val reducedGraphicsScale: Flow<Float> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.REDUCED_GRAPHICS_SCALE] ?: 1.0f
+    }
+
+    val highDpiBoost: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.HIGH_DPI_BOOST] ?: false
+    }
+
     suspend fun setThemeMode(mode: ThemeMode) {
         context.zayonDataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
@@ -103,6 +124,20 @@ class PreferencesRepository(private val context: Context) {
             val current = it[Keys.BOOST_COUNT] ?: 0
             it[Keys.BOOST_COUNT] = current + 1
             it[Keys.LAST_BOOST_TIMESTAMP] = System.currentTimeMillis().toString()
+        }
+    }
+
+    suspend fun setSensiXY(x: Float, y: Float) {
+        context.zayonDataStore.edit {
+            it[Keys.SENSI_X] = x.coerceIn(0.5f, 5.0f)
+            it[Keys.SENSI_Y] = y.coerceIn(0.5f, 5.0f)
+        }
+    }
+
+    suspend fun setShizukuGraphicsConfig(scaleFactor: Float, highDpiBoost: Boolean) {
+        context.zayonDataStore.edit {
+            it[Keys.REDUCED_GRAPHICS_SCALE] = scaleFactor.coerceIn(0.35f, 1.0f)
+            it[Keys.HIGH_DPI_BOOST] = highDpiBoost
         }
     }
 }

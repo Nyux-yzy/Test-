@@ -55,6 +55,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.di.ZayonAppContainer
+import com.example.shizuku.ShizukuBridge
 import com.example.ui.navigation.ZayonDestination
 import com.example.ui.screens.audio.AudioHudScreen
 import com.example.ui.screens.audio.AudioHudViewModel
@@ -110,6 +111,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        ShizukuBridge.init(applicationContext)
         val container = ZayonAppContainer(applicationContext)
 
         setContent {

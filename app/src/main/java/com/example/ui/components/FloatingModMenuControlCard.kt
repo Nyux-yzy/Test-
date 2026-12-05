@@ -1,0 +1,381 @@
+package com.example.ui.components
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.PreferencesRepository
+import com.example.overlay.CrosshairColorOption
+import com.example.overlay.CrosshairStyle
+import com.example.overlay.FloatingOverlayBus
+import com.example.overlay.ZayonFloatingService
+import com.example.ui.theme.ZayonMonoStyles
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FloatingModMenuControlCard(
+    showCrosshairQuickSetup: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val overlayState by FloatingOverlayBus.state.collectAsStateWithLifecycle()
+    val prefs = remember(context) { PreferencesRepository(context.applicationContext) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        val sx = prefs.sensiX.first()
+        val sy = prefs.sensiY.first()
+        FloatingOverlayBus.update { it.copy(sensiX = sx, sensiY = sy) }
+    }
+
+    var canDrawOverlays by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    var pendingStartAfterNotif by remember { mutableStateOf(false) }
+
+    val notificationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        if (pendingStartAfterNotif && Settings.canDrawOverlays(context)) {
+            pendingStartAfterNotif = false
+            ZayonFloatingService.start(context, startExpanded = true)
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                canDrawOverlays = Settings.canDrawOverlays(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun launchOverlayOrRequestPermission() {
+        if (!Settings.canDrawOverlays(context)) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${context.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                pendingStartAfterNotif = true
+                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return
+            }
+        }
+
+        ZayonFloatingService.start(context, startExpanded = true)
+    }
+
+    val shape = RoundedCornerShape(22.dp)
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val secondaryColor = MaterialTheme.colorScheme.secondary
+
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 3.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .border(
+                width = 1.dp,
+                color = if (overlayState.isServiceRunning) secondaryColor.copy(alpha = 0.6f)
+                else MaterialTheme.colorScheme.outlineVariant,
+                shape = shape
+            )
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (overlayState.isServiceRunning) secondaryColor.copy(alpha = 0.16f)
+                            else primaryColor.copy(alpha = 0.14f)
+                        )
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Layers,
+                        contentDescription = null,
+                        tint = if (overlayState.isServiceRunning) secondaryColor else primaryColor
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        overlayState.isServiceRunning -> secondaryColor
+                                        canDrawOverlays -> primaryColor
+                                        else -> MaterialTheme.colorScheme.tertiary
+                                    }
+                                )
+                        )
+                        Text(
+                            text = when {
+                                overlayState.isServiceRunning -> "MOD MENU ATIVO SOBRE JOGOS"
+                                canDrawOverlays -> "PERMISSÃO DE SOBREPOSIÇÃO OK"
+                                else -> "REQUER SOBREPOSIÇÃO DE TELA"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (overlayState.isServiceRunning) secondaryColor else primaryColor
+                        )
+                    }
+                    Text(
+                        text = "Mod Menu Flutuante Zayon",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Bolha arrastável com FPS, Temp, Ping, Boost RAM, Equalizador e Mira Tática em cima de qualquer jogo.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (overlayState.isServiceRunning) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = { ZayonFloatingService.start(context, startExpanded = true) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("expand_floating_menu_button")
+                    ) {
+                        Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Abrir Painel")
+                    }
+
+                    OutlinedButton(
+                        onClick = { ZayonFloatingService.stop(context) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("stop_floating_menu_button")
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Encerrar")
+                    }
+                }
+            } else {
+                Button(
+                    onClick = { launchOverlayOrRequestPermission() },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (canDrawOverlays) secondaryColor else primaryColor,
+                        contentColor = if (canDrawOverlays) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("activate_floating_menu_button")
+                ) {
+                    Icon(
+                        imageVector = if (canDrawOverlays) Icons.Rounded.Layers else Icons.Rounded.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (canDrawOverlays) "Ativar Menu Flutuante" else "Permitir Sobrepor Outros Apps"
+                    )
+                }
+            }
+
+            if (showCrosshairQuickSetup) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Sensi X (Horizontal)",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = String.format("%.2fx", overlayState.sensiX),
+                        style = ZayonMonoStyles.metricSmall,
+                        color = primaryColor
+                    )
+                }
+                Slider(
+                    value = overlayState.sensiX,
+                    onValueChange = { newX ->
+                        FloatingOverlayBus.update { it.copy(sensiX = newX) }
+                        scope.launch { prefs.setSensiXY(newX, overlayState.sensiY) }
+                    },
+                    valueRange = 0.5f..3.0f,
+                    modifier = Modifier.testTag("card_sensi_x_slider")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Sensi Y (Vertical)",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = String.format("%.2fx", overlayState.sensiY),
+                        style = ZayonMonoStyles.metricSmall,
+                        color = secondaryColor
+                    )
+                }
+                Slider(
+                    value = overlayState.sensiY,
+                    onValueChange = { newY ->
+                        FloatingOverlayBus.update { it.copy(sensiY = newY) }
+                        scope.launch { prefs.setSensiXY(overlayState.sensiX, newY) }
+                    },
+                    valueRange = 0.5f..3.0f,
+                    modifier = Modifier.testTag("card_sensi_y_slider")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Mira Tática Centralizada",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Exibe retículo sem bloquear os toques no jogo",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = overlayState.crosshairEnabled,
+                        onCheckedChange = { enabled ->
+                            FloatingOverlayBus.update { it.copy(crosshairEnabled = enabled) }
+                            if (enabled && !overlayState.isServiceRunning && Settings.canDrawOverlays(context)) {
+                                ZayonFloatingService.start(context, startExpanded = false)
+                            }
+                        },
+                        modifier = Modifier.testTag("crosshair_toggle_switch")
+                    )
+                }
+
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CrosshairStyle.entries.forEach { style ->
+                        FilterChip(
+                            selected = overlayState.crosshairStyle == style,
+                            onClick = { FloatingOverlayBus.update { it.copy(crosshairStyle = style) } },
+                            label = { Text(style.label) }
+                        )
+                    }
+                }
+
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CrosshairColorOption.entries.forEach { opt ->
+                        FilterChip(
+                            selected = overlayState.crosshairColor == opt,
+                            onClick = { FloatingOverlayBus.update { it.copy(crosshairColor = opt) } },
+                            label = { Text(opt.label) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

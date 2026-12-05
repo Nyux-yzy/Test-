@@ -41,9 +41,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import android.provider.Settings
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,7 +53,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.GameProfile
 import com.example.data.model.PerformanceMode
+import com.example.overlay.ZayonFloatingService
+import com.example.ui.components.FloatingModMenuControlCard
 import com.example.ui.components.GameAppIcon
+import com.example.ui.components.ShizukuControlCard
 import com.example.ui.components.ZayonTelemetryHeroCard
 import com.example.ui.theme.ZayonMonoStyles
 
@@ -63,6 +68,7 @@ fun GameSpaceScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
 
     LaunchedEffect(state.launchFeedbackMessage) {
         val msg = state.launchFeedbackMessage
@@ -85,6 +91,14 @@ fun GameSpaceScreen(
                     lastBoostSummary = state.lastBoostSummary,
                     onBoostClick = viewModel::runBoost
                 )
+            }
+
+            item(key = "floating_mod_menu_card") {
+                FloatingModMenuControlCard(showCrosshairQuickSetup = false)
+            }
+
+            item(key = "shizuku_space_card") {
+                ShizukuControlCard(showAdvancedControls = true)
             }
 
             item(key = "games_header") {
@@ -153,7 +167,12 @@ fun GameSpaceScreen(
                                 GameProfileCard(
                                     profile = profile,
                                     onEditProfile = { viewModel.openProfileEditor(profile) },
-                                    onLaunch = { viewModel.launchGame(profile) },
+                                    onLaunch = {
+                                        if (Settings.canDrawOverlays(context)) {
+                                            ZayonFloatingService.start(context, startExpanded = false)
+                                        }
+                                        viewModel.launchGame(profile)
+                                    },
                                     onUnpin = { viewModel.unpinGame(profile.packageName) },
                                     modifier = Modifier.weight(1f)
                                 )
@@ -168,7 +187,12 @@ fun GameSpaceScreen(
                         GameProfileCard(
                             profile = profile,
                             onEditProfile = { viewModel.openProfileEditor(profile) },
-                            onLaunch = { viewModel.launchGame(profile) },
+                            onLaunch = {
+                                if (Settings.canDrawOverlays(context)) {
+                                    ZayonFloatingService.start(context, startExpanded = false)
+                                }
+                                viewModel.launchGame(profile)
+                            },
                             onUnpin = { viewModel.unpinGame(profile.packageName) }
                         )
                     }
@@ -296,7 +320,7 @@ private fun GameProfileCard(
                     accent = MaterialTheme.colorScheme.primary
                 )
                 ProfileTagBadge(
-                    text = "Toque ${String.format("%.2fx", profile.touchSensitivity)}",
+                    text = "X ${String.format("%.2f", profile.sensiX)} • Y ${String.format("%.2f", profile.sensiY)}",
                     accent = MaterialTheme.colorScheme.secondary
                 )
             }

@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -61,6 +62,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.PreferencesRepository
 import com.example.overlay.FloatingOverlayBus
+import com.example.overlay.TouchAreaMode
+import com.example.overlay.ZayonDragAccessibilityService
 import com.example.overlay.ZayonFloatingService
 import com.example.shizuku.ShizukuBridge
 import com.example.ui.components.FloatingModMenuControlCard
@@ -83,6 +86,7 @@ fun ZayonTouchScreen(
     val prefs = remember(context) { PreferencesRepository(context.applicationContext) }
     val overlayState by FloatingOverlayBus.state.collectAsStateWithLifecycle()
     val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
+    val accessibilityReady by ZayonDragAccessibilityService.isConnected.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -256,6 +260,39 @@ fun ZayonTouchScreen(
                             modifier = Modifier.testTag("touch_sensi_y_slider")
                         )
 
+                        // Área selecionada (Módulo Zayon Touch Engine)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Área selecionada",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = overlayState.touchAreaMode.label,
+                                    style = ZayonMonoStyles.metricSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TouchAreaMode.entries.forEach { mode ->
+                                    FilterChip(
+                                        selected = overlayState.touchAreaMode == mode,
+                                        onClick = {
+                                            FloatingOverlayBus.update { it.copy(touchAreaMode = mode) }
+                                            scope.launch { prefs.setTouchAreaMode(mode) }
+                                        },
+                                        label = { Text(mode.label) },
+                                        modifier = Modifier.testTag("touch_area_${mode.name.lowercase()}")
+                                    )
+                                }
+                            }
+                        }
+
                         // Modo Drag (Puxar Capa) & Ajustes de Drag
                         Surface(
                             shape = RoundedCornerShape(16.dp),
@@ -357,6 +394,30 @@ fun ZayonTouchScreen(
                                     Spacer(Modifier.width(8.dp))
                                     Text("Abrir Ajustes de Drag na Tela")
                                 }
+
+                                val motorActive = shizukuStatus.isReady || accessibilityReady
+                                if (motorActive) {
+                                    Text(
+                                        text = if (shizukuStatus.isReady) {
+                                            "✓ Motor de Drag ativo via Shizuku-Next (toque no círculo puxa a mira)"
+                                        } else {
+                                            "✓ Motor de Drag ativo via Acessibilidade (toque no círculo puxa a mira)"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = ZayonEmerald
+                                    )
+                                } else {
+                                    OutlinedButton(
+                                        onClick = { ZayonDragAccessibilityService.openAccessibilitySettings(context) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(44.dp)
+                                            .testTag("touch_enable_drag_accessibility_btn")
+                                    ) {
+                                        Text("Ativar Motor do Drag (Acessibilidade)")
+                                    }
+                                }
                             }
                         }
 
@@ -365,7 +426,8 @@ fun ZayonTouchScreen(
                             sensiX = clampedX,
                             sensiY = clampedY,
                             dragBoostEnabled = overlayState.dragBoostEnabled,
-                            dragBoostIntensity = clampedDrag
+                            dragBoostIntensity = clampedDrag,
+                            touchAreaMode = overlayState.touchAreaMode
                         )
 
                         // Apply / Reset buttons
@@ -498,18 +560,22 @@ private fun SensiLiveTestPad(
     sensiX: Float,
     sensiY: Float,
     dragBoostEnabled: Boolean,
-    dragBoostIntensity: Float
+    dragBoostIntensity: Float,
+    touchAreaMode: TouchAreaMode
 ) {
     var cursorOffsetX by remember { mutableFloatStateOf(0f) }
     var cursorOffsetY by remember { mutableFloatStateOf(0f) }
     var lastRawDx by remember { mutableFloatStateOf(0f) }
     var lastRawDy by remember { mutableFloatStateOf(0f) }
+    var insideSelectedArea by remember { mutableStateOf(true) }
 
     val primary = MaterialTheme.colorScheme.primary
-    val isUpwardDrag = dragBoostEnabled && lastRawDy < 0f
+    val isUpwardDrag = insideSelectedArea && dragBoostEnabled && lastRawDy < 0f
     val activeDragMult = if (isUpwardDrag) dragBoostIntensity else 1.0f
-    val boostedDx = lastRawDx * sensiX
-    val boostedDy = lastRawDy * sensiY * activeDragMult
+    val areaSensiX = if (insideSelectedArea) sensiX else 1.0f
+    val areaSensiY = if (insideSelectedArea) sensiY else 1.0f
+    val boostedDx = lastRawDx * areaSensiX
+    val boostedDy = lastRawDy * areaSensiY * activeDragMult
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
@@ -517,12 +583,14 @@ private fun SensiLiveTestPad(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = if (dragBoostEnabled) "Teste ao Vivo (Arraste p/ cima = Drag)" else "Área de Teste ao Vivo (Deslize o dedo)",
+                text = if (dragBoostEnabled) "Teste ao Vivo (${touchAreaMode.label})" else "Área de Teste (${touchAreaMode.label})",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = if (isUpwardDrag) {
+                text = if (!insideSelectedArea) {
+                    "FORA DA ÁREA 1.0x"
+                } else if (isUpwardDrag) {
                     String.format("DRAG %.1fx • ΔY %.0f", dragBoostIntensity, boostedDy)
                 } else {
                     String.format("ΔX %.0f • ΔY %.0f", boostedDx, boostedDy)
@@ -543,31 +611,61 @@ private fun SensiLiveTestPad(
                     if (isUpwardDrag) ZayonEmerald.copy(alpha = 0.65f) else Color(0xFF223346),
                     RoundedCornerShape(16.dp)
                 )
-                .pointerInput(sensiX, sensiY, dragBoostEnabled, dragBoostIntensity) {
+                .pointerInput(sensiX, sensiY, dragBoostEnabled, dragBoostIntensity, touchAreaMode) {
                     detectDragGestures(
+                        onDragStart = { startOffset ->
+                            insideSelectedArea = when (touchAreaMode) {
+                                TouchAreaMode.FULL_SCREEN -> true
+                                TouchAreaMode.LEFT_SIDE -> startOffset.x <= size.width / 2f
+                                TouchAreaMode.RIGHT_SIDE -> startOffset.x >= size.width / 2f
+                            }
+                        },
                         onDragEnd = {
                             cursorOffsetX = 0f
                             cursorOffsetY = 0f
+                            insideSelectedArea = true
                         },
                         onDragCancel = {
                             cursorOffsetX = 0f
                             cursorOffsetY = 0f
+                            insideSelectedArea = true
                         }
                     ) { change, dragAmount ->
                         change.consume()
                         lastRawDx = dragAmount.x
                         lastRawDy = dragAmount.y
-                        val yBoost = if (dragBoostEnabled && dragAmount.y < 0f) dragBoostIntensity else 1.0f
+                        val sx = if (insideSelectedArea) sensiX else 1.0f
+                        val sy = if (insideSelectedArea) sensiY else 1.0f
+                        val yBoost = if (insideSelectedArea && dragBoostEnabled && dragAmount.y < 0f) dragBoostIntensity else 1.0f
                         val halfW = (size.width / 2f) - 18f
                         val halfH = (size.height / 2f) - 18f
-                        cursorOffsetX = (cursorOffsetX + dragAmount.x * sensiX).coerceIn(-halfW, halfW)
-                        cursorOffsetY = (cursorOffsetY + dragAmount.y * sensiY * yBoost).coerceIn(-halfH, halfH)
+                        cursorOffsetX = (cursorOffsetX + dragAmount.x * sx).coerceIn(-halfW, halfW)
+                        cursorOffsetY = (cursorOffsetY + dragAmount.y * sy * yBoost).coerceIn(-halfH, halfH)
                     }
                 }
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val cx = size.width / 2f
                 val cy = size.height / 2f
+
+                when (touchAreaMode) {
+                    TouchAreaMode.LEFT_SIDE -> {
+                        drawRect(
+                            color = primary.copy(alpha = 0.09f),
+                            topLeft = Offset.Zero,
+                            size = androidx.compose.ui.geometry.Size(cx, size.height)
+                        )
+                    }
+                    TouchAreaMode.RIGHT_SIDE -> {
+                        drawRect(
+                            color = primary.copy(alpha = 0.09f),
+                            topLeft = Offset(cx, 0f),
+                            size = androidx.compose.ui.geometry.Size(cx, size.height)
+                        )
+                    }
+                    TouchAreaMode.FULL_SCREEN -> Unit
+                }
+
                 drawLine(Color(0xFF172330), Offset(cx, 0f), Offset(cx, size.height), strokeWidth = 1.dp.toPx())
                 drawLine(Color(0xFF172330), Offset(0f, cy), Offset(size.width, cy), strokeWidth = 1.dp.toPx())
 

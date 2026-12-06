@@ -175,6 +175,14 @@ object ShizukuBridge {
             bindIfAuthorized()
             return
         }
+        val shouldShowRationale = runCatching { Shizuku.shouldShowRequestPermissionRationale() }.getOrDefault(false)
+        if (shouldShowRationale) {
+            _status.update {
+                it.copy(lastCommandResult = "Autorize o acesso nas configurações do Shizuku-Next.")
+            }
+            appContext?.let { openShizukuApp(it) }
+            return
+        }
         runCatching {
             Shizuku.requestPermission(REQUEST_CODE_SHIZUKU)
         }.onFailure { err ->
@@ -394,5 +402,22 @@ object ShizukuBridge {
 
         _status.update { it.copy(lastCommandResult = result) }
         result
+    }
+
+    suspend fun injectDragSwipe(
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        durationMs: Int
+    ): Boolean = withContext(Dispatchers.IO) {
+        val service = privilegedService ?: run {
+            bindIfAuthorized()
+            return@withContext false
+        }
+        runCatching {
+            val res = service.injectDragSwipe(startX, startY, endX, endY, durationMs)
+            res == "OK" || res.startsWith("SHELL:")
+        }.getOrDefault(false)
     }
 }

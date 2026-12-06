@@ -1,5 +1,9 @@
 package com.example.ui.screens.space
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -44,9 +48,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -104,7 +108,16 @@ fun ZayonSpaceConsoleScreen(
     val overlayState by FloatingOverlayBus.state.collectAsStateWithLifecycle()
     val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val activity = remember(context) { context.findZayonActivity() }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    DisposableEffect(activity) {
+        val prevOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        onDispose {
+            activity?.requestedOrientation = prevOrientation
+        }
+    }
 
     var activeTab by remember { mutableStateOf(ConsoleRailTab.GAMES) }
     var selectedPackage by remember { mutableStateOf("") }
@@ -157,6 +170,7 @@ fun ZayonSpaceConsoleScreen(
             .background(Color(0xFF05070A))
     ) {
         val isCompactPortrait = maxWidth < 540.dp
+        val isShortLandscape = maxHeight < 420.dp
 
         Row(modifier = Modifier.fillMaxSize()) {
             // Left Vertical Sidebar Rail matching Screenshot 2
@@ -237,8 +251,11 @@ fun ZayonSpaceConsoleScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(horizontal = if (isCompactPortrait) 12.dp else 22.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(
+                        horizontal = if (isCompactPortrait) 12.dp else 22.dp,
+                        vertical = if (isShortLandscape) 8.dp else 14.dp
+                    ),
+                verticalArrangement = Arrangement.spacedBy(if (isShortLandscape) 8.dp else 14.dp)
             ) {
                 // Top Header Bar matching Screenshot 2
                 Row(
@@ -345,6 +362,7 @@ fun ZayonSpaceConsoleScreen(
                                             profile = game,
                                             isSelected = isSelected,
                                             isCompact = isCompactPortrait,
+                                            isShortLandscape = isShortLandscape,
                                             onSelect = { selectedPackage = game.packageName },
                                             onEdit = { viewModel.openProfileEditor(game) }
                                         )
@@ -356,7 +374,7 @@ fun ZayonSpaceConsoleScreen(
                                             color = Color(0xFF0B1016),
                                             modifier = Modifier
                                                 .width(120.dp)
-                                                .height(if (isCompactPortrait) 180.dp else 166.dp)
+                                                .height(if (isCompactPortrait) 180.dp else if (isShortLandscape) 136.dp else 166.dp)
                                                 .border(1.dp, Color(0xFF1D2C3D), RoundedCornerShape(22.dp))
                                         ) {
                                             Column(
@@ -525,6 +543,7 @@ private fun ConsoleGameShowcaseCard(
     profile: GameProfile,
     isSelected: Boolean,
     isCompact: Boolean,
+    isShortLandscape: Boolean,
     onSelect: () -> Unit,
     onEdit: () -> Unit
 ) {
@@ -532,7 +551,7 @@ private fun ConsoleGameShowcaseCard(
     Box(
         modifier = Modifier
             .width(if (isCompact) 220.dp else 265.dp)
-            .height(if (isCompact) 180.dp else 166.dp)
+            .height(if (isCompact) 180.dp else if (isShortLandscape) 136.dp else 166.dp)
             .clip(shape)
             .background(Color(0xFF0C1219))
             .border(
@@ -776,4 +795,10 @@ private fun DockMetric(label: String, value: String, valueColor: Color) {
             color = valueColor
         )
     }
+}
+
+private tailrec fun Context.findZayonActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findZayonActivity()
+    else -> null
 }

@@ -13,6 +13,7 @@ import com.example.data.model.AudioPresetType
 import com.example.data.model.HudConfig
 import com.example.data.model.TexturaLeveConfig
 import com.example.data.model.TextureDetailLevel
+import com.example.overlay.TouchAreaMode
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -41,6 +42,7 @@ class PreferencesRepository(private val context: Context) {
         val DRAG_PERCENT = intPreferencesKey("drag_percent")
         val DRAG_CIRCLE_SIZE_DP = intPreferencesKey("drag_circle_size_dp")
         val DRAG_CIRCLE_OPACITY = intPreferencesKey("drag_circle_opacity")
+        val TOUCH_AREA_MODE = stringPreferencesKey("touch_area_mode")
         val REDUCED_GRAPHICS_SCALE = floatPreferencesKey("reduced_graphics_scale")
         val AUTO_GAME_SPACE_MODE = booleanPreferencesKey("auto_game_space_mode")
         val AUTO_EXPAND_ON_GAME_OPEN = booleanPreferencesKey("auto_expand_on_game_open")
@@ -119,6 +121,11 @@ class PreferencesRepository(private val context: Context) {
 
     val dragCircleOpacity: Flow<Int> = context.zayonDataStore.data.map { prefs ->
         (prefs[Keys.DRAG_CIRCLE_OPACITY] ?: 40).coerceIn(10, 100)
+    }
+
+    val touchAreaMode: Flow<TouchAreaMode> = context.zayonDataStore.data.map { prefs ->
+        val raw = prefs[Keys.TOUCH_AREA_MODE] ?: TouchAreaMode.FULL_SCREEN.name
+        runCatching { TouchAreaMode.valueOf(raw) }.getOrDefault(TouchAreaMode.FULL_SCREEN)
     }
 
     val reducedGraphicsScale: Flow<Float> = context.zayonDataStore.data.map { prefs ->
@@ -222,6 +229,12 @@ class PreferencesRepository(private val context: Context) {
             it[Keys.DRAG_BOOST_INTENSITY] = intensity
             it[Keys.DRAG_CIRCLE_SIZE_DP] = safeSize
             it[Keys.DRAG_CIRCLE_OPACITY] = safeOpacity
+        }
+    }
+
+    suspend fun setTouchAreaMode(mode: TouchAreaMode) {
+        context.zayonDataStore.edit {
+            it[Keys.TOUCH_AREA_MODE] = mode.name
         }
     }
 

@@ -5,6 +5,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
+enum class TouchAreaMode(val label: String) {
+    FULL_SCREEN("Tela inteira"),
+    LEFT_SIDE("Lado esquerdo"),
+    RIGHT_SIDE("Lado direito")
+}
+
 data class FloatingOverlayState(
     val isServiceRunning: Boolean = false,
     val isBubbleVisible: Boolean = false,
@@ -23,6 +29,7 @@ data class FloatingOverlayState(
     val dragCircleOpacity: Int = 40,
     val dragCirclePosX: Int = Int.MIN_VALUE,
     val dragCirclePosY: Int = Int.MIN_VALUE,
+    val touchAreaMode: TouchAreaMode = TouchAreaMode.FULL_SCREEN,
     val sensiX: Float = 1.25f,
     val sensiY: Float = 1.45f,
     val reducedGraphicsScale: Float = 1.0f,

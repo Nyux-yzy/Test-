@@ -11,4 +11,5 @@ interface IZayonPrivilegedService {
     String applyTexturaLeve(String packageName, float downscaleFactor, boolean crispPixels, boolean steppedDistance, boolean performanceMode, float sensiX, float sensiY, boolean touchBoost, boolean preserveSensiAndHud, boolean forceGpu) = 7;
     String forceGpuGraphics(String packageName, float lodScale, boolean forceAngleVulkan, boolean performanceMode) = 8;
     String applyDragCurve(float sensiX, float sensiY, boolean dragEnabled, float dragIntensity, boolean touchBoost) = 9;
+    String injectDragSwipe(float startX, float startY, float endX, float endY, int durationMs) = 10;
 }

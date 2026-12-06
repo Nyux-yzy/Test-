@@ -17,6 +17,7 @@ import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -319,12 +320,15 @@ class ZayonDragStepperSlider(
 
 /**
  * Translucent on-screen "Círculo de Drag" zone positioned over the fire/aim button.
- * Draggable while editing in "AJUSTES DE DRAG", non-blocking pass-through during gameplay.
+ * - In edit mode (`isEditMode = true`): draggable to reposition over the fire button.
+ * - In gameplay (`isAssistEnabled = true`): intercepts touches inside the ring and triggers
+ *   the amplified upward Drag swipe directly into the game underneath.
  */
 @SuppressLint("ClickableViewAccessibility")
 class ZayonDragCircleView(
     context: Context,
-    private val onDragCircle: (dx: Int, dy: Int) -> Unit
+    private val onDragCircle: (dx: Int, dy: Int) -> Unit,
+    private val onTriggerDragAssist: (startX: Float, startY: Float, initialDx: Float, initialDy: Float) -> Unit = { _, _, _, _ -> }
 ) : View(context) {
 
     private val density = context.resources.displayMetrics.density
@@ -348,11 +352,21 @@ class ZayonDragCircleView(
             invalidate()
         }
 
+    var isAssistEnabled: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
+    }
+    private val pulsePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = DRAG_ICE_CYAN
     }
 
     private var downRawX = 0f
@@ -360,37 +374,94 @@ class ZayonDragCircleView(
     private var lastUsedRawX = 0f
     private var lastUsedRawY = 0f
     private var moved = false
+    private var assistTriggered = false
+    private var pulseStartMs = 0L
+
+    private val pendingAssistRunnable = Runnable {
+        if (!isEditMode && isAssistEnabled && dragPercent > 0 && !assistTriggered) {
+            fireAssist(lastUsedRawX - downRawX, lastUsedRawY - downRawY)
+        }
+    }
+
+    private fun fireAssist(dx: Float, dy: Float) {
+        if (assistTriggered) return
+        assistTriggered = true
+        removeCallbacks(pendingAssistRunnable)
+        pulseStartMs = System.currentTimeMillis()
+        invalidate()
+        onTriggerDragAssist(downRawX, downRawY, dx, dy)
+    }
 
     init {
         setOnTouchListener { _, event ->
-            if (!isEditMode) return@setOnTouchListener false
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downRawX = event.rawX
-                    downRawY = event.rawY
-                    lastUsedRawX = event.rawX
-                    lastUsedRawY = event.rawY
-                    moved = false
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    if (!moved && hypot(event.rawX - downRawX, event.rawY - downRawY) > touchSlop) {
-                        moved = true
+            if (isEditMode) {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downRawX = event.rawX
+                        downRawY = event.rawY
                         lastUsedRawX = event.rawX
                         lastUsedRawY = event.rawY
+                        moved = false
+                        true
                     }
-                    if (moved) {
-                        val dx = (event.rawX - lastUsedRawX).roundToInt()
-                        val dy = (event.rawY - lastUsedRawY).roundToInt()
-                        if (dx != 0 || dy != 0) {
-                            lastUsedRawX += dx
-                            lastUsedRawY += dy
-                            onDragCircle(dx, dy)
+                    MotionEvent.ACTION_MOVE -> {
+                        if (!moved && hypot(event.rawX - downRawX, event.rawY - downRawY) > touchSlop) {
+                            moved = true
+                            lastUsedRawX = event.rawX
+                            lastUsedRawY = event.rawY
                         }
+                        if (moved) {
+                            val dx = (event.rawX - lastUsedRawX).roundToInt()
+                            val dy = (event.rawY - lastUsedRawY).roundToInt()
+                            if (dx != 0 || dy != 0) {
+                                lastUsedRawX += dx
+                                lastUsedRawY += dy
+                                onDragCircle(dx, dy)
+                            }
+                        }
+                        true
                     }
-                    true
+                    else -> true
                 }
-                else -> true
+            } else if (isAssistEnabled && dragPercent > 0) {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        val cx = width / 2f
+                        val cy = height / 2f
+                        val hitR = (min(width, height) / 2f) + 4f * density
+                        if (hypot(event.x - cx, event.y - cy) > hitR) {
+                            return@setOnTouchListener false
+                        }
+                        downRawX = event.rawX
+                        downRawY = event.rawY
+                        lastUsedRawX = event.rawX
+                        lastUsedRawY = event.rawY
+                        assistTriggered = false
+                        removeCallbacks(pendingAssistRunnable)
+                        postDelayed(pendingAssistRunnable, 24L)
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        lastUsedRawX = event.rawX
+                        lastUsedRawY = event.rawY
+                        val dx = event.rawX - downRawX
+                        val dy = event.rawY - downRawY
+                        if (!assistTriggered && (abs(dx) >= 6f * density || abs(dy) >= 6f * density)) {
+                            fireAssist(dx, dy)
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        removeCallbacks(pendingAssistRunnable)
+                        if (!assistTriggered && event.actionMasked == MotionEvent.ACTION_UP) {
+                            fireAssist(lastUsedRawX - downRawX, lastUsedRawY - downRawY)
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            } else {
+                false
             }
         }
     }
@@ -407,17 +478,21 @@ class ZayonDragCircleView(
         val r = (min(w, h) / 2f) - 2.5f * density
         if (r <= 4f) return
 
-        fillPaint.color = if (isEditMode) 0xFF38BDF8.toInt() else 0xFF94A3B8.toInt()
+        fillPaint.color = when {
+            isEditMode -> 0xFF38BDF8.toInt()
+            isAssistEnabled -> 0xFF38BDF8.toInt()
+            else -> 0xFF94A3B8.toInt()
+        }
         fillPaint.alpha = (opacityFraction * (if (isEditMode) 48f else 28f)).roundToInt().coerceIn(8, 120)
         canvas.drawCircle(cx, cy, r, fillPaint)
 
-        ringPaint.color = if (isEditMode) DRAG_ICE_CYAN else 0xFFE2E8F0.toInt()
+        ringPaint.color = if (isEditMode || isAssistEnabled) DRAG_ICE_CYAN else 0xFFE2E8F0.toInt()
         ringPaint.strokeWidth = (if (isEditMode) 2.2f else 1.5f) * density
         ringPaint.alpha = (opacityFraction * 220f).roundToInt().coerceIn(28, 255)
         canvas.drawCircle(cx, cy, r, ringPaint)
 
         // Subtle inner guide cross + upward drag chevron
-        guidePaint.color = if (isEditMode) DRAG_ICE_CYAN else 0xFFE2E8F0.toInt()
+        guidePaint.color = if (isEditMode || isAssistEnabled) DRAG_ICE_CYAN else 0xFFE2E8F0.toInt()
         guidePaint.strokeWidth = 1.2f * density
         guidePaint.alpha = (opacityFraction * 135f).roundToInt().coerceIn(16, 180)
         val crossLen = r * 0.18f
@@ -430,6 +505,19 @@ class ZayonDragCircleView(
             canvas.drawLine(cx - chevW, arcY + chevW * 0.7f, cx, arcY, guidePaint)
             canvas.drawLine(cx + chevW, arcY + chevW * 0.7f, cx, arcY, guidePaint)
         }
+
+        if (pulseStartMs > 0L) {
+            val elapsed = System.currentTimeMillis() - pulseStartMs
+            if (elapsed in 0..180L) {
+                val p = 1f - (elapsed / 180f)
+                pulsePaint.strokeWidth = 3f * density
+                pulsePaint.alpha = (p * 230f).roundToInt().coerceIn(0, 255)
+                canvas.drawCircle(cx, cy, r * (0.85f + 0.14f * (1f - p)), pulsePaint)
+                postInvalidateOnAnimation()
+            } else {
+                pulseStartMs = 0L
+            }
+        }
     }
 }
 
@@ -440,9 +528,16 @@ class ZayonDragAdjustPanelController(
     private val circleSizeValueTv: TextView,
     private val circleSizeSlider: ZayonDragStepperSlider,
     private val opacityValueTv: TextView,
-    private val opacitySlider: ZayonDragStepperSlider
+    private val opacitySlider: ZayonDragStepperSlider,
+    private val motorStatusTv: TextView
 ) {
-    fun sync(dragPercent: Int, circleSizeDp: Int, opacityPercent: Int) {
+    fun sync(
+        dragPercent: Int,
+        circleSizeDp: Int,
+        opacityPercent: Int,
+        shizukuReady: Boolean,
+        accessibilityReady: Boolean
+    ) {
         val safePct = dragPercent.coerceIn(0, 100)
         val safeSize = circleSizeDp.coerceIn(60, 220)
         val safeOpacity = opacityPercent.coerceIn(10, 100)
@@ -452,6 +547,24 @@ class ZayonDragAdjustPanelController(
         circleSizeSlider.currentValue = safeSize
         opacityValueTv.text = "${safeOpacity}%"
         opacitySlider.currentValue = safeOpacity
+
+        when {
+            shizukuReady -> {
+                motorStatusTv.text = "✓ Motor Shizuku-Next ativo • Toque no círculo puxa a mira"
+                motorStatusTv.setTextColor(0xFF34D399.toInt())
+                motorStatusTv.isClickable = false
+            }
+            accessibilityReady -> {
+                motorStatusTv.text = "✓ Motor Acessibilidade ativo • Toque no círculo puxa a mira"
+                motorStatusTv.setTextColor(0xFF34D399.toInt())
+                motorStatusTv.isClickable = false
+            }
+            else -> {
+                motorStatusTv.text = "⚠ Ativar Motor Drag (Acessibilidade / Shizuku)"
+                motorStatusTv.setTextColor(0xFFFBBF24.toInt())
+                motorStatusTv.isClickable = true
+            }
+        }
     }
 }
 
@@ -468,7 +581,8 @@ fun buildZayonDragAdjustPanel(
     onCircleSizeChanged: (Int) -> Unit,
     onOpacityChanged: (Int) -> Unit,
     onClosePanel: () -> Unit,
-    onConfirmPanel: () -> Unit
+    onConfirmPanel: () -> Unit,
+    onOpenMotorSettings: () -> Unit
 ): ZayonDragAdjustPanelController {
     val density = context.resources.displayMetrics.density
     fun dp(v: Int): Int = (v * density).roundToInt()
@@ -626,12 +740,23 @@ fun buildZayonDragAdjustPanel(
         onChanged = onOpacityChanged
     )
 
+    val motorStatusTv = TextView(context).apply {
+        text = "⚠ Ativar Motor Drag (Acessibilidade / Shizuku)"
+        setTextColor(0xFFFBBF24.toInt())
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+        typeface = bodyFont ?: Typeface.DEFAULT_BOLD
+        setTypeface(typeface, Typeface.BOLD)
+        setPadding(0, dp(4), 0, dp(2))
+        setOnClickListener { onOpenMotorSettings() }
+    }
+    col.addView(motorStatusTv)
+
     val footerHint = TextView(context).apply {
         text = "Arraste o círculo para mover"
         setTextColor(DRAG_TEXT_MUTED)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
         typeface = bodyFont ?: Typeface.DEFAULT
-        setPadding(0, dp(4), 0, 0)
+        setPadding(0, dp(2), 0, 0)
     }
     col.addView(footerHint)
 
@@ -647,6 +772,7 @@ fun buildZayonDragAdjustPanel(
         circleSizeValueTv = sizeTv,
         circleSizeSlider = sizeSlider,
         opacityValueTv = opTv,
-        opacitySlider = opSlider
+        opacitySlider = opSlider,
+        motorStatusTv = motorStatusTv
     )
 }

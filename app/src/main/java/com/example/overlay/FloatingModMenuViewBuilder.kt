@@ -73,11 +73,13 @@ class FloatingModMenuViewBuilder(
     private val onSelectCrosshairColor: (CrosshairColorOption) -> Unit,
     private val onChangeCrosshairSize: (Float) -> Unit,
     private val onChangeSensiXY: (Float, Float) -> Unit,
+    private val onSelectTouchArea: (TouchAreaMode) -> Unit,
     private val onOpenDragAdjustPanel: () -> Unit,
     private val onDragPanelMove: (dx: Int, dy: Int) -> Unit,
     private val onChangeDragCircleConfig: (dragPercent: Int, circleSizeDp: Int, circleOpacity: Int) -> Unit,
     private val onCloseDragAdjustPanel: () -> Unit,
     private val onConfirmDragAdjustPanel: () -> Unit,
+    private val onOpenDragMotorSettings: () -> Unit,
     private val onApplyShizukuSensi: () -> Unit,
     private val onResetShizukuSensi: () -> Unit,
     private val onSelectReducedGraphics: (Float) -> Unit,
@@ -136,6 +138,7 @@ class FloatingModMenuViewBuilder(
     private val colorButtons = mutableMapOf<CrosshairColorOption, TextView>()
     private val presetButtons = mutableMapOf<AudioPresetType, TextView>()
     private val graphicsScaleButtons = mutableMapOf<Int, TextView>()
+    private val touchAreaButtons = mutableMapOf<TouchAreaMode, TextView>()
 
     private lateinit var touchBoostPill: TextView
     private lateinit var focusModePill: TextView
@@ -794,6 +797,33 @@ class FloatingModMenuViewBuilder(
         sensiYValueTv = yTv
         sensiYSeekBar = yBar
 
+        col.addView(sectionLabel("Área selecionada"))
+        val areaRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(2), 0, dp(6))
+        }
+        touchAreaButtons.clear()
+        listOf(
+            TouchAreaMode.FULL_SCREEN to "Inteira",
+            TouchAreaMode.LEFT_SIDE to "Esquerda",
+            TouchAreaMode.RIGHT_SIDE to "Direita"
+        ).forEachIndexed { idx, (mode, shortLabel) ->
+            val btn = TextView(context).apply {
+                text = shortLabel
+                gravity = Gravity.CENTER
+                setPadding(dp(4), dp(6), dp(4), dp(6))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                typeface = bodyFont ?: Typeface.DEFAULT_BOLD
+                setTypeface(typeface, Typeface.BOLD)
+                setOnClickListener { onSelectTouchArea(mode) }
+            }
+            touchAreaButtons[mode] = btn
+            areaRow.addView(btn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (idx < 2) marginEnd = dp(4)
+            })
+        }
+        col.addView(areaRow)
+
         val actionsRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val applyBtn = TextView(context).apply {
             text = "APLICAR SHIZUKU"
@@ -1229,6 +1259,17 @@ class FloatingModMenuViewBuilder(
             if (sensiYSeekBar.progress != targetYProg) sensiYSeekBar.progress = targetYProg
         }
 
+        touchAreaButtons.forEach { (mode, tv) ->
+            val selected = mode == state.touchAreaMode
+            tv.background = roundedRect(
+                if (selected) COL_CARD_ACTIVE else COL_CARD,
+                if (selected) COL_CYAN else COL_BORDER,
+                radiusDp = 8,
+                strokeDp = 1f
+            )
+            tv.setTextColor(if (selected) COL_CYAN else COL_TEXT_DIM)
+        }
+
         syncDragPanel(state)
     }
 
@@ -1259,7 +1300,8 @@ class FloatingModMenuViewBuilder(
                 onChangeDragCircleConfig(cur.dragPercent, cur.dragCircleSizeDp, opacity)
             },
             onClosePanel = onCloseDragAdjustPanel,
-            onConfirmPanel = onConfirmDragAdjustPanel
+            onConfirmPanel = onConfirmDragAdjustPanel,
+            onOpenMotorSettings = onOpenDragMotorSettings
         )
         dragPanelController = controller
         return controller.rootView
@@ -1269,7 +1311,9 @@ class FloatingModMenuViewBuilder(
         dragPanelController?.sync(
             dragPercent = state.dragPercent,
             circleSizeDp = state.dragCircleSizeDp,
-            opacityPercent = state.dragCircleOpacity
+            opacityPercent = state.dragCircleOpacity,
+            shizukuReady = com.example.shizuku.ShizukuBridge.status.value.isReady,
+            accessibilityReady = ZayonDragAccessibilityService.isReady()
         )
     }
 

@@ -1,5 +1,9 @@
 package com.example.shizuku
 
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.InputEvent
+import android.view.MotionEvent
 import com.example.BuildConfig
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -72,6 +76,114 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         } else {
             "Drag OFF • Sensi X:${xFmt}x Y:${yFmt}x • Ponteiro $pointerSpeed/7 ($outSpeed)"
         }
+    }
+
+    override fun injectDragSwipe(
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        durationMs: Int
+    ): String {
+        val safeDuration = durationMs.coerceIn(70, 420)
+        val downTime = SystemClock.uptimeMillis()
+        val downOk = injectTouchMotionEvent(downTime, downTime, MotionEvent.ACTION_DOWN, startX, startY)
+        if (!downOk) {
+            val out = execCommand(
+                listOf(
+                    "input",
+                    "swipe",
+                    startX.roundToInt().toString(),
+                    startY.roundToInt().toString(),
+                    endX.roundToInt().toString(),
+                    endY.roundToInt().toString(),
+                    safeDuration.toString()
+                )
+            )
+            return "SHELL:$out"
+        }
+
+        val steps = 14
+        val moveDuration = (safeDuration * 0.85f).roundToInt().coerceAtLeast(56)
+        val stepDelayMs = (moveDuration / steps).coerceAtLeast(4).toLong()
+        for (i in 1..steps) {
+            SystemClock.sleep(stepDelayMs)
+            val t = i.toFloat() / steps.toFloat()
+            // Ease-out curve lifts the crosshair quickly on shot start and stabilizes at head level
+            val eased = 1f - (1f - t) * (1f - t)
+            val curX = startX + (endX - startX) * t
+            val curY = startY + (endY - startY) * eased
+            injectTouchMotionEvent(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, curX, curY)
+        }
+        val holdMs = (safeDuration - moveDuration).coerceIn(10, 45).toLong()
+        SystemClock.sleep(holdMs)
+        injectTouchMotionEvent(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, endX, endY)
+        return "OK"
+    }
+
+    private fun injectTouchMotionEvent(
+        downTime: Long,
+        eventTime: Long,
+        action: Int,
+        x: Float,
+        y: Float
+    ): Boolean {
+        val props = arrayOf(
+            MotionEvent.PointerProperties().apply {
+                id = 0
+                toolType = MotionEvent.TOOL_TYPE_FINGER
+            }
+        )
+        val coords = arrayOf(
+            MotionEvent.PointerCoords().apply {
+                this.x = x
+                this.y = y
+                pressure = if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) 0f else 1f
+                size = 1f
+            }
+        )
+        val event = MotionEvent.obtain(
+            downTime,
+            eventTime,
+            action,
+            1,
+            props,
+            coords,
+            0,
+            0,
+            1.0f,
+            1.0f,
+            0,
+            0,
+            InputDevice.SOURCE_TOUCHSCREEN,
+            0
+        )
+        return try {
+            injectInputEventReflect(event)
+        } finally {
+            event.recycle()
+        }
+    }
+
+    private fun injectInputEventReflect(event: MotionEvent): Boolean {
+        val candidates = listOf(
+            "android.hardware.input.InputManagerGlobal",
+            "android.hardware.input.InputManager"
+        )
+        for (clsName in candidates) {
+            val ok = runCatching {
+                val cls = Class.forName(clsName)
+                val instance = cls.getMethod("getInstance").invoke(null) ?: return@runCatching false
+                val method = cls.getMethod(
+                    "injectInputEvent",
+                    InputEvent::class.java,
+                    Int::class.javaPrimitiveType
+                )
+                (method.invoke(instance, event, 0) as? Boolean) ?: true
+            }.getOrDefault(false)
+            if (ok) return true
+        }
+        return false
     }
 
     override fun resetTouchSensitivity(): String {

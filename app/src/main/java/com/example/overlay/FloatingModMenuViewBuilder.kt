@@ -362,7 +362,6 @@ class FloatingModMenuViewBuilder(
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    @SuppressLint("ClickableViewAccessibility")
     fun createMenuView(
         initialBrightnessRatio: Float,
         initialVolumeRatio: Float,
@@ -440,7 +439,7 @@ class FloatingModMenuViewBuilder(
             setPadding(0, dp(2), 0, dp(2))
             overScrollMode = View.OVER_SCROLL_NEVER
         }
-        scroll.addView(buildSensiSection(isLandscape), ScrollView.LayoutParams(ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT))
+        scroll.addView(buildSensiSection(isLandscape), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         panel.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         rootFrame.addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
             gravity = Gravity.CENTER

@@ -382,6 +382,31 @@ fun ZayonTouchScreen(
                                     }
 
                                     Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = Color(0xFF09131F),
+                                        modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFF1D2D3F), RoundedCornerShape(12.dp))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("Borda da área", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
+                                                Text("Mostrar ou ocultar o contorno azul", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            Switch(
+                                                checked = overlayState.showTouchZoneBorder,
+                                                onCheckedChange = { enabled ->
+                                                    FloatingOverlayBus.update { it.copy(showTouchZoneBorder = enabled) }
+                                                    scope.launch { prefs.setShowTouchZoneBorder(enabled) }
+                                                },
+                                                modifier = Modifier.testTag("touch_zone_border_switch")
+                                            )
+                                        }
+                                    }
+
+                                    Surface(
                                         shape = RoundedCornerShape(14.dp),
                                         color = Color(0xFF09131F),
                                         modifier = Modifier
@@ -446,16 +471,12 @@ fun ZayonTouchScreen(
                                                                 snackbarHostState.showSnackbar("Ative Shizuku-Next ou Acessibilidade para aplicar na tela do jogo.")
                                                             }
                                                         }
-                                                        if (enabled) {
-                                                            if (!Settings.canDrawOverlays(context)) {
-                                                                val intent = Intent(
-                                                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                                    Uri.parse("package:${context.packageName}")
-                                                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                                runCatching { context.startActivity(intent) }
-                                                            } else if (!overlayState.isServiceRunning) {
-                                                                ZayonFloatingService.start(context, startExpanded = false)
-                                                            }
+                                                        if (enabled && !Settings.canDrawOverlays(context)) {
+                                                            val intent = Intent(
+                                                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                                Uri.parse("package:${context.packageName}")
+                                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                            runCatching { context.startActivity(intent) }
                                                         }
                                                     },
                                                     modifier = Modifier.testTag("touch_zone_api_switch")

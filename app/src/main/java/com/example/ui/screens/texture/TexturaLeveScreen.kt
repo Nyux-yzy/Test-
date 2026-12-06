@@ -290,6 +290,7 @@ fun TexturaLeveScreen(
                                 onToggleEnabled = { config = config.copy(enabled = it) },
                                 onSelectGame = { selectedPackage = it.packageName }
                             )
+                            GraphicsEffectsGuidanceCard()
                         }
 
                         Column(
@@ -334,6 +335,7 @@ fun TexturaLeveScreen(
                             onToggleEnabled = { config = config.copy(enabled = it) },
                             onSelectGame = { selectedPackage = it.packageName }
                         )
+                        GraphicsEffectsGuidanceCard()
                         TexturaControlsPanel(
                             config = config,
                             onChangeConfig = { config = it },
@@ -635,6 +637,76 @@ private fun TargetGameActivationCard(
 }
 
 @Composable
+private fun GraphicsEffectsGuidanceCard(
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "OTIMIZAÇÃO DE EFEITOS DO JOGO",
+                style = ZayonMonoStyles.metricSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "Para reduzir o trabalho da GPU, ajuste estas opções nas configurações gráficas do próprio jogo:",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            GraphicsGuidanceRow("Sombras", "Desativadas ou no mínimo")
+            GraphicsGuidanceRow("Partículas", "Baixa quantidade ou qualidade")
+            GraphicsGuidanceRow("Efeitos visuais", "Baixo")
+            GraphicsGuidanceRow("Qualidade das texturas", "Baixa ou média, conforme a memória disponível")
+            GraphicsGuidanceRow("Filtragem pixelada", "GL_NEAREST é controle do renderizador do jogo; a prévia do Zayon usa amostragem sem suavização.")
+            Text(
+                text = "Limitação: um aplicativo externo não consegue impor essas opções em qualquer jogo. Shaders personalizados também exigem suporte do próprio jogo ou do motor gráfico.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.tertiary
+            )
+        }
+    }
+}
+
+@Composable
+private fun GraphicsGuidanceRow(
+    title: String,
+    value: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = "•",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
 private fun TexturaControlsPanel(
     config: TexturaLeveConfig,
     onChangeConfig: (TexturaLeveConfig) -> Unit,
@@ -811,7 +883,7 @@ private fun TexturaControlsPanel(
 
     ToggleFeatureBox(
         title = "Forçar GPU (ANGLE / Vulkan)",
-        subtitle = "Força driver gráfico de jogo, SkiaVK, Game Overlay e bias de LOD direto na GPU via Shizuku-Next para reduzir texturas sem afetar a Sensi.",
+        subtitle = "Solicita opções de driver/ANGLE e Game Mode quando o Android oferece suporte. Não injeta shaders nem altera diretamente o filtro de textura do jogo.",
         checked = config.forceGpuDriver,
         onCheckedChange = { onChangeConfig(config.copy(enabled = true, forceGpuDriver = it)) },
         testTag = "textura_force_gpu_switch",
@@ -1045,7 +1117,8 @@ private fun createDownsampledSceneBitmap(
 
     val cols = detailLevel.previewGridCount.coerceAtLeast(6)
     val rows = ((cols.toFloat() * source.height) / source.width).roundToInt().coerceAtLeast(5)
-    val tiny = Bitmap.createScaledBitmap(srcAndroid, cols, rows, true)
+    // Nearest-neighbor downsampling keeps hard pixel edges in the preview.
+    val tiny = Bitmap.createScaledBitmap(srcAndroid, cols, rows, false)
 
     if (!steppedDistance) {
         return tiny.asImageBitmap()

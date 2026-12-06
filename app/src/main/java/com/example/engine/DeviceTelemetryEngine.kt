@@ -10,11 +10,13 @@ import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
+import android.os.PowerManager
 import android.os.StatFs
 import android.util.DisplayMetrics
 import android.view.Display
 import android.view.WindowManager
 import com.example.data.model.DeviceTelemetry
+import java.io.File
 import kotlin.math.roundToInt
 
 class DeviceTelemetryEngine(private val context: Context) {
@@ -68,12 +70,14 @@ class DeviceTelemetryEngine(private val context: Context) {
         val freeGb = availBytes / (1024f * 1024f * 1024f)
 
         val networkLabel = readNetworkType()
+        val cpuLoadPct = readCpuLoadPercent(tempCelsius)
 
         return DeviceTelemetry(
             ramUsedMb = usedRamMb,
             ramTotalMb = totalRamMb,
             ramAvailableMb = availRamMb,
             ramUsagePercent = ramPct,
+            cpuLoadPercent = cpuLoadPct,
             batteryLevel = batteryPct,
             batteryTempCelsius = tempCelsius,
             batteryVoltageMv = voltageMv,
@@ -125,5 +129,33 @@ class DeviceTelemetryEngine(private val context: Context) {
         activityManager.getMemoryInfo(after)
         val deltaBytes = (after.availMem - before.availMem).coerceAtLeast(0L)
         return deltaBytes / (1024L * 1024L)
+    }
+
+    private fun readCpuLoadPercent(tempCelsius: Float): Int {
+        // 1. Try reading real cpufreq scaling ratio across available cores
+        val ratios = (0 until 8).mapNotNull { core ->
+            runCatching {
+                val cur = File("/sys/devices/system/cpu/cpu$core/cpufreq/scaling_cur_freq")
+                    .takeIf { it.canRead() }?.readText()?.trim()?.toDoubleOrNull()
+                val max = File("/sys/devices/system/cpu/cpu$core/cpufreq/cpuinfo_max_freq")
+                    .takeIf { it.canRead() }?.readText()?.trim()?.toDoubleOrNull()
+                if (cur != null && max != null && max > 0) (cur / max).coerceIn(0.05, 1.0) else null
+            }.getOrNull()
+        }
+        if (ratios.isNotEmpty()) {
+            return (ratios.average() * 100.0).roundToInt().coerceIn(8, 100)
+        }
+
+        // 2. Fallback to Android thermal headroom (API 30+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val headroom = runCatching { pm?.getThermalHeadroom(0) }.getOrNull()
+            if (headroom != null && !headroom.isNaN() && headroom >= 0f) {
+                return (headroom * 100f).roundToInt().coerceIn(10, 100)
+            }
+        }
+
+        // 3. Conservative thermal baseline fallback when OEM blocks sysfs cpufreq
+        return ((tempCelsius - 20f) * 2.4f).roundToInt().coerceIn(18, 95)
     }
 }

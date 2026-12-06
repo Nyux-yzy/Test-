@@ -7,6 +7,7 @@ import com.example.data.local.PreferencesRepository
 import com.example.data.model.DeviceTelemetry
 import com.example.data.model.GameProfile
 import com.example.data.model.InstalledAppInfo
+import com.example.data.model.PerformanceMode
 import com.example.engine.DeviceTelemetryEngine
 import com.example.engine.InstalledAppsScanner
 import com.example.engine.NetworkPingEngine
@@ -30,7 +31,8 @@ data class GameSpaceUiState(
     val lastBoostSummary: String? = null,
     val selectedProfileForEdit: GameProfile? = null,
     val isAddAppSheetOpen: Boolean = false,
-    val launchFeedbackMessage: String? = null
+    val launchFeedbackMessage: String? = null,
+    val isConsoleMode: Boolean = true
 )
 
 class GameSpaceViewModel(
@@ -53,27 +55,37 @@ class GameSpaceViewModel(
     private val lastPingMs = MutableStateFlow<Int?>(null)
 
     val uiState: StateFlow<GameSpaceUiState> = combine(
-        _telemetry,
-        gameRepository.pinnedGames,
-        _installedApps,
-        _isScanning,
-        _isBoosting,
-        _lastBoostSummary,
-        _selectedProfile,
-        _isAddSheetOpen,
-        _launchFeedback
-    ) { values ->
+        combine(
+            _telemetry,
+            gameRepository.pinnedGames,
+            _installedApps,
+            _isScanning,
+            _isBoosting
+        ) { telemetry, pinned, installed, scanning, boosting ->
+            listOf(telemetry, pinned, installed, scanning, boosting)
+        },
+        combine(
+            _lastBoostSummary,
+            _selectedProfile,
+            _isAddSheetOpen,
+            _launchFeedback,
+            preferencesRepository.consoleLayoutMode
+        ) { boostSummary, selected, addOpen, feedback, consoleMode ->
+            listOf(boostSummary, selected, addOpen, feedback, consoleMode)
+        }
+    ) { left, right ->
         @Suppress("UNCHECKED_CAST")
         GameSpaceUiState(
-            telemetry = values[0] as DeviceTelemetry,
-            pinnedGames = values[1] as List<GameProfile>,
-            installedApps = values[2] as List<InstalledAppInfo>,
-            isScanningApps = values[3] as Boolean,
-            isBoosting = values[4] as Boolean,
-            lastBoostSummary = values[5] as String?,
-            selectedProfileForEdit = values[6] as GameProfile?,
-            isAddAppSheetOpen = values[7] as Boolean,
-            launchFeedbackMessage = values[8] as String?
+            telemetry = left[0] as DeviceTelemetry,
+            pinnedGames = left[1] as List<GameProfile>,
+            installedApps = left[2] as List<InstalledAppInfo>,
+            isScanningApps = left[3] as Boolean,
+            isBoosting = left[4] as Boolean,
+            lastBoostSummary = right[0] as String?,
+            selectedProfileForEdit = right[1] as GameProfile?,
+            isAddAppSheetOpen = right[2] as Boolean,
+            launchFeedbackMessage = right[3] as String?,
+            isConsoleMode = right[4] as Boolean
         )
     }.stateIn(
         scope = viewModelScope,
@@ -169,6 +181,24 @@ class GameSpaceViewModel(
 
     fun closeProfileEditor() {
         _selectedProfile.value = null
+    }
+
+    fun toggleConsoleMode(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setConsoleLayoutMode(enabled)
+        }
+    }
+
+    fun quickSetMode(profile: GameProfile, mode: PerformanceMode) {
+        val updated = profile.copy(
+            performanceMode = mode.name,
+            targetFps = when (mode) {
+                PerformanceMode.ECO -> 60
+                PerformanceMode.BALANCED -> 90
+                PerformanceMode.TURBO -> 120
+            }
+        )
+        saveProfile(updated)
     }
 
     fun saveProfile(profile: GameProfile) {

@@ -5,6 +5,7 @@ data class DeviceTelemetry(
     val ramTotalMb: Long = 1L,
     val ramAvailableMb: Long = 0L,
     val ramUsagePercent: Int = 0,
+    val cpuLoadPercent: Int = 0,
     val batteryLevel: Int = 0,
     val batteryTempCelsius: Float = 0f,
     val batteryVoltageMv: Int = 0,

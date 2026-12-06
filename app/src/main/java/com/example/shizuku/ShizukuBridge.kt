@@ -266,4 +266,12 @@ object ShizukuBridge {
         }
         result
     }
+
+    suspend fun getForegroundPackage(): String? = withContext(Dispatchers.IO) {
+        bindIfAuthorized()
+        val service = privilegedService ?: return@withContext null
+        runCatching { service.foregroundPackage }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+    }
 }

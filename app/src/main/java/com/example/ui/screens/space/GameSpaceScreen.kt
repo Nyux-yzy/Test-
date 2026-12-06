@@ -51,12 +51,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material3.FilterChip
 import com.example.data.model.GameProfile
 import com.example.data.model.PerformanceMode
+import com.example.overlay.FloatingOverlayBus
 import com.example.overlay.ZayonFloatingService
 import com.example.ui.components.FloatingModMenuControlCard
 import com.example.ui.components.GameAppIcon
 import com.example.ui.components.ShizukuControlCard
+import com.example.ui.components.ZayonConsoleDeck
 import com.example.ui.components.ZayonTelemetryHeroCard
 import com.example.ui.theme.ZayonMonoStyles
 
@@ -78,51 +81,48 @@ fun GameSpaceScreen(
         }
     }
 
+    val overlayState by FloatingOverlayBus.state.collectAsStateWithLifecycle()
+
+    fun launchWithFloating(profile: GameProfile) {
+        if (Settings.canDrawOverlays(context) &&
+            (overlayState.autoGameSpaceMode || overlayState.isServiceRunning)
+        ) {
+            ZayonFloatingService.startForGameLaunch(
+                context = context,
+                packageName = profile.packageName,
+                gameName = profile.appName
+            )
+        }
+        viewModel.launchGame(profile)
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item(key = "hero_card") {
-                ZayonTelemetryHeroCard(
-                    telemetry = state.telemetry,
-                    isBoosting = state.isBoosting,
-                    lastBoostSummary = state.lastBoostSummary,
-                    onBoostClick = viewModel::runBoost
-                )
-            }
-
-            item(key = "floating_mod_menu_card") {
-                FloatingModMenuControlCard(showCrosshairQuickSetup = false)
-            }
-
-            item(key = "shizuku_space_card") {
-                ShizukuControlCard(
-                    targetPackageName = state.pinnedGames.firstOrNull()?.packageName.orEmpty(),
-                    showAdvancedControls = true
-                )
-            }
-
-            item(key = "games_header") {
+            item(key = "space_mode_switcher") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Espaço de Jogos",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = state.isConsoleMode,
+                            onClick = { viewModel.toggleConsoleMode(true) },
+                            label = { Text("Console Zayon") },
+                            modifier = Modifier.testTag("mode_console_chip")
                         )
-                        Text(
-                            text = "${state.pinnedGames.size} app(s) com perfil dedicado",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        FilterChip(
+                            selected = !state.isConsoleMode,
+                            onClick = { viewModel.toggleConsoleMode(false) },
+                            label = { Text("Lista") },
+                            modifier = Modifier.testTag("mode_list_chip")
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         IconButton(
                             onClick = viewModel::refreshInstalledApps,
                             modifier = Modifier
@@ -144,9 +144,61 @@ fun GameSpaceScreen(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Adicionar App")
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Add Jogo")
                         }
+                    }
+                }
+            }
+
+            if (state.isConsoleMode && state.pinnedGames.isNotEmpty()) {
+                item(key = "zayon_console_deck") {
+                    ZayonConsoleDeck(
+                        games = state.pinnedGames,
+                        telemetry = state.telemetry,
+                        autoFloatingEnabled = overlayState.autoGameSpaceMode,
+                        isBoosting = state.isBoosting,
+                        onSelectQuickMode = viewModel::quickSetMode,
+                        onEditProfile = viewModel::openProfileEditor,
+                        onLaunchGame = ::launchWithFloating,
+                        onBoostNow = viewModel::runBoost
+                    )
+                }
+            } else {
+                item(key = "hero_card") {
+                    ZayonTelemetryHeroCard(
+                        telemetry = state.telemetry,
+                        isBoosting = state.isBoosting,
+                        lastBoostSummary = state.lastBoostSummary,
+                        onBoostClick = viewModel::runBoost
+                    )
+                }
+            }
+
+            item(key = "floating_mod_menu_card") {
+                FloatingModMenuControlCard(showCrosshairQuickSetup = false)
+            }
+
+            item(key = "shizuku_space_card") {
+                ShizukuControlCard(
+                    targetPackageName = state.pinnedGames.firstOrNull()?.packageName.orEmpty(),
+                    showAdvancedControls = true
+                )
+            }
+
+            if (!state.isConsoleMode || state.pinnedGames.isEmpty()) {
+                item(key = "games_header") {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "Espaço de Jogos",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "${state.pinnedGames.size} app(s) com perfil dedicado",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -158,7 +210,7 @@ fun GameSpaceScreen(
                         onRescanClick = viewModel::refreshInstalledApps
                     )
                 }
-            } else {
+            } else if (!state.isConsoleMode) {
                 if (isExpandedWidth) {
                     val rows = state.pinnedGames.chunked(2)
                     items(rows, key = { row -> row.joinToString { it.packageName } }) { pair ->
@@ -170,12 +222,7 @@ fun GameSpaceScreen(
                                 GameProfileCard(
                                     profile = profile,
                                     onEditProfile = { viewModel.openProfileEditor(profile) },
-                                    onLaunch = {
-                                        if (Settings.canDrawOverlays(context)) {
-                                            ZayonFloatingService.start(context, startExpanded = false)
-                                        }
-                                        viewModel.launchGame(profile)
-                                    },
+                                    onLaunch = { launchWithFloating(profile) },
                                     onUnpin = { viewModel.unpinGame(profile.packageName) },
                                     modifier = Modifier.weight(1f)
                                 )
@@ -190,12 +237,7 @@ fun GameSpaceScreen(
                         GameProfileCard(
                             profile = profile,
                             onEditProfile = { viewModel.openProfileEditor(profile) },
-                            onLaunch = {
-                                if (Settings.canDrawOverlays(context)) {
-                                    ZayonFloatingService.start(context, startExpanded = false)
-                                }
-                                viewModel.launchGame(profile)
-                            },
+                            onLaunch = { launchWithFloating(profile) },
                             onUnpin = { viewModel.unpinGame(profile.packageName) }
                         )
                     }
@@ -221,7 +263,7 @@ fun GameSpaceScreen(
             onSave = viewModel::saveProfile,
             onLaunch = {
                 viewModel.saveProfile(it)
-                viewModel.launchGame(it)
+                launchWithFloating(it)
             }
         )
     }

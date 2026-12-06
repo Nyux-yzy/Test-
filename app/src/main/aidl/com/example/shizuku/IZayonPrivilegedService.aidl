@@ -7,4 +7,5 @@ interface IZayonPrivilegedService {
     String applyReducedGraphics(String packageName, float downscaleFactor, boolean performanceMode) = 3;
     String resetReducedGraphics(String packageName) = 4;
     String getGameGraphicsStatus(String packageName) = 5;
+    String getForegroundPackage() = 6;
 }

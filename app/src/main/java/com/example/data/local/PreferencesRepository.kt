@@ -35,6 +35,9 @@ class PreferencesRepository(private val context: Context) {
         val SENSI_X = floatPreferencesKey("sensi_x")
         val SENSI_Y = floatPreferencesKey("sensi_y")
         val REDUCED_GRAPHICS_SCALE = floatPreferencesKey("reduced_graphics_scale")
+        val AUTO_GAME_SPACE_MODE = booleanPreferencesKey("auto_game_space_mode")
+        val AUTO_EXPAND_ON_GAME_OPEN = booleanPreferencesKey("auto_expand_on_game_open")
+        val CONSOLE_LAYOUT_MODE = booleanPreferencesKey("console_layout_mode")
     }
 
     val themeMode: Flow<ThemeMode> = context.zayonDataStore.data.map { prefs ->
@@ -88,6 +91,18 @@ class PreferencesRepository(private val context: Context) {
         prefs[Keys.REDUCED_GRAPHICS_SCALE] ?: 1.0f
     }
 
+    val autoGameSpaceMode: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.AUTO_GAME_SPACE_MODE] ?: true
+    }
+
+    val autoExpandOnGameOpen: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.AUTO_EXPAND_ON_GAME_OPEN] ?: false
+    }
+
+    val consoleLayoutMode: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.CONSOLE_LAYOUT_MODE] ?: true
+    }
+
     suspend fun setThemeMode(mode: ThemeMode) {
         context.zayonDataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
@@ -132,6 +147,19 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setReducedGraphicsScale(scaleFactor: Float) {
         context.zayonDataStore.edit {
             it[Keys.REDUCED_GRAPHICS_SCALE] = scaleFactor.coerceIn(0.35f, 1.0f)
+        }
+    }
+
+    suspend fun setAutoGameSpaceConfig(autoMode: Boolean, autoExpand: Boolean) {
+        context.zayonDataStore.edit {
+            it[Keys.AUTO_GAME_SPACE_MODE] = autoMode
+            it[Keys.AUTO_EXPAND_ON_GAME_OPEN] = autoExpand
+        }
+    }
+
+    suspend fun setConsoleLayoutMode(enabled: Boolean) {
+        context.zayonDataStore.edit {
+            it[Keys.CONSOLE_LAYOUT_MODE] = enabled
         }
     }
 }

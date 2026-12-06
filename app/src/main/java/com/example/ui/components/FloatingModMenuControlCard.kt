@@ -59,10 +59,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.PreferencesRepository
+import com.example.engine.UsageAccessHelper
 import com.example.overlay.CrosshairColorOption
 import com.example.overlay.CrosshairStyle
 import com.example.overlay.FloatingOverlayBus
 import com.example.overlay.ZayonFloatingService
+import com.example.shizuku.ShizukuBridge
 import com.example.ui.theme.ZayonMonoStyles
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -86,6 +88,8 @@ fun FloatingModMenuControlCard(
     }
 
     var canDrawOverlays by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    var hasUsageAccess by remember { mutableStateOf(UsageAccessHelper.hasUsageStatsPermission(context)) }
+    val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
     var pendingStartAfterNotif by remember { mutableStateOf(false) }
 
     val notificationLauncher = rememberLauncherForActivityResult(
@@ -101,6 +105,14 @@ fun FloatingModMenuControlCard(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 canDrawOverlays = Settings.canDrawOverlays(context)
+                hasUsageAccess = UsageAccessHelper.hasUsageStatsPermission(context)
+                if (overlayState.autoGameSpaceMode &&
+                    canDrawOverlays &&
+                    (hasUsageAccess || ShizukuBridge.status.value.isReady) &&
+                    !FloatingOverlayBus.state.value.isServiceRunning
+                ) {
+                    ZayonFloatingService.startWatcher(context)
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -215,7 +227,9 @@ fun FloatingModMenuControlCard(
                 }
             }
 
-            if (overlayState.isServiceRunning) {
+            val isBubbleShowing = overlayState.isServiceRunning &&
+                (overlayState.isBubbleVisible || overlayState.alwaysShowBubble)
+            if (isBubbleShowing) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -271,6 +285,90 @@ fun FloatingModMenuControlCard(
                     Text(
                         if (canDrawOverlays) "Ativar Menu Flutuante" else "Permitir Sobrepor Outros Apps"
                     )
+                }
+            }
+
+            // Auto-Open on Game Launch settings
+            val canDetectExternal = hasUsageAccess || shizukuStatus.isReady
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Abrir Flutuante ao Iniciar Jogo",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (canDetectExternal) {
+                            "Detecção ativa pelo Espaço ou Launcher"
+                        } else {
+                            "Ative Acesso de Uso para detectar jogos abertos fora do Zayon"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = overlayState.autoGameSpaceMode,
+                    onCheckedChange = { enabled ->
+                        FloatingOverlayBus.update { it.copy(autoGameSpaceMode = enabled) }
+                        scope.launch {
+                            prefs.setAutoGameSpaceConfig(enabled, overlayState.autoExpandOnGameOpen)
+                        }
+                        if (enabled && canDrawOverlays && canDetectExternal && !overlayState.isServiceRunning) {
+                            ZayonFloatingService.startWatcher(context)
+                        }
+                    },
+                    modifier = Modifier.testTag("auto_game_space_switch")
+                )
+            }
+
+            if (overlayState.autoGameSpaceMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Expandir Painel Completo ao Abrir",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Desativado: abre apenas a bolha discreta no canto",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = overlayState.autoExpandOnGameOpen,
+                        onCheckedChange = { expand ->
+                            FloatingOverlayBus.update { it.copy(autoExpandOnGameOpen = expand) }
+                            scope.launch {
+                                prefs.setAutoGameSpaceConfig(overlayState.autoGameSpaceMode, expand)
+                            }
+                        },
+                        modifier = Modifier.testTag("auto_expand_game_switch")
+                    )
+                }
+
+                if (!canDetectExternal) {
+                    OutlinedButton(
+                        onClick = { UsageAccessHelper.openUsageAccessSettings(context) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .testTag("grant_usage_access_button")
+                    ) {
+                        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Permitir Detectar Jogos no Celular")
+                    }
                 }
             }
 

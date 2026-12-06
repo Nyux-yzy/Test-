@@ -54,8 +54,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import android.provider.Settings
+import androidx.lifecycle.lifecycleScope
 import com.example.di.ZayonAppContainer
+import com.example.engine.UsageAccessHelper
+import com.example.overlay.FloatingOverlayBus
+import com.example.overlay.ZayonFloatingService
 import com.example.shizuku.ShizukuBridge
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import com.example.ui.navigation.ZayonDestination
 import com.example.ui.screens.audio.AudioHudScreen
 import com.example.ui.screens.audio.AudioHudViewModel
@@ -113,6 +120,20 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         ShizukuBridge.init(applicationContext)
         val container = ZayonAppContainer(applicationContext)
+        lifecycleScope.launch {
+            val autoMode = container.preferencesRepository.autoGameSpaceMode.first()
+            val autoExpand = container.preferencesRepository.autoExpandOnGameOpen.first()
+            FloatingOverlayBus.update {
+                it.copy(autoGameSpaceMode = autoMode, autoExpandOnGameOpen = autoExpand)
+            }
+            val canDetect = UsageAccessHelper.hasUsageStatsPermission(applicationContext) ||
+                ShizukuBridge.status.value.isReady
+            if (autoMode && canDetect && Settings.canDrawOverlays(applicationContext) &&
+                !FloatingOverlayBus.state.value.isServiceRunning
+            ) {
+                ZayonFloatingService.startWatcher(applicationContext)
+            }
+        }
 
         setContent {
             val themeMode by container.preferencesRepository.themeMode

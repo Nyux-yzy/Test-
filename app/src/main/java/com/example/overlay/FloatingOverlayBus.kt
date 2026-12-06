@@ -7,6 +7,10 @@ import kotlinx.coroutines.flow.update
 
 data class FloatingOverlayState(
     val isServiceRunning: Boolean = false,
+    val isBubbleVisible: Boolean = false,
+    val alwaysShowBubble: Boolean = false,
+    val autoGameSpaceMode: Boolean = true,
+    val autoExpandOnGameOpen: Boolean = false,
     val isMenuExpanded: Boolean = false,
     val performanceMode: String = "Turbo Pro",
     val focusModeEnabled: Boolean = true,
@@ -15,6 +19,7 @@ data class FloatingOverlayState(
     val sensiY: Float = 1.45f,
     val reducedGraphicsScale: Float = 1.0f,
     val activeGamePackage: String = "",
+    val activeGameName: String = "",
     val crosshairEnabled: Boolean = false,
     val crosshairStyle: CrosshairStyle = CrosshairStyle.CROSS,
     val crosshairColor: CrosshairColorOption = CrosshairColorOption.CYAN,

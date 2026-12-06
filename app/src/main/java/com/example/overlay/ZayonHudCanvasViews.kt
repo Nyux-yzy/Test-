@@ -1,0 +1,683 @@
+package com.example.overlay
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+internal const val HUD_NAVY_TOP = 0xE60D1E34.toInt()
+internal const val HUD_NAVY_BOTTOM = 0xEE06101E.toInt()
+internal const val HUD_CYAN = 0xFF38BDF8.toInt()
+internal const val HUD_CYAN_BRIGHT = 0xFF00E5FF.toInt()
+internal const val HUD_MINT = 0xFF00FF9D.toInt()
+internal const val HUD_CORAL = 0xFFFF6B5B.toInt()
+internal const val HUD_AMBER = 0xFFFFB020.toInt()
+internal const val HUD_TEXT = 0xFFF1F5F9.toInt()
+internal const val HUD_TEXT_DIM = 0xFF94A3B8.toInt()
+internal const val HUD_HEX_FILL = 0x8810233B.toInt()
+internal const val HUD_HEX_ACTIVE = 0xAA0C4A6E.toInt()
+
+/**
+ * Chamfered futuristic Zayon-style translucent HUD panel with raised top clock notch
+ * and angled sci-fi wings.
+ */
+class ZayonHudWingFrameLayout(context: Context) : FrameLayout(context) {
+
+    private val density = context.resources.displayMetrics.density
+    private val path = Path()
+    private val innerTickPath = Path()
+
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.6f * density
+        color = HUD_CYAN
+    }
+    private val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = HUD_CYAN_BRIGHT
+    }
+
+    init {
+        setWillNotDraw(false)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w > 0 && h > 0) {
+            fillPaint.shader = LinearGradient(
+                0f, 0f, 0f, h.toFloat(),
+                HUD_NAVY_TOP, HUD_NAVY_BOTTOM,
+                Shader.TileMode.CLAMP
+            )
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+
+        val pad = 2f * density
+        val topNotchDrop = 14f * density
+        val bottomNotchLift = 12f * density
+        val sideChamferX = min(22f * density, w * 0.06f)
+        val sideChamferY = min(24f * density, h * 0.14f)
+        val centerHalfW = min(84f * density, w * 0.23f)
+        val notchSlope = 18f * density
+        val bottomHalfW = min(110f * density, w * 0.28f)
+
+        val cx = w / 2f
+        val left = pad
+        val right = w - pad
+        val top = pad
+        val bottom = h - pad
+
+        path.reset()
+        // Start top-left wing chamfer
+        path.moveTo(left + sideChamferX, top + topNotchDrop)
+        // Left shoulder into raised top-center clock arch
+        path.lineTo(cx - centerHalfW - notchSlope, top + topNotchDrop)
+        path.lineTo(cx - centerHalfW, top)
+        path.lineTo(cx + centerHalfW, top)
+        path.lineTo(cx + centerHalfW + notchSlope, top + topNotchDrop)
+        // Right top wing
+        path.lineTo(right - sideChamferX, top + topNotchDrop)
+        path.lineTo(right, top + topNotchDrop + sideChamferY)
+        // Right vertical edge with chamfer into bottom
+        path.lineTo(right, bottom - bottomNotchLift - sideChamferY)
+        path.lineTo(right - sideChamferX, bottom - bottomNotchLift)
+        // Bottom right wing into lowered bottom-center grip
+        path.lineTo(cx + bottomHalfW + notchSlope, bottom - bottomNotchLift)
+        path.lineTo(cx + bottomHalfW, bottom)
+        path.lineTo(cx - bottomHalfW, bottom)
+        path.lineTo(cx - bottomHalfW - notchSlope, bottom - bottomNotchLift)
+        // Bottom left wing
+        path.lineTo(left + sideChamferX, bottom - bottomNotchLift)
+        path.lineTo(left, bottom - bottomNotchLift - sideChamferY)
+        path.lineTo(left, top + topNotchDrop + sideChamferY)
+        path.close()
+
+        canvas.drawPath(path, fillPaint)
+        canvas.drawPath(path, borderPaint)
+
+        // Glowing side node bars (left & right wing mid-accents)
+        val midY = h * 0.5f
+        val tabH = 14f * density
+        val tabW = 3f * density
+        canvas.drawRect(left, midY - tabH, left + tabW, midY + tabH, accentPaint)
+        canvas.drawRect(right - tabW, midY - tabH, right, midY + tabH, accentPaint)
+
+        // Subtle inner corner accents
+        innerTickPath.reset()
+        innerTickPath.moveTo(cx - centerHalfW + 8f * density, top + 4f * density)
+        innerTickPath.lineTo(cx + centerHalfW - 8f * density, top + 4f * density)
+        canvas.drawPath(innerTickPath, borderPaint)
+
+        super.onDraw(canvas)
+    }
+}
+
+/**
+ * Center radial segmented FPS arc gauge matching the Zayon floating HUD.
+ */
+class ZayonFpsGaugeView(
+    context: Context,
+    private val monoFont: Typeface?,
+    private val titleFont: Typeface?
+) : View(context) {
+
+    private val density = context.resources.displayMetrics.density
+
+    var currentFps: Int = 60
+        set(value) {
+            field = value
+            invalidate()
+        }
+    var maxRefreshHz: Int = 60
+        set(value) {
+            field = value.coerceAtLeast(30)
+            invalidate()
+        }
+
+    private val segPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.BUTT
+    }
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        color = HUD_TEXT_DIM
+        typeface = titleFont ?: Typeface.DEFAULT_BOLD
+    }
+    private val fpsValuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        color = HUD_TEXT
+        typeface = monoFont ?: Typeface.MONOSPACE
+        isFakeBoldText = true
+    }
+    private val statusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = titleFont ?: Typeface.DEFAULT_BOLD
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+
+        val cx = w / 2f
+        val cy = h * 0.54f
+        val radius = min(w, h) * 0.42f
+        val segLen = 9f * density
+        segPaint.strokeWidth = 3.2f * density
+
+        val totalSegments = 28
+        val startAngleDeg = 140.0
+        val sweepDeg = 260.0
+        val ratio = (currentFps.toFloat() / maxRefreshHz.coerceAtLeast(60)).coerceIn(0f, 1f)
+        val litCount = (ratio * totalSegments).roundToInt().coerceIn(1, totalSegments)
+
+        val isStable = currentFps >= (maxRefreshHz * 0.72f)
+        val activeColor = when {
+            currentFps < 38 -> HUD_CORAL
+            isStable -> HUD_CYAN_BRIGHT
+            else -> HUD_AMBER
+        }
+
+        for (i in 0 until totalSegments) {
+            val angleDeg = startAngleDeg + (sweepDeg * i / (totalSegments - 1))
+            val rad = angleDeg * PI / 180.0
+            val rInner = radius - segLen
+            val x1 = (cx + cos(rad) * rInner).toFloat()
+            val y1 = (cy + sin(rad) * rInner).toFloat()
+            val x2 = (cx + cos(rad) * radius).toFloat()
+            val y2 = (cy + sin(rad) * radius).toFloat()
+
+            segPaint.color = if (i < litCount) activeColor else 0x3364748B
+            canvas.drawLine(x1, y1, x2, y2, segPaint)
+        }
+
+        labelPaint.textSize = 9.5f * density
+        canvas.drawText("FPS", cx, cy - radius * 0.32f, labelPaint)
+
+        fpsValuePaint.textSize = 27f * density
+        canvas.drawText(currentFps.toString(), cx, cy + 8f * density, fpsValuePaint)
+
+        statusPaint.textSize = 8f * density
+        statusPaint.color = if (isStable) HUD_MINT else HUD_CORAL
+        canvas.drawText(if (isStable) "FPS ESTÁVEL" else "FPS DROP", cx, cy + 23f * density, statusPaint)
+    }
+}
+
+/**
+ * Segmented metric bar (RAM XX% / CPU XX%) rendered in futuristic blocks.
+ */
+class ZayonSegmentedBarView(
+    context: Context,
+    private val labelText: String,
+    private val monoFont: Typeface?
+) : View(context) {
+
+    private val density = context.resources.displayMetrics.density
+
+    var percent: Int = 50
+        set(value) {
+            field = value.coerceIn(0, 100)
+            invalidate()
+        }
+    var barColor: Int = HUD_CYAN_BRIGHT
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = HUD_TEXT_DIM
+        textSize = 9.5f * density
+        typeface = monoFont ?: Typeface.MONOSPACE
+    }
+    private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = HUD_TEXT
+        textSize = 10.5f * density
+        typeface = monoFont ?: Typeface.MONOSPACE
+        isFakeBoldText = true
+    }
+    private val blockPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val blockPath = Path()
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+
+        val topTextY = 10.5f * density
+        canvas.drawText(labelText, 0f, topTextY, labelPaint)
+        val valStr = "${percent}%"
+        val valW = valuePaint.measureText(valStr)
+        canvas.drawText(valStr, w - valW, topTextY, valuePaint)
+
+        val blocks = 10
+        val gap = 2.2f * density
+        val barTop = 14f * density
+        val barBottom = h - 1f * density
+        val blockW = (w - gap * (blocks - 1)) / blocks
+        val lit = (percent / 10f).roundToInt().coerceIn(0, blocks)
+        val skew = 2f * density
+
+        for (i in 0 until blocks) {
+            val left = i * (blockW + gap)
+            val right = left + blockW
+            blockPath.reset()
+            blockPath.moveTo(left + skew, barTop)
+            blockPath.lineTo(right + skew, barTop)
+            blockPath.lineTo(right, barBottom)
+            blockPath.lineTo(left, barBottom)
+            blockPath.close()
+
+            blockPaint.color = if (i < lit) barColor else 0x33475569
+            canvas.drawPath(blockPath, blockPaint)
+        }
+    }
+}
+
+enum class ZayonHexIcon {
+    SENSI,
+    AJUSTES,
+    GRAFICOS,
+    CROSSHAIR,
+    MONITOR,
+    FOCO,
+    IR_APP,
+    DESLIGAR,
+    TURBO,
+    HZ_RATE,
+    SHIZUKU,
+    AUDIO_EQ
+}
+
+/**
+ * Hexagonal HUD action tile with sharp Canvas vector icon and bottom label.
+ */
+class ZayonHexButtonView(
+    context: Context,
+    private val iconType: ZayonHexIcon,
+    label: String,
+    bodyFont: Typeface?,
+    private val monoFont: Typeface?,
+    private val onClickAction: () -> Unit
+) : LinearLayout(context) {
+
+    private val density = context.resources.displayMetrics.density
+    private val hexCanvasView: HexIconCanvas
+    private val labelTv: TextView
+
+    var isActive: Boolean = false
+        set(value) {
+            field = value
+            hexCanvasView.isActive = value
+            labelTv.setTextColor(if (value) HUD_CYAN_BRIGHT else HUD_TEXT)
+        }
+
+    var badgeText: String = "60"
+        set(value) {
+            field = value
+            hexCanvasView.badgeText = value
+        }
+
+    var accentColor: Int = HUD_CYAN_BRIGHT
+        set(value) {
+            field = value
+            hexCanvasView.accentColor = value
+        }
+
+    init {
+        orientation = VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        isClickable = true
+        isFocusable = true
+        setPadding((2 * density).roundToInt(), (2 * density).roundToInt(), (2 * density).roundToInt(), (2 * density).roundToInt())
+
+        hexCanvasView = HexIconCanvas(context, iconType, monoFont)
+        val hexSize = (38 * density).roundToInt()
+        addView(hexCanvasView, LayoutParams(hexSize, hexSize))
+
+        labelTv = TextView(context).apply {
+            text = label
+            gravity = Gravity.CENTER
+            setTextColor(HUD_TEXT)
+            textSize = 9.5f
+            maxLines = 1
+            typeface = bodyFont ?: Typeface.DEFAULT
+        }
+        addView(labelTv, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = (2 * density).roundToInt()
+        })
+
+        setOnClickListener { onClickAction() }
+    }
+
+    private class HexIconCanvas(
+        context: Context,
+        private val iconType: ZayonHexIcon,
+        private val monoFont: Typeface?
+    ) : View(context) {
+
+        private val density = context.resources.displayMetrics.density
+        private val hexPath = Path()
+        private val iconPath = Path()
+
+        var isActive: Boolean = false
+            set(value) {
+                field = value
+                invalidate()
+            }
+        var badgeText: String = "60"
+            set(value) {
+                field = value
+                invalidate()
+            }
+        var accentColor: Int = HUD_CYAN_BRIGHT
+            set(value) {
+                field = value
+                invalidate()
+            }
+
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.3f * density
+        }
+        private val iconStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f * density
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val iconFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = monoFont ?: Typeface.MONOSPACE
+            isFakeBoldText = true
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val cx = w / 2f
+            val cy = h / 2f
+            val r = min(w, h) * 0.45f
+
+            hexPath.reset()
+            for (i in 0 until 6) {
+                val angle = (PI / 3.0) * i - (PI / 2.0) // pointy-top hexagon
+                val x = (cx + cos(angle) * r).toFloat()
+                val y = (cy + sin(angle) * r).toFloat()
+                if (i == 0) hexPath.moveTo(x, y) else hexPath.lineTo(x, y)
+            }
+            hexPath.close()
+
+            fillPaint.color = if (isActive) HUD_HEX_ACTIVE else HUD_HEX_FILL
+            strokePaint.color = if (isActive) accentColor else 0x885A7D9A.toInt()
+            canvas.drawPath(hexPath, fillPaint)
+            canvas.drawPath(hexPath, strokePaint)
+
+            val iconColor = if (isActive) accentColor else HUD_TEXT
+            iconStroke.color = iconColor
+            iconFill.color = iconColor
+            val s = r * 0.44f
+
+            when (iconType) {
+                ZayonHexIcon.SENSI -> {
+                    // Horizontal & vertical touch arrows
+                    canvas.drawLine(cx - s, cy, cx + s, cy, iconStroke)
+                    canvas.drawLine(cx, cy - s, cx, cy + s, iconStroke)
+                    canvas.drawCircle(cx, cy, 2.2f * density, iconFill)
+                }
+                ZayonHexIcon.AJUSTES -> {
+                    // Gear circle + 4 teeth
+                    canvas.drawCircle(cx, cy, s * 0.55f, iconStroke)
+                    canvas.drawCircle(cx, cy, 1.8f * density, iconFill)
+                    for (a in 0..3) {
+                        val rad = a * (PI / 2.0)
+                        val x1 = (cx + cos(rad) * s * 0.65f).toFloat()
+                        val y1 = (cy + sin(rad) * s * 0.65f).toFloat()
+                        val x2 = (cx + cos(rad) * s * 1.02f).toFloat()
+                        val y2 = (cy + sin(rad) * s * 1.02f).toFloat()
+                        canvas.drawLine(x1, y1, x2, y2, iconStroke)
+                    }
+                }
+                ZayonHexIcon.GRAFICOS -> {
+                    // Display frame with diagonal scale arrow
+                    val rect = RectF(cx - s, cy - s * 0.72f, cx + s, cy + s * 0.72f)
+                    canvas.drawRoundRect(rect, 2f * density, 2f * density, iconStroke)
+                    canvas.drawLine(cx - s * 0.4f, cy + s * 0.3f, cx + s * 0.4f, cy - s * 0.3f, iconStroke)
+                }
+                ZayonHexIcon.CROSSHAIR -> {
+                    canvas.drawCircle(cx, cy, s * 0.72f, iconStroke)
+                    canvas.drawLine(cx - s * 1.05f, cy, cx - s * 0.4f, cy, iconStroke)
+                    canvas.drawLine(cx + s * 0.4f, cy, cx + s * 1.05f, cy, iconStroke)
+                    canvas.drawLine(cx, cy - s * 1.05f, cx, cy - s * 0.4f, iconStroke)
+                    canvas.drawLine(cx, cy + s * 0.4f, cx, cy + s * 1.05f, iconStroke)
+                }
+                ZayonHexIcon.MONITOR -> {
+                    // Bar chart monitor
+                    canvas.drawLine(cx - s * 0.7f, cy + s * 0.7f, cx - s * 0.7f, cy + s * 0.1f, iconStroke)
+                    canvas.drawLine(cx, cy + s * 0.7f, cx, cy - s * 0.6f, iconStroke)
+                    canvas.drawLine(cx + s * 0.7f, cy + s * 0.7f, cx + s * 0.7f, cy - s * 0.2f, iconStroke)
+                }
+                ZayonHexIcon.FOCO -> {
+                    // Shield / Do not disturb moon/dot
+                    canvas.drawCircle(cx, cy, s * 0.78f, iconStroke)
+                    canvas.drawLine(cx - s * 0.45f, cy, cx + s * 0.45f, cy, iconStroke)
+                }
+                ZayonHexIcon.IR_APP -> {
+                    // Exit/Open app door + arrow
+                    iconPath.reset()
+                    iconPath.moveTo(cx - s * 0.2f, cy - s * 0.75f)
+                    iconPath.lineTo(cx + s * 0.75f, cy - s * 0.75f)
+                    iconPath.lineTo(cx + s * 0.75f, cy + s * 0.75f)
+                    iconPath.lineTo(cx - s * 0.2f, cy + s * 0.75f)
+                    canvas.drawPath(iconPath, iconStroke)
+                    canvas.drawLine(cx - s * 0.85f, cy, cx + s * 0.35f, cy, iconStroke)
+                    canvas.drawLine(cx + s * 0.05f, cy - s * 0.35f, cx + s * 0.35f, cy, iconStroke)
+                    canvas.drawLine(cx + s * 0.05f, cy + s * 0.35f, cx + s * 0.35f, cy, iconStroke)
+                }
+                ZayonHexIcon.DESLIGAR -> {
+                    // Power symbol
+                    val arc = RectF(cx - s * 0.75f, cy - s * 0.65f, cx + s * 0.75f, cy + s * 0.85f)
+                    canvas.drawArc(arc, -55f, 290f, false, iconStroke)
+                    canvas.drawLine(cx, cy - s * 0.95f, cx, cy - s * 0.05f, iconStroke)
+                }
+                ZayonHexIcon.TURBO -> {
+                    // Lightning bolt
+                    iconPath.reset()
+                    iconPath.moveTo(cx + s * 0.2f, cy - s * 0.9f)
+                    iconPath.lineTo(cx - s * 0.55f, cy + s * 0.08f)
+                    iconPath.lineTo(cx + s * 0.05f, cy + s * 0.08f)
+                    iconPath.lineTo(cx - s * 0.2f, cy + s * 0.9f)
+                    iconPath.lineTo(cx + s * 0.55f, cy - s * 0.08f)
+                    iconPath.lineTo(cx - s * 0.05f, cy - s * 0.08f)
+                    iconPath.close()
+                    canvas.drawPath(iconPath, iconFill)
+                }
+                ZayonHexIcon.HZ_RATE -> {
+                    textPaint.color = iconColor
+                    textPaint.textSize = 11.5f * density
+                    canvas.drawText(badgeText, cx, cy + 4f * density, textPaint)
+                }
+                ZayonHexIcon.SHIZUKU -> {
+                    // Shield with checkmark/S
+                    iconPath.reset()
+                    iconPath.moveTo(cx, cy - s * 0.9f)
+                    iconPath.lineTo(cx + s * 0.75f, cy - s * 0.5f)
+                    iconPath.lineTo(cx + s * 0.65f, cy + s * 0.35f)
+                    iconPath.lineTo(cx, cy + s * 0.95f)
+                    iconPath.lineTo(cx - s * 0.65f, cy + s * 0.35f)
+                    iconPath.lineTo(cx - s * 0.75f, cy - s * 0.5f)
+                    iconPath.close()
+                    canvas.drawPath(iconPath, iconStroke)
+                    canvas.drawLine(cx - s * 0.3f, cy + s * 0.05f, cx - s * 0.05f, cy + s * 0.32f, iconStroke)
+                    canvas.drawLine(cx - s * 0.05f, cy + s * 0.32f, cx + s * 0.35f, cy - s * 0.25f, iconStroke)
+                }
+                ZayonHexIcon.AUDIO_EQ -> {
+                    // Equalizer 3 bars
+                    canvas.drawLine(cx - s * 0.65f, cy + s * 0.6f, cx - s * 0.65f, cy - s * 0.25f, iconStroke)
+                    canvas.drawLine(cx, cy + s * 0.6f, cx, cy - s * 0.75f, iconStroke)
+                    canvas.drawLine(cx + s * 0.65f, cy + s * 0.6f, cx + s * 0.65f, cy - s * 0.4f, iconStroke)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Slim futuristic slider with slanted neon-cyan thumb (Brightness / Media Volume).
+ */
+@SuppressLint("ClickableViewAccessibility")
+class ZayonSciFiSlider(
+    context: Context,
+    private val isBrightnessIcon: Boolean,
+    private val monoFont: Typeface?,
+    initialProgress: Int,
+    private val onProgressChanged: (Int) -> Unit
+) : View(context) {
+
+    private val density = context.resources.displayMetrics.density
+    private val thumbPath = Path()
+
+    var progress: Int = initialProgress.coerceIn(0, 100)
+        set(value) {
+            field = value.coerceIn(0, 100)
+            invalidate()
+        }
+
+    private val trackBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x55475569
+        strokeWidth = 3f * density
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val trackFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = HUD_CYAN
+        strokeWidth = 3.2f * density
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = HUD_TEXT
+        style = Paint.Style.FILL
+    }
+    private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = HUD_TEXT_DIM
+        strokeWidth = 1.4f * density
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = HUD_CYAN
+        textSize = 10f * density
+        typeface = monoFont ?: Typeface.MONOSPACE
+        isFakeBoldText = true
+    }
+
+    init {
+        setOnTouchListener { _, event ->
+            val leftPad = 24f * density
+            val rightPad = 28f * density
+            val trackW = (width - leftPad - rightPad).coerceAtLeast(1f)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                    val ratio = ((event.x - leftPad) / trackW).coerceIn(0f, 1f)
+                    val newVal = (ratio * 100f).roundToInt()
+                    if (newVal != progress) {
+                        progress = newVal
+                        onProgressChanged(newVal)
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+
+        val cy = h / 2f
+        val iconCx = 10f * density
+        if (isBrightnessIcon) {
+            canvas.drawCircle(iconCx, cy, 3.2f * density, iconPaint)
+            for (i in 0 until 8) {
+                val rad = i * (PI / 4.0)
+                val x1 = (iconCx + cos(rad) * 5.2f * density).toFloat()
+                val y1 = (cy + sin(rad) * 5.2f * density).toFloat()
+                val x2 = (iconCx + cos(rad) * 7f * density).toFloat()
+                val y2 = (cy + sin(rad) * 7f * density).toFloat()
+                canvas.drawLine(x1, y1, x2, y2, iconPaint)
+            }
+        } else {
+            // Speaker icon
+            val spPath = Path().apply {
+                moveTo(iconCx - 5f * density, cy - 2.5f * density)
+                lineTo(iconCx - 2f * density, cy - 2.5f * density)
+                lineTo(iconCx + 2f * density, cy - 5.5f * density)
+                lineTo(iconCx + 2f * density, cy + 5.5f * density)
+                lineTo(iconCx - 2f * density, cy + 2.5f * density)
+                lineTo(iconCx - 5f * density, cy + 2.5f * density)
+                close()
+            }
+            canvas.drawPath(spPath, iconPaint)
+            val arcRect = RectF(iconCx + 1f * density, cy - 4f * density, iconCx + 6.5f * density, cy + 4f * density)
+            canvas.drawArc(arcRect, -55f, 110f, false, iconPaint)
+        }
+
+        val leftPad = 24f * density
+        val rightPad = 28f * density
+        val trackEnd = (w - rightPad).coerceAtLeast(leftPad + 10f)
+        val thumbX = leftPad + (trackEnd - leftPad) * (progress / 100f)
+
+        canvas.drawLine(leftPad, cy, trackEnd, cy, trackBgPaint)
+        canvas.drawLine(leftPad, cy, thumbX, cy, trackFillPaint)
+
+        // Slanted sci-fi parallelogram thumb
+        val tw = 4f * density
+        val th = 6.5f * density
+        val skew = 2.5f * density
+        thumbPath.reset()
+        thumbPath.moveTo(thumbX - tw + skew, cy - th)
+        thumbPath.lineTo(thumbX + tw + skew, cy - th)
+        thumbPath.lineTo(thumbX + tw - skew, cy + th)
+        thumbPath.lineTo(thumbX - tw - skew, cy + th)
+        thumbPath.close()
+        canvas.drawPath(thumbPath, thumbPaint)
+
+        val numStr = progress.toString()
+        canvas.drawText(numStr, trackEnd + 6f * density, cy + 3.5f * density, numPaint)
+    }
+}

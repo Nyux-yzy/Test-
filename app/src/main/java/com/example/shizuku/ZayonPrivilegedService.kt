@@ -94,6 +94,10 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         return execCommand(listOf("cmd", "device_config", "get", "game_overlay", pkg))
     }
 
+    override fun getForegroundPackage(): String {
+        return detectForegroundPackage().orEmpty()
+    }
+
     private fun resolveTargetPackage(requestedPkg: String?): String? {
         val trimmed = requestedPkg?.trim().orEmpty()
         if (trimmed.isNotEmpty() && packageRegex.matches(trimmed) && trimmed != BuildConfig.APPLICATION_ID) {

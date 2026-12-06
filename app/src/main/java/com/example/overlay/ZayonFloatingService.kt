@@ -8,7 +8,9 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
@@ -20,11 +22,14 @@ import androidx.core.app.NotificationCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.data.local.PreferencesRepository
+import com.example.data.local.ZayonDatabase
+import com.example.data.model.AudioPresetType
+import com.example.data.model.GameProfile
 import com.example.engine.AudioEqualizerEngine
 import com.example.engine.DeviceTelemetryEngine
 import com.example.engine.NetworkPingEngine
+import com.example.engine.UsageAccessHelper
 import com.example.shizuku.ShizukuBridge
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +38,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 class ZayonFloatingService : Service() {
 
@@ -40,6 +46,11 @@ class ZayonFloatingService : Service() {
         const val ACTION_START = "com.example.overlay.ACTION_START"
         const val ACTION_STOP = "com.example.overlay.ACTION_STOP"
         const val ACTION_EXPAND = "com.example.overlay.ACTION_EXPAND"
+        const val ACTION_WATCH_GAMES = "com.example.overlay.ACTION_WATCH_GAMES"
+        const val ACTION_GAME_LAUNCHED = "com.example.overlay.ACTION_GAME_LAUNCHED"
+        const val EXTRA_GAME_PACKAGE = "extra_game_package"
+        const val EXTRA_GAME_NAME = "extra_game_name"
+
         private const val CHANNEL_ID = "zayon_floating_hud"
         private const val NOTIFICATION_ID = 4102
 
@@ -47,6 +58,26 @@ class ZayonFloatingService : Service() {
             val intent = Intent(context, ZayonFloatingService::class.java).apply {
                 action = if (startExpanded) ACTION_EXPAND else ACTION_START
             }
+            dispatchStart(context, intent)
+        }
+
+        fun startWatcher(context: Context) {
+            val intent = Intent(context, ZayonFloatingService::class.java).apply {
+                action = ACTION_WATCH_GAMES
+            }
+            dispatchStart(context, intent)
+        }
+
+        fun startForGameLaunch(context: Context, packageName: String, gameName: String) {
+            val intent = Intent(context, ZayonFloatingService::class.java).apply {
+                action = ACTION_GAME_LAUNCHED
+                putExtra(EXTRA_GAME_PACKAGE, packageName)
+                putExtra(EXTRA_GAME_NAME, gameName)
+            }
+            dispatchStart(context, intent)
+        }
+
+        private fun dispatchStart(context: Context, intent: Intent) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
             } else {
@@ -83,6 +114,10 @@ class ZayonFloatingService : Service() {
     private var lastPingMs: Int? = null
     private var lastBoostBanner: String? = null
     private var choreographerRunning = false
+    private var pinnedGamesByPackage: Map<String, GameProfile> = emptyMap()
+    private var lastDetectedGamePackage: String? = null
+    private var currentIsLandscape: Boolean = false
+    private var brightnessPromptShown: Boolean = false
 
     private val frameCallback = object : Choreographer.FrameCallback {
         private var lastFrameNs = 0L
@@ -119,26 +154,32 @@ class ZayonFloatingService : Service() {
         startForegroundWithType()
         startChoreographer()
         startTelemetryLoop()
+        observePinnedGames()
+        startForegroundGameWatcher()
         observeOverlayBus()
 
         serviceScope.launch {
             val savedX = preferencesRepository.sensiX.first()
             val savedY = preferencesRepository.sensiY.first()
             val savedScale = preferencesRepository.reducedGraphicsScale.first()
-            val firstPinnedPkg = com.example.data.local.ZayonDatabase
+            val autoMode = preferencesRepository.autoGameSpaceMode.first()
+            val autoExpand = preferencesRepository.autoExpandOnGameOpen.first()
+            val firstPinned = ZayonDatabase
                 .getInstance(applicationContext)
                 .gameProfileDao()
                 .observePinnedGames()
                 .first()
                 .firstOrNull()
-                ?.packageName
-                .orEmpty()
+
             FloatingOverlayBus.update { cur ->
                 cur.copy(
                     sensiX = savedX,
                     sensiY = savedY,
                     reducedGraphicsScale = savedScale,
-                    activeGamePackage = cur.activeGamePackage.ifBlank { firstPinnedPkg }
+                    autoGameSpaceMode = autoMode,
+                    autoExpandOnGameOpen = autoExpand,
+                    activeGamePackage = cur.activeGamePackage.ifBlank { firstPinned?.packageName.orEmpty() },
+                    activeGameName = cur.activeGameName.ifBlank { firstPinned?.appName.orEmpty() }
                 )
             }
         }
@@ -147,9 +188,62 @@ class ZayonFloatingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                FloatingOverlayBus.update { it.copy(isServiceRunning = false, isMenuExpanded = false, crosshairEnabled = false) }
+                FloatingOverlayBus.update {
+                    it.copy(
+                        isServiceRunning = false,
+                        isBubbleVisible = false,
+                        alwaysShowBubble = false,
+                        isMenuExpanded = false,
+                        crosshairEnabled = false
+                    )
+                }
                 stopSelf()
                 return START_NOT_STICKY
+            }
+            ACTION_WATCH_GAMES -> {
+                if (!Settings.canDrawOverlays(this)) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                ensureWindowsCreated()
+                FloatingOverlayBus.update {
+                    it.copy(
+                        isServiceRunning = true,
+                        autoGameSpaceMode = true
+                    )
+                }
+                updateNotificationText("Game Space aguardando você abrir um jogo")
+            }
+            ACTION_GAME_LAUNCHED -> {
+                if (!Settings.canDrawOverlays(this)) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                ensureWindowsCreated()
+                val launchedPkg = intent.getStringExtra(EXTRA_GAME_PACKAGE).orEmpty()
+                val launchedName = intent.getStringExtra(EXTRA_GAME_NAME).orEmpty()
+                if (launchedPkg.isNotBlank()) {
+                    lastDetectedGamePackage = launchedPkg
+                }
+                val expandNow = FloatingOverlayBus.state.value.autoExpandOnGameOpen
+                FloatingOverlayBus.update {
+                    it.copy(
+                        isServiceRunning = true,
+                        isBubbleVisible = true,
+                        isMenuExpanded = expandNow,
+                        activeGamePackage = launchedPkg.ifBlank { it.activeGamePackage },
+                        activeGameName = launchedName.ifBlank { it.activeGameName }
+                    )
+                }
+                lastBoostBanner = if (launchedName.isNotBlank()) {
+                    "Modo Jogo ativo: $launchedName"
+                } else {
+                    "Modo Jogo ativo"
+                }
+                updateNotificationText(
+                    if (launchedName.isNotBlank()) "Zayon ativo em $launchedName"
+                    else "Zayon Mod Menu ativo sobre o jogo"
+                )
             }
             ACTION_EXPAND -> {
                 if (!Settings.canDrawOverlays(this)) {
@@ -157,7 +251,15 @@ class ZayonFloatingService : Service() {
                     return START_NOT_STICKY
                 }
                 ensureWindowsCreated()
-                FloatingOverlayBus.update { it.copy(isServiceRunning = true, isMenuExpanded = true) }
+                FloatingOverlayBus.update {
+                    it.copy(
+                        isServiceRunning = true,
+                        isBubbleVisible = true,
+                        alwaysShowBubble = true,
+                        isMenuExpanded = true
+                    )
+                }
+                updateNotificationText("Toque na bolha flutuante para abrir o painel")
             }
             else -> {
                 if (!Settings.canDrawOverlays(this)) {
@@ -165,14 +267,100 @@ class ZayonFloatingService : Service() {
                     return START_NOT_STICKY
                 }
                 ensureWindowsCreated()
-                FloatingOverlayBus.update { it.copy(isServiceRunning = true) }
+                FloatingOverlayBus.update {
+                    it.copy(
+                        isServiceRunning = true,
+                        isBubbleVisible = true,
+                        alwaysShowBubble = true
+                    )
+                }
+                updateNotificationText("Toque na bolha flutuante para abrir o painel")
             }
         }
         return START_STICKY
     }
 
+    private fun observePinnedGames() {
+        serviceScope.launch {
+            ZayonDatabase.getInstance(applicationContext)
+                .gameProfileDao()
+                .observePinnedGames()
+                .collect { games ->
+                    pinnedGamesByPackage = games.associateBy { it.packageName }
+                }
+        }
+    }
+
+    private fun startForegroundGameWatcher() {
+        serviceScope.launch {
+            while (isActive) {
+                delay(1200L)
+                val state = FloatingOverlayBus.state.value
+                if (!state.autoGameSpaceMode || pinnedGamesByPackage.isEmpty()) continue
+
+                val fgPkg = UsageAccessHelper.queryRecentForegroundPackage(applicationContext)
+                    ?: if (ShizukuBridge.status.value.isReady) ShizukuBridge.getForegroundPackage() else null
+
+                if (fgPkg.isNullOrBlank()) continue
+
+                val matchedProfile = pinnedGamesByPackage[fgPkg]
+                if (matchedProfile != null) {
+                    if (lastDetectedGamePackage != fgPkg) {
+                        lastDetectedGamePackage = fgPkg
+                        val scaleFactor = matchedProfile.resolutionScale / 100f
+                        FloatingOverlayBus.update { cur ->
+                            cur.copy(
+                                isServiceRunning = true,
+                                isBubbleVisible = true,
+                                isMenuExpanded = cur.autoExpandOnGameOpen,
+                                activeGamePackage = matchedProfile.packageName,
+                                activeGameName = matchedProfile.appName,
+                                sensiX = matchedProfile.sensiX,
+                                sensiY = matchedProfile.sensiY,
+                                reducedGraphicsScale = scaleFactor,
+                                performanceMode = matchedProfile.modeEnum.label,
+                                focusModeEnabled = matchedProfile.focusModeEnabled
+                            )
+                        }
+                        lastBoostBanner = "Jogo detectado: ${matchedProfile.appName}"
+                        updateNotificationText("Zayon ativo em ${matchedProfile.appName}")
+                        if (ShizukuBridge.status.value.isReady) {
+                            ShizukuBridge.applyReducedGraphics(
+                                packageName = matchedProfile.packageName,
+                                scaleFactor = scaleFactor,
+                                performanceMode = matchedProfile.performanceMode != "ECO"
+                            )
+                            ShizukuBridge.applyHighSensitivity(
+                                sensiX = matchedProfile.sensiX,
+                                sensiY = matchedProfile.sensiY,
+                                touchBoost = state.touchBoostEnabled
+                            )
+                        }
+                    }
+                } else {
+                    val isIgnoredOverlayUi = fgPkg == packageName ||
+                        fgPkg == "com.android.systemui" ||
+                        fgPkg.contains("permissioncontroller")
+                    if (!isIgnoredOverlayUi && lastDetectedGamePackage != null) {
+                        lastDetectedGamePackage = null
+                        if (!state.alwaysShowBubble) {
+                            FloatingOverlayBus.update { cur ->
+                                cur.copy(
+                                    isBubbleVisible = false,
+                                    isMenuExpanded = false,
+                                    crosshairEnabled = false
+                                )
+                            }
+                            updateNotificationText("Game Space aguardando você abrir um jogo")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private fun startForegroundWithType() {
-        val notification = buildNotification()
+        val notification = buildNotification("Zayon Game Space pronto")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 NOTIFICATION_ID,
@@ -184,6 +372,11 @@ class ZayonFloatingService : Service() {
         }
     }
 
+    private fun updateNotificationText(contentText: String) {
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        nm.notify(NOTIFICATION_ID, buildNotification(contentText))
+    }
+
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -191,14 +384,14 @@ class ZayonFloatingService : Service() {
                 "Menu Flutuante Zayon",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Mantém o painel flutuante e telemetria ativos sobre os jogos"
+                description = "Mantém o painel flutuante e detecção automática sobre os jogos"
             }
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(channel)
         }
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(contentText: String): Notification {
         val openIntent = PendingIntent.getActivity(
             this,
             0,
@@ -215,7 +408,7 @@ class ZayonFloatingService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("Zayon Mod Menu ativo")
-            .setContentText("Toque na bolha flutuante para abrir o painel tático")
+            .setContentText(contentText)
             .setOngoing(true)
             .setContentIntent(openIntent)
             .addAction(0, "Encerrar", stopIntent)
@@ -248,7 +441,13 @@ class ZayonFloatingService : Service() {
             },
             onCloseService = {
                 FloatingOverlayBus.update {
-                    it.copy(isServiceRunning = false, isMenuExpanded = false, crosshairEnabled = false)
+                    it.copy(
+                        isServiceRunning = false,
+                        isBubbleVisible = false,
+                        alwaysShowBubble = false,
+                        isMenuExpanded = false,
+                        crosshairEnabled = false
+                    )
                 }
                 stopSelf()
             },
@@ -351,6 +550,9 @@ class ZayonFloatingService : Service() {
                 lastBoostBanner = msg
                 viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
             },
+            onChangeBrightness = { ratio ->
+                applySystemBrightness(ratio)
+            },
             onChangeMediaVolume = { ratio ->
                 audioEngine.setMediaVolumeRatio(ratio)
             },
@@ -362,14 +564,14 @@ class ZayonFloatingService : Service() {
             },
             onPlayTestAudio = {
                 serviceScope.launch {
-                    val preset = AudioPresetTypeSafeLookup(FloatingOverlayBus.state.value.audioPresetLabel)
+                    val preset = audioPresetLookup(FloatingOverlayBus.state.value.audioPresetLabel)
                     audioEngine.playTestFootstepCue(preset)
                 }
             }
         )
-        val widthPx = (304 * density).roundToInt()
+        currentIsLandscape = isCurrentlyLandscape()
         menuParams = createOverlayLayoutParams(
-            width = widthPx,
+            width = computeMenuWidthPx(currentIsLandscape),
             height = WindowManager.LayoutParams.WRAP_CONTENT,
             gravity = Gravity.CENTER,
             x = 0,
@@ -378,10 +580,56 @@ class ZayonFloatingService : Service() {
         )
     }
 
-    private fun AudioPresetTypeSafeLookup(label: String): List<Int> {
-        return com.example.data.model.AudioPresetType.entries
+    private fun isCurrentlyLandscape(): Boolean {
+        val dm = resources.displayMetrics
+        return dm.widthPixels > dm.heightPixels
+    }
+
+    private fun computeMenuWidthPx(isLandscape: Boolean): Int {
+        val dm = resources.displayMetrics
+        val density = dm.density
+        val targetMax = if (isLandscape) (560 * density).roundToInt() else (360 * density).roundToInt()
+        val margin = (20 * density).roundToInt()
+        return (dm.widthPixels - margin).coerceAtMost(targetMax).coerceAtLeast((280 * density).roundToInt())
+    }
+
+    private fun readBrightnessRatio(): Float {
+        val raw = runCatching {
+            Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 140)
+        }.getOrDefault(140)
+        return (raw / 255f).coerceIn(0f, 1f)
+    }
+
+    private fun applySystemBrightness(ratio: Float) {
+        if (!Settings.System.canWrite(this)) {
+            if (!brightnessPromptShown) {
+                brightnessPromptShown = true
+                lastBoostBanner = "Permita alterar configurações para controle de brilho"
+                runCatching {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                        Uri.parse("package:$packageName")
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(intent)
+                }
+            }
+            return
+        }
+        runCatching {
+            Settings.System.putInt(
+                contentResolver,
+                Settings.System.SCREEN_BRIGHTNESS_MODE,
+                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+            )
+            val valInt = (ratio.coerceIn(0.02f, 1f) * 255f).roundToInt().coerceIn(5, 255)
+            Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, valInt)
+        }
+    }
+
+    private fun audioPresetLookup(label: String): List<Int> {
+        return AudioPresetType.entries
             .firstOrNull { it.label == label }?.bandLevels
-            ?: com.example.data.model.AudioPresetType.FOOTSTEPS.bandLevels
+            ?: AudioPresetType.FOOTSTEPS.bandLevels
     }
 
     private fun ensureWindowsCreated() {
@@ -399,7 +647,12 @@ class ZayonFloatingService : Service() {
             runCatching { windowManager.addView(bubbleView, bubbleParams) }
         }
         if (menuView == null) {
-            menuView = viewBuilder.createMenuView(audioEngine.getMediaVolumeRatio()).apply {
+            currentIsLandscape = isCurrentlyLandscape()
+            menuView = viewBuilder.createMenuView(
+                initialBrightnessRatio = readBrightnessRatio(),
+                initialVolumeRatio = audioEngine.getMediaVolumeRatio(),
+                isLandscape = currentIsLandscape
+            ).apply {
                 visibility = View.GONE
             }
             runCatching { windowManager.addView(menuView, menuParams) }
@@ -421,21 +674,51 @@ class ZayonFloatingService : Service() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val nowLandscape = isCurrentlyLandscape()
+        if (nowLandscape != currentIsLandscape && menuView != null) {
+            currentIsLandscape = nowLandscape
+            runCatching { windowManager.removeView(menuView) }
+            menuParams = createOverlayLayoutParams(
+                width = computeMenuWidthPx(nowLandscape),
+                height = WindowManager.LayoutParams.WRAP_CONTENT,
+                gravity = Gravity.CENTER,
+                x = 0,
+                y = 0,
+                touchable = true
+            )
+            val state = FloatingOverlayBus.state.value
+            val overlayVisible = state.isServiceRunning && (state.isBubbleVisible || state.alwaysShowBubble)
+            menuView = viewBuilder.createMenuView(
+                initialBrightnessRatio = readBrightnessRatio(),
+                initialVolumeRatio = audioEngine.getMediaVolumeRatio(),
+                isLandscape = nowLandscape
+            ).apply {
+                visibility = if (overlayVisible && state.isMenuExpanded) View.VISIBLE else View.GONE
+            }
+            runCatching { windowManager.addView(menuView, menuParams) }
+            viewBuilder.syncState(state, readBrightnessRatio(), audioEngine.getMediaVolumeRatio())
+            viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
+        }
+    }
+
     private fun observeOverlayBus() {
         serviceScope.launch {
             FloatingOverlayBus.state.collect { state ->
-                bubbleView?.visibility = if (state.isServiceRunning && !state.isMenuExpanded) {
+                val overlayVisible = state.isServiceRunning && (state.isBubbleVisible || state.alwaysShowBubble)
+                bubbleView?.visibility = if (overlayVisible && !state.isMenuExpanded) {
                     View.VISIBLE
                 } else {
                     View.GONE
                 }
-                menuView?.visibility = if (state.isServiceRunning && state.isMenuExpanded) {
+                menuView?.visibility = if (overlayVisible && state.isMenuExpanded) {
                     View.VISIBLE
                 } else {
                     View.GONE
                 }
                 crosshairView?.let { reticle ->
-                    reticle.visibility = if (state.isServiceRunning && state.crosshairEnabled) {
+                    reticle.visibility = if (overlayVisible && state.crosshairEnabled) {
                         View.VISIBLE
                     } else {
                         View.GONE
@@ -444,12 +727,16 @@ class ZayonFloatingService : Service() {
                     reticle.colorInt = state.crosshairColor.colorInt
                     reticle.sizeDp = state.crosshairSizeDp
                 }
-                viewBuilder.syncState(state, audioEngine.getMediaVolumeRatio())
+                viewBuilder.syncState(state, readBrightnessRatio(), audioEngine.getMediaVolumeRatio())
             }
         }
         serviceScope.launch {
             ShizukuBridge.status.collect {
-                viewBuilder.syncState(FloatingOverlayBus.state.value, audioEngine.getMediaVolumeRatio())
+                viewBuilder.syncState(
+                    FloatingOverlayBus.state.value,
+                    readBrightnessRatio(),
+                    audioEngine.getMediaVolumeRatio()
+                )
             }
         }
     }
@@ -463,12 +750,16 @@ class ZayonFloatingService : Service() {
         serviceScope.launch {
             var pingCounter = 0
             while (isActive) {
-                if (pingCounter % 3 == 0) {
-                    lastPingMs = pingEngine.measureLatency().latencyMs
+                val state = FloatingOverlayBus.state.value
+                val overlayVisible = state.isServiceRunning && (state.isBubbleVisible || state.alwaysShowBubble)
+                if (overlayVisible) {
+                    if (pingCounter % 3 == 0) {
+                        lastPingMs = pingEngine.measureLatency().latencyMs
+                    }
+                    pingCounter++
+                    val snap = telemetryEngine.snapshot(lastPingMs)
+                    viewBuilder.updateTelemetry(snap, liveFps, lastBoostBanner)
                 }
-                pingCounter++
-                val snap = telemetryEngine.snapshot(lastPingMs)
-                viewBuilder.updateTelemetry(snap, liveFps, lastBoostBanner)
                 delay(1500L)
             }
         }
@@ -508,7 +799,13 @@ class ZayonFloatingService : Service() {
         choreographerRunning = false
         Choreographer.getInstance().removeFrameCallback(frameCallback)
         FloatingOverlayBus.update {
-            it.copy(isServiceRunning = false, isMenuExpanded = false, crosshairEnabled = false)
+            it.copy(
+                isServiceRunning = false,
+                isBubbleVisible = false,
+                alwaysShowBubble = false,
+                isMenuExpanded = false,
+                crosshairEnabled = false
+            )
         }
         bubbleView?.let { runCatching { windowManager.removeView(it) } }
         menuView?.let { runCatching { windowManager.removeView(it) } }

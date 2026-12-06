@@ -8,6 +8,7 @@ import com.example.overlay.TouchAreaMode
 import com.example.overlay.ZayonDragAccessibilityService
 import com.example.shizuku.ShizukuBridge
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -153,7 +154,8 @@ object ZayonTouchEngineApi {
             ) {
                 if (!done.isCompleted) done.complete(true)
             }
-            return if (accepted) done.await() else false
+            if (!accepted) return false
+            return withTimeoutOrNull(650L) { done.await() } ?: false
         }
         return false
     }

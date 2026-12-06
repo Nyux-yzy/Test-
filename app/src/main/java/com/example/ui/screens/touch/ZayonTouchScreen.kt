@@ -328,7 +328,7 @@ fun ZayonTouchScreen(
                                                 color = Color.White
                                             )
                                             Text(
-                                                text = "${touchApiInfo.deviceName} (${touchApiInfo.maxXRange}x${touchApiInfo.maxYRange})",
+                                                text = "${touchApiInfo.deviceName} • Toque livre (${touchApiInfo.maxXRange}x${touchApiInfo.maxYRange})",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -346,7 +346,21 @@ fun ZayonTouchScreen(
                                             checked = overlayState.touchZoneApiEnabled,
                                             onCheckedChange = { enabled ->
                                                 FloatingOverlayBus.update { it.copy(touchZoneApiEnabled = enabled) }
-                                                scope.launch { prefs.setTouchZoneApiEnabled(enabled) }
+                                                scope.launch {
+                                                    prefs.setTouchZoneApiEnabled(enabled)
+                                                    if (enabled && shizukuStatus.isReady) {
+                                                        val msg = ShizukuBridge.applyDragCurve(
+                                                            sensiX = clampedX,
+                                                            sensiY = clampedY,
+                                                            dragEnabled = overlayState.dragBoostEnabled,
+                                                            dragIntensity = clampedDrag,
+                                                            touchBoost = overlayState.touchBoostEnabled
+                                                        )
+                                                        snackbarHostState.showSnackbar(msg)
+                                                    } else if (enabled && !accessibilityReady) {
+                                                        snackbarHostState.showSnackbar("Ative Shizuku-Next ou Acessibilidade para aplicar na tela do jogo.")
+                                                    }
+                                                }
                                                 if (enabled) {
                                                     if (!Settings.canDrawOverlays(context)) {
                                                         val intent = Intent(
@@ -356,11 +370,6 @@ fun ZayonTouchScreen(
                                                         runCatching { context.startActivity(intent) }
                                                     } else if (!overlayState.isServiceRunning) {
                                                         ZayonFloatingService.start(context, startExpanded = false)
-                                                    }
-                                                    if (!shizukuStatus.isReady && !accessibilityReady) {
-                                                        scope.launch {
-                                                            snackbarHostState.showSnackbar("Ative Shizuku-Next ou Acessibilidade para aplicar na tela do jogo.")
-                                                        }
                                                     }
                                                 }
                                             },

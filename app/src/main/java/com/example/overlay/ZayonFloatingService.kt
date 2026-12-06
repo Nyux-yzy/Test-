@@ -44,6 +44,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -600,6 +601,17 @@ class ZayonFloatingService : Service() {
                 FloatingOverlayBus.update { it.copy(touchZoneApiEnabled = enabled) }
                 serviceScope.launch {
                     preferencesRepository.setTouchZoneApiEnabled(enabled)
+                    if (enabled && ShizukuBridge.status.value.isReady) {
+                        val cur = FloatingOverlayBus.state.value
+                        val dragMult = Math.max(1.0f, Math.min(3.0f, 1.0f + (cur.dragPercent / 100f) * 2.0f))
+                        ShizukuBridge.applyDragCurve(
+                            sensiX = cur.sensiX,
+                            sensiY = cur.sensiY,
+                            dragEnabled = cur.dragBoostEnabled,
+                            dragIntensity = dragMult,
+                            touchBoost = cur.touchBoostEnabled
+                        )
+                    }
                 }
             },
             onOpenDragAdjustPanel = {
@@ -1135,9 +1147,7 @@ class ZayonFloatingService : Service() {
         val density = dm.density
         if (touchZoneView == null) {
             val state = FloatingOverlayBus.state.value
-            touchZoneView = ZayonTouchZoneOverlayView(this) { startX, startY, rawDx, rawDy ->
-                handleZoneSwipeAssist(startX, startY, rawDx, rawDy)
-            }.apply {
+            touchZoneView = ZayonTouchZoneOverlayView(this).apply {
                 visibility = View.GONE
                 areaMode = state.touchAreaMode
             }
@@ -1282,27 +1292,21 @@ class ZayonFloatingService : Service() {
         val active = overlayVisible &&
             state.touchZoneApiEnabled &&
             !state.isMenuExpanded &&
-            !state.isDragAdjustOpen &&
-            canInjectDrag()
+            !state.isDragAdjustOpen
         view.areaMode = state.touchAreaMode
         view.visibility = if (active) View.VISIBLE else View.GONE
 
         val dm = resources.displayMetrics
         val (zoneX, zoneW) = computeTouchZoneBounds(state.touchAreaMode, dm.widthPixels)
-        val touchable = active && !isInjectingDrag
-        val newFlags = if (touchable) {
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-        } else {
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-        }
-        if (params.x != zoneX || params.width != zoneW || params.height != dm.heightPixels || params.flags != newFlags) {
+        // Always FLAG_NOT_TOUCHABLE so the area HUD never blocks taps, joystick, or camera drag
+        val passThroughFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        if (params.x != zoneX || params.width != zoneW || params.height != dm.heightPixels || params.flags != passThroughFlags) {
             params.x = zoneX
             params.width = zoneW
             params.height = dm.heightPixels
-            params.flags = newFlags
+            params.flags = passThroughFlags
             runCatching { windowManager.updateViewLayout(view, params) }
         }
     }
@@ -1334,63 +1338,12 @@ class ZayonFloatingService : Service() {
     }
 
     private fun setOverlaysTemporarilyUntouchable() {
-        touchZoneParams?.let { params ->
-            touchZoneView?.let { view ->
-                params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                runCatching { windowManager.updateViewLayout(view, params) }
-            }
-        }
         dragCircleParams?.let { params ->
             dragCircleView?.let { circle ->
                 params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                 runCatching { windowManager.updateViewLayout(circle, params) }
-            }
-        }
-    }
-
-    private fun handleZoneSwipeAssist(
-        startRawX: Float,
-        startRawY: Float,
-        rawDx: Float,
-        rawDy: Float
-    ) {
-        if (isInjectingDrag || !canInjectDrag()) return
-        val state = FloatingOverlayBus.state.value
-        val dm = resources.displayMetrics
-        if (!ZayonTouchEngineApi.isPointInTouchArea(startRawX, dm.widthPixels, state.touchAreaMode)) return
-
-        val swipe = ZayonTouchEngineApi.computeScaledSwipe(
-            startX = startRawX,
-            startY = startRawY,
-            rawDx = rawDx,
-            rawDy = rawDy,
-            sensiX = state.sensiX,
-            sensiY = state.sensiY,
-            dragBoostEnabled = state.dragBoostEnabled,
-            dragPercent = state.dragPercent,
-            screenWidthPx = dm.widthPixels,
-            screenHeightPx = dm.heightPixels,
-            density = dm.density
-        )
-
-        isInjectingDrag = true
-        setOverlaysTemporarilyUntouchable()
-
-        serviceScope.launch {
-            try {
-                delay(16L)
-                ZayonTouchEngineApi.dispatchScaledSwipe(swipe)
-                delay(22L)
-            } finally {
-                isInjectingDrag = false
-                val cur = FloatingOverlayBus.state.value
-                val overlayVisible = cur.isServiceRunning && (cur.isBubbleVisible || cur.alwaysShowBubble)
-                updateTouchZoneLayoutAndFlags(cur, overlayVisible)
-                updateDragCircleTouchability(cur)
             }
         }
     }
@@ -1442,16 +1395,18 @@ class ZayonFloatingService : Service() {
                 }
                 if (!injectedViaShizuku && ZayonDragAccessibilityService.isReady()) {
                     val done = CompletableDeferred<Unit>()
-                    ZayonDragAccessibilityService.dispatchDragSwipe(
+                    val accepted = ZayonDragAccessibilityService.dispatchDragSwipe(
                         startX = startRawX,
                         startY = startRawY,
                         endX = endX,
                         endY = endY,
                         durationMs = durationMs.toLong()
                     ) {
-                        done.complete(Unit)
+                        if (!done.isCompleted) done.complete(Unit)
                     }
-                    done.await()
+                    if (accepted) {
+                        withTimeoutOrNull(650L) { done.await() }
+                    }
                 }
                 delay(24L)
             } finally {

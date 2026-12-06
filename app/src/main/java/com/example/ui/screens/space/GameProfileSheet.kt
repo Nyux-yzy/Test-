@@ -172,19 +172,17 @@ fun GameProfileSheet(
                 color = MaterialTheme.colorScheme.onSurface
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(50, 65, 75, 100).forEach { scale ->
+                listOf(
+                    35 to "35% Extremo",
+                    50 to "50% Blocos",
+                    65 to "65% Retrô",
+                    80 to "80% Leve",
+                    100 to "100% Original"
+                ).forEach { (scale, label) ->
                     FilterChip(
                         selected = resScale == scale,
                         onClick = { resScale = scale },
-                        label = {
-                            Text(
-                                when (scale) {
-                                    100 -> "100% Nativo"
-                                    50 -> "50% Ultra Leve"
-                                    else -> "$scale% Reduzido"
-                                }
-                            )
-                        }
+                        label = { Text(label) }
                     )
                 }
             }

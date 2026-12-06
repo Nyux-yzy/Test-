@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AudioPresetType
 import com.example.data.model.HudConfig
+import com.example.data.model.TexturaLeveConfig
+import com.example.data.model.TextureDetailLevel
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -38,6 +40,10 @@ class PreferencesRepository(private val context: Context) {
         val AUTO_GAME_SPACE_MODE = booleanPreferencesKey("auto_game_space_mode")
         val AUTO_EXPAND_ON_GAME_OPEN = booleanPreferencesKey("auto_expand_on_game_open")
         val CONSOLE_LAYOUT_MODE = booleanPreferencesKey("console_layout_mode")
+        val TEXTURA_ENABLED = booleanPreferencesKey("textura_enabled")
+        val TEXTURA_DETAIL = stringPreferencesKey("textura_detail")
+        val TEXTURA_CRISP_PIXELS = booleanPreferencesKey("textura_crisp_pixels")
+        val TEXTURA_STEPPED_DISTANCE = booleanPreferencesKey("textura_stepped_distance")
     }
 
     val themeMode: Flow<ThemeMode> = context.zayonDataStore.data.map { prefs ->
@@ -103,6 +109,18 @@ class PreferencesRepository(private val context: Context) {
         prefs[Keys.CONSOLE_LAYOUT_MODE] ?: true
     }
 
+    val texturaLeveConfig: Flow<TexturaLeveConfig> = context.zayonDataStore.data.map { prefs ->
+        val detailName = prefs[Keys.TEXTURA_DETAIL] ?: TextureDetailLevel.ORIGINAL.name
+        val detail = runCatching { TextureDetailLevel.valueOf(detailName) }
+            .getOrDefault(TextureDetailLevel.ORIGINAL)
+        TexturaLeveConfig(
+            enabled = prefs[Keys.TEXTURA_ENABLED] ?: false,
+            detailLevel = detail,
+            crispPixels = prefs[Keys.TEXTURA_CRISP_PIXELS] ?: true,
+            steppedDistance = prefs[Keys.TEXTURA_STEPPED_DISTANCE] ?: false
+        )
+    }
+
     suspend fun setThemeMode(mode: ThemeMode) {
         context.zayonDataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
@@ -160,6 +178,16 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setConsoleLayoutMode(enabled: Boolean) {
         context.zayonDataStore.edit {
             it[Keys.CONSOLE_LAYOUT_MODE] = enabled
+        }
+    }
+
+    suspend fun setTexturaLeveConfig(config: TexturaLeveConfig) {
+        context.zayonDataStore.edit {
+            it[Keys.TEXTURA_ENABLED] = config.enabled
+            it[Keys.TEXTURA_DETAIL] = config.detailLevel.name
+            it[Keys.TEXTURA_CRISP_PIXELS] = config.crispPixels
+            it[Keys.TEXTURA_STEPPED_DISTANCE] = config.steppedDistance
+            it[Keys.REDUCED_GRAPHICS_SCALE] = if (config.enabled) config.detailLevel.scaleFactor else 1.0f
         }
     }
 }

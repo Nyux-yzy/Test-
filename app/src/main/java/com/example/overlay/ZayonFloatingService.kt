@@ -25,6 +25,8 @@ import com.example.data.local.PreferencesRepository
 import com.example.data.local.ZayonDatabase
 import com.example.data.model.AudioPresetType
 import com.example.data.model.GameProfile
+import com.example.data.model.TexturaLeveConfig
+import com.example.data.model.TextureDetailLevel
 import com.example.engine.AudioEqualizerEngine
 import com.example.engine.DeviceTelemetryEngine
 import com.example.engine.NetworkPingEngine
@@ -162,6 +164,7 @@ class ZayonFloatingService : Service() {
             val savedX = preferencesRepository.sensiX.first()
             val savedY = preferencesRepository.sensiY.first()
             val savedScale = preferencesRepository.reducedGraphicsScale.first()
+            val texConfig = preferencesRepository.texturaLeveConfig.first()
             val autoMode = preferencesRepository.autoGameSpaceMode.first()
             val autoExpand = preferencesRepository.autoExpandOnGameOpen.first()
             val firstPinned = ZayonDatabase
@@ -176,6 +179,8 @@ class ZayonFloatingService : Service() {
                     sensiX = savedX,
                     sensiY = savedY,
                     reducedGraphicsScale = savedScale,
+                    texturaCrispPixels = texConfig.crispPixels,
+                    texturaSteppedDistance = texConfig.steppedDistance,
                     autoGameSpaceMode = autoMode,
                     autoExpandOnGameOpen = autoExpand,
                     activeGamePackage = cur.activeGamePackage.ifBlank { firstPinned?.packageName.orEmpty() },
@@ -325,9 +330,11 @@ class ZayonFloatingService : Service() {
                         lastBoostBanner = "Jogo detectado: ${matchedProfile.appName}"
                         updateNotificationText("Zayon ativo em ${matchedProfile.appName}")
                         if (ShizukuBridge.status.value.isReady) {
-                            ShizukuBridge.applyReducedGraphics(
+                            ShizukuBridge.applyTexturaLeve(
                                 packageName = matchedProfile.packageName,
                                 scaleFactor = scaleFactor,
+                                crispPixels = state.texturaCrispPixels,
+                                steppedDistance = state.texturaSteppedDistance,
                                 performanceMode = matchedProfile.performanceMode != "ECO"
                             )
                             ShizukuBridge.applyHighSensitivity(
@@ -523,9 +530,24 @@ class ZayonFloatingService : Service() {
                     if (ShizukuBridge.status.value.isReady) {
                         ShizukuBridge.resetReducedGraphics(cur.activeGamePackage)
                     }
-                    FloatingOverlayBus.update { it.copy(sensiX = 1.0f, sensiY = 1.0f, reducedGraphicsScale = 1.0f) }
+                    FloatingOverlayBus.update {
+                        it.copy(
+                            sensiX = 1.0f,
+                            sensiY = 1.0f,
+                            reducedGraphicsScale = 1.0f,
+                            texturaCrispPixels = false,
+                            texturaSteppedDistance = false
+                        )
+                    }
                     preferencesRepository.setSensiXY(1.0f, 1.0f)
-                    preferencesRepository.setReducedGraphicsScale(1.0f)
+                    preferencesRepository.setTexturaLeveConfig(
+                        TexturaLeveConfig(
+                            enabled = false,
+                            detailLevel = TextureDetailLevel.ORIGINAL,
+                            crispPixels = false,
+                            steppedDistance = false
+                        )
+                    )
                     lastBoostBanner = msg
                     viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
                 }
@@ -534,15 +556,88 @@ class ZayonFloatingService : Service() {
                 FloatingOverlayBus.update { it.copy(reducedGraphicsScale = scaleFactor) }
                 serviceScope.launch {
                     val cur = FloatingOverlayBus.state.value
-                    preferencesRepository.setReducedGraphicsScale(scaleFactor)
-                    val msg = ShizukuBridge.applyReducedGraphics(
+                    val detailLevel = TextureDetailLevel.fromScalePct((scaleFactor * 100f).roundToInt())
+                    preferencesRepository.setTexturaLeveConfig(
+                        TexturaLeveConfig(
+                            enabled = detailLevel != TextureDetailLevel.ORIGINAL,
+                            detailLevel = detailLevel,
+                            crispPixels = cur.texturaCrispPixels,
+                            steppedDistance = cur.texturaSteppedDistance
+                        )
+                    )
+                    val msg = ShizukuBridge.applyTexturaLeve(
                         packageName = cur.activeGamePackage,
                         scaleFactor = scaleFactor,
+                        crispPixels = cur.texturaCrispPixels,
+                        steppedDistance = cur.texturaSteppedDistance,
                         performanceMode = cur.performanceMode != "Economia"
                     )
                     lastBoostBanner = msg
                     viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
                 }
+            },
+            onToggleCrispPixels = { enabled ->
+                FloatingOverlayBus.update { it.copy(texturaCrispPixels = enabled) }
+                serviceScope.launch {
+                    val cur = FloatingOverlayBus.state.value
+                    val detailLevel = TextureDetailLevel.fromScalePct((cur.reducedGraphicsScale * 100f).roundToInt())
+                    preferencesRepository.setTexturaLeveConfig(
+                        TexturaLeveConfig(
+                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || enabled || cur.texturaSteppedDistance,
+                            detailLevel = detailLevel,
+                            crispPixels = enabled,
+                            steppedDistance = cur.texturaSteppedDistance
+                        )
+                    )
+                    if (ShizukuBridge.status.value.isReady) {
+                        val msg = ShizukuBridge.applyTexturaLeve(
+                            packageName = cur.activeGamePackage,
+                            scaleFactor = cur.reducedGraphicsScale,
+                            crispPixels = enabled,
+                            steppedDistance = cur.texturaSteppedDistance,
+                            performanceMode = cur.performanceMode != "Economia"
+                        )
+                        lastBoostBanner = msg
+                        viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
+                    }
+                }
+            },
+            onToggleSteppedDistance = { enabled ->
+                FloatingOverlayBus.update { it.copy(texturaSteppedDistance = enabled) }
+                serviceScope.launch {
+                    val cur = FloatingOverlayBus.state.value
+                    val detailLevel = TextureDetailLevel.fromScalePct((cur.reducedGraphicsScale * 100f).roundToInt())
+                    preferencesRepository.setTexturaLeveConfig(
+                        TexturaLeveConfig(
+                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || cur.texturaCrispPixels || enabled,
+                            detailLevel = detailLevel,
+                            crispPixels = cur.texturaCrispPixels,
+                            steppedDistance = enabled
+                        )
+                    )
+                    if (ShizukuBridge.status.value.isReady) {
+                        val msg = ShizukuBridge.applyTexturaLeve(
+                            packageName = cur.activeGamePackage,
+                            scaleFactor = cur.reducedGraphicsScale,
+                            crispPixels = cur.texturaCrispPixels,
+                            steppedDistance = enabled,
+                            performanceMode = cur.performanceMode != "Economia"
+                        )
+                        lastBoostBanner = msg
+                        viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
+                    }
+                }
+            },
+            onOpenTexturaEditor = {
+                val activePkg = FloatingOverlayBus.state.value.activeGamePackage
+                FloatingOverlayBus.update { it.copy(isMenuExpanded = false) }
+                startActivity(
+                    Intent(this, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        putExtra(MainActivity.EXTRA_OPEN_TEXTURA_LEVE, true)
+                        putExtra(MainActivity.EXTRA_TEXTURA_PACKAGE, activePkg)
+                    }
+                )
             },
             onRequestShizukuPermission = {
                 ShizukuBridge.requestPermission()

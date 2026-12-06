@@ -274,4 +274,32 @@ object ShizukuBridge {
             .getOrNull()
             ?.takeIf { it.isNotBlank() }
     }
+
+    suspend fun applyTexturaLeve(
+        packageName: String,
+        scaleFactor: Float,
+        crispPixels: Boolean,
+        steppedDistance: Boolean,
+        performanceMode: Boolean = true
+    ): String = withContext(Dispatchers.IO) {
+        bindIfAuthorized()
+        val service = privilegedService
+        if (service == null) {
+            val msg = "Autorize e conecte o Shizuku para aplicar Textura Leve no sistema."
+            _status.update { it.copy(lastCommandResult = msg) }
+            return@withContext msg
+        }
+
+        val result = runCatching {
+            service.applyTexturaLeve(packageName, scaleFactor, crispPixels, steppedDistance, performanceMode)
+        }.getOrElse { "Erro Shizuku: ${it.message}" }
+
+        _status.update {
+            it.copy(
+                reducedGraphicsScale = scaleFactor,
+                lastCommandResult = result
+            )
+        }
+        result
+    }
 }

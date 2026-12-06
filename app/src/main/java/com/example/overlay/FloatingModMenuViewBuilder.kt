@@ -65,6 +65,9 @@ class FloatingModMenuViewBuilder(
     private val onApplyShizukuSensi: () -> Unit,
     private val onResetShizukuSensi: () -> Unit,
     private val onSelectReducedGraphics: (Float) -> Unit,
+    private val onToggleCrispPixels: (Boolean) -> Unit,
+    private val onToggleSteppedDistance: (Boolean) -> Unit,
+    private val onOpenTexturaEditor: () -> Unit,
     private val onRequestShizukuPermission: () -> Unit,
     private val onChangeBrightness: (Float) -> Unit,
     private val onChangeMediaVolume: (Float) -> Unit,
@@ -114,6 +117,8 @@ class FloatingModMenuViewBuilder(
 
     private lateinit var touchBoostPill: TextView
     private lateinit var focusModePill: TextView
+    private lateinit var crispPixelsPill: TextView
+    private lateinit var steppedDistPill: TextView
     private lateinit var shizukuAuthBtn: TextView
     private lateinit var crosshairPill: TextView
     private lateinit var sensiXValueTv: TextView
@@ -696,41 +701,71 @@ class FloatingModMenuViewBuilder(
 
     private fun buildGraphicsSection(): LinearLayout {
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(sectionLabel("Escala de Renderização do Jogo (Sem alterar tela)"))
+        col.addView(sectionLabel("Detalhe da Textura Leve (Sem alterar tela)"))
         val graphicsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(4), 0, dp(8))
+            setPadding(0, dp(4), 0, dp(6))
         }
         graphicsScaleButtons.clear()
-        listOf(50, 65, 75, 100).forEachIndexed { idx, pct ->
+        listOf(
+            100 to "Orig.",
+            80 to "Leve",
+            65 to "Retrô",
+            50 to "Blocos",
+            35 to "Extremo"
+        ).forEachIndexed { idx, (pct, label) ->
             val btn = TextView(context).apply {
-                text = if (pct == 100) "100% Nativo" else "${pct}% Leve"
+                text = label
                 gravity = Gravity.CENTER
-                setPadding(dp(4), dp(8), dp(4), dp(8))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                setPadding(dp(3), dp(7), dp(3), dp(7))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
                 typeface = monoFont ?: Typeface.MONOSPACE
                 setTypeface(typeface, Typeface.BOLD)
                 setOnClickListener { onSelectReducedGraphics(pct / 100f) }
             }
             graphicsScaleButtons[pct] = btn
             graphicsRow.addView(btn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (idx < 3) marginEnd = dp(5)
+                if (idx < 4) marginEnd = dp(4)
             })
         }
         col.addView(graphicsRow)
 
+        crispPixelsPill = addToggleRow(col, "Pixels Nítidos (Blocos)", true) {
+            onToggleCrispPixels(!FloatingOverlayBus.state.value.texturaCrispPixels)
+        }
+        steppedDistPill = addToggleRow(col, "Distância em Degraus", false) {
+            onToggleSteppedDistance(!FloatingOverlayBus.state.value.texturaSteppedDistance)
+        }
+
+        val btnRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(4), 0, 0)
+        }
         shizukuAuthBtn = TextView(context).apply {
-            text = "🔓 AUTORIZAR SHIZUKU"
+            text = "🔓 SHIZUKU"
             gravity = Gravity.CENTER
             setTextColor(COL_AMBER)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(10), dp(9), dp(10), dp(9))
-            background = roundedRect(0x22FFB020, COL_AMBER, radiusDp = 10, strokeDp = 1f)
+            setPadding(dp(6), dp(8), dp(6), dp(8))
+            background = roundedRect(0x22FFB020, COL_AMBER, radiusDp = 9, strokeDp = 1f)
             setOnClickListener { onRequestShizukuPermission() }
         }
-        col.addView(shizukuAuthBtn)
+        val editorBtn = TextView(context).apply {
+            text = "🎨 EDITOR VISUAL"
+            gravity = Gravity.CENTER
+            setTextColor(0xFF001E24.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            typeface = spaceFont ?: Typeface.DEFAULT_BOLD
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(6), dp(8), dp(6), dp(8))
+            background = roundedRect(COL_CYAN, COL_CYAN, radiusDp = 9, strokeDp = 0f)
+            setOnClickListener { onOpenTexturaEditor() }
+        }
+        btnRow.addView(shizukuAuthBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        btnRow.addView(editorBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.1f))
+        col.addView(btnRow)
         return col
     }
 
@@ -972,6 +1007,10 @@ class FloatingModMenuViewBuilder(
             updateTogglePill(touchBoostPill, state.touchBoostEnabled)
             updateTogglePill(focusModePill, state.focusModeEnabled)
             updateTogglePill(crosshairPill, state.crosshairEnabled)
+        }
+        if (::crispPixelsPill.isInitialized) {
+            updateTogglePill(crispPixelsPill, state.texturaCrispPixels)
+            updateTogglePill(steppedDistPill, state.texturaSteppedDistance)
         }
 
         styleButtons.forEach { (style, tv) ->

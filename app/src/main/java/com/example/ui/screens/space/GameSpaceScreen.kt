@@ -67,6 +67,7 @@ import com.example.ui.theme.ZayonMonoStyles
 fun GameSpaceScreen(
     viewModel: GameSpaceViewModel,
     isExpandedWidth: Boolean,
+    onOpenTexturaLeve: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -172,6 +173,64 @@ fun GameSpaceScreen(
                         lastBoostSummary = state.lastBoostSummary,
                         onBoostClick = viewModel::runBoost
                     )
+                }
+            }
+
+            item(key = "textura_leve_shortcut") {
+                val activePkg = state.pinnedGames.firstOrNull()?.packageName.orEmpty()
+                val activeLabel = state.pinnedGames.firstOrNull()?.appName ?: "Jogo ativo"
+                val scalePct = kotlin.math.round(overlayState.reducedGraphicsScale * 100f).toInt()
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                            RoundedCornerShape(20.dp)
+                        )
+                        .clickable { onOpenTexturaLeve(activePkg) }
+                        .testTag("open_textura_leve_card")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Textura Leve (Gráficos Zayon)",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Original, Leve, Retrô, Blocos e Extremo com comparação Antes/Depois para $activeLabel ($scalePct%)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = { onOpenTexturaLeve(activePkg) },
+                            modifier = Modifier.testTag("open_textura_leve_button")
+                        ) {
+                            Text("Configurar")
+                        }
+                    }
                 }
             }
 

@@ -35,7 +35,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +56,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import android.content.Intent
 import android.provider.Settings
 import androidx.lifecycle.lifecycleScope
 import com.example.di.ZayonAppContainer
@@ -72,6 +76,7 @@ import com.example.ui.screens.space.GameSpaceScreen
 import com.example.ui.screens.space.GameSpaceViewModel
 import com.example.ui.screens.system.SystemScreen
 import com.example.ui.screens.system.SystemViewModel
+import com.example.ui.screens.texture.TexturaLeveScreen
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.ZayonSpaceTheme
 
@@ -115,6 +120,13 @@ private val ZAYON_TABS = listOf(
 )
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_OPEN_TEXTURA_LEVE = "extra_open_textura_leve"
+        const val EXTRA_TEXTURA_PACKAGE = "extra_textura_package"
+    }
+
+    private val pendingTexturaEvent = mutableStateOf<Pair<Long, String>?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -123,8 +135,14 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val autoMode = container.preferencesRepository.autoGameSpaceMode.first()
             val autoExpand = container.preferencesRepository.autoExpandOnGameOpen.first()
+            val texConfig = container.preferencesRepository.texturaLeveConfig.first()
             FloatingOverlayBus.update {
-                it.copy(autoGameSpaceMode = autoMode, autoExpandOnGameOpen = autoExpand)
+                it.copy(
+                    autoGameSpaceMode = autoMode,
+                    autoExpandOnGameOpen = autoExpand,
+                    texturaCrispPixels = texConfig.crispPixels,
+                    texturaSteppedDistance = texConfig.steppedDistance
+                )
             }
             val canDetect = UsageAccessHelper.hasUsageStatsPermission(applicationContext) ||
                 ShizukuBridge.status.value.isReady
@@ -134,6 +152,9 @@ class MainActivity : ComponentActivity() {
                 ZayonFloatingService.startWatcher(applicationContext)
             }
         }
+
+        val startInTextura = intent?.getBooleanExtra(EXTRA_OPEN_TEXTURA_LEVE, false) == true
+        val startTexturaPkg = intent?.getStringExtra(EXTRA_TEXTURA_PACKAGE).orEmpty()
 
         setContent {
             val themeMode by container.preferencesRepository.themeMode
@@ -153,9 +174,21 @@ class MainActivity : ComponentActivity() {
             ) {
                 ZayonAppShell(
                     container = container,
-                    activityContext = this
+                    activityContext = this,
+                    startInTextura = startInTextura,
+                    startTexturaPackage = startTexturaPkg,
+                    pendingTexturaEvent = pendingTexturaEvent.value
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_TEXTURA_LEVE, false)) {
+            val pkg = intent.getStringExtra(EXTRA_TEXTURA_PACKAGE).orEmpty()
+            pendingTexturaEvent.value = System.currentTimeMillis() to pkg
         }
     }
 }
@@ -164,11 +197,22 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ZayonAppShell(
     container: ZayonAppContainer,
-    activityContext: MainActivity
+    activityContext: MainActivity,
+    startInTextura: Boolean = false,
+    startTexturaPackage: String = "",
+    pendingTexturaEvent: Pair<Long, String>? = null
 ) {
     val navController = rememberNavController()
+    LaunchedEffect(pendingTexturaEvent) {
+        if (pendingTexturaEvent != null) {
+            navController.navigate(ZayonDestination.TexturaLeve(pendingTexturaEvent.second)) {
+                launchSingleTop = true
+            }
+        }
+    }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    val isTexturaScreen = currentDestination?.hasRoute(ZayonDestination.TexturaLeve::class) == true
 
     val vmFactory = remember(container) {
         object : ViewModelProvider.Factory {
@@ -217,28 +261,30 @@ private fun ZayonAppShell(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 600.dp
+        val useRail = maxWidth >= 600.dp && !isTexturaScreen
         val isExpandedGrid = maxWidth >= 700.dp
 
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
             topBar = {
-                CenterAlignedTopAppBar(
-                    title = {
-                        Text(
-                            text = "ZAYON SPACE",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                if (!isTexturaScreen) {
+                    CenterAlignedTopAppBar(
+                        title = {
+                            Text(
+                                text = "ZAYON SPACE",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        },
+                        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background
                         )
-                    },
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
                     )
-                )
+                }
             },
             bottomBar = {
-                if (!useRail) {
+                if (!useRail && !isTexturaScreen) {
                     NavigationBar(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ) {
@@ -297,15 +343,22 @@ private fun ZayonAppShell(
                 ) {
                     NavHost(
                         navController = navController,
-                        startDestination = ZayonDestination.GameSpace,
+                        startDestination = if (startInTextura) {
+                            ZayonDestination.TexturaLeve(startTexturaPackage)
+                        } else {
+                            ZayonDestination.GameSpace
+                        },
                         modifier = Modifier
                             .fillMaxSize()
-                            .widthIn(max = 960.dp)
+                            .widthIn(max = 1040.dp)
                     ) {
                         composable<ZayonDestination.GameSpace> {
                             GameSpaceScreen(
                                 viewModel = gameSpaceVm,
-                                isExpandedWidth = isExpandedGrid
+                                isExpandedWidth = isExpandedGrid,
+                                onOpenTexturaLeve = { pkg ->
+                                    navController.navigate(ZayonDestination.TexturaLeve(pkg))
+                                }
                             )
                         }
                         composable<ZayonDestination.GameLab> {
@@ -316,6 +369,21 @@ private fun ZayonAppShell(
                         }
                         composable<ZayonDestination.System> {
                             SystemScreen(viewModel = systemVm)
+                        }
+                        composable<ZayonDestination.TexturaLeve> { entry ->
+                            val route = entry.toRoute<ZayonDestination.TexturaLeve>()
+                            TexturaLeveScreen(
+                                gameRepository = container.gameRepository,
+                                preferencesRepository = container.preferencesRepository,
+                                initialPackageName = route.packageName,
+                                onBack = {
+                                    if (!navController.popBackStack()) {
+                                        navController.navigate(ZayonDestination.GameSpace) {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                }
+                            )
                         }
                     }
                 }

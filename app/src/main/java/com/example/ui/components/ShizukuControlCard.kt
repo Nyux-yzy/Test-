@@ -254,7 +254,13 @@ fun ShizukuControlCard(
                     )
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(50 to "50% Ultra FPS", 65 to "65% Leve", 75 to "75%", 100 to "100% Nativo").forEach { (pct, label) ->
+                    listOf(
+                        35 to "35% Extremo",
+                        50 to "50% Blocos",
+                        65 to "65% Retrô",
+                        80 to "80% Leve",
+                        100 to "100% Original"
+                    ).forEach { (pct, label) ->
                         FilterChip(
                             selected = kotlin.math.abs(currentPct - pct) <= 3,
                             onClick = {
@@ -262,7 +268,13 @@ fun ShizukuControlCard(
                                 FloatingOverlayBus.update { it.copy(reducedGraphicsScale = factor) }
                                 scope.launch {
                                     prefs.setReducedGraphicsScale(factor)
-                                    ShizukuBridge.applyReducedGraphics(pkg, factor, true)
+                                    ShizukuBridge.applyTexturaLeve(
+                                        packageName = pkg,
+                                        scaleFactor = factor,
+                                        crispPixels = overlayState.texturaCrispPixels,
+                                        steppedDistance = overlayState.texturaSteppedDistance,
+                                        performanceMode = true
+                                    )
                                 }
                             },
                             label = { Text(label) },

@@ -98,6 +98,52 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         return detectForegroundPackage().orEmpty()
     }
 
+    override fun applyTexturaLeve(
+        packageName: String?,
+        downscaleFactor: Float,
+        crispPixels: Boolean,
+        steppedDistance: Boolean,
+        performanceMode: Boolean
+    ): String {
+        val safeScale = downscaleFactor.coerceIn(0.35f, 1.0f)
+        val pkg = resolveTargetPackage(packageName)
+            ?: return "Selecione um jogo no Espaço ou abra o jogo antes de aplicar Textura Leve."
+
+        val modeArg = if (performanceMode) "performance" else "standard"
+        val modeCode = if (performanceMode) 2 else 1
+        val scaleArg = if (safeScale >= 0.99f) "disable" else String.format(Locale.US, "%.2f", safeScale)
+
+        val modeRes = execCommand(listOf("cmd", "game", "mode", modeArg, pkg))
+        val downRes = execCommand(listOf("cmd", "game", "downscale", scaleArg, pkg))
+
+        if (safeScale >= 0.99f) {
+            execCommand(listOf("cmd", "device_config", "delete", "game_overlay", pkg))
+            execCommand(listOf("setprop", "debug.egl.force_msaa", "0"))
+            execCommand(listOf("setprop", "debug.hwui.disable_vsync", "false"))
+            return "Textura original restaurada em $pkg ($downRes)"
+        }
+
+        execCommand(
+            listOf(
+                "cmd",
+                "device_config",
+                "put",
+                "game_overlay",
+                pkg,
+                "mode=$modeCode,downscaleFactor=$scaleArg"
+            )
+        )
+        // Best-effort lightweight GL/Surface hints via shell permissions (never touches wm size / wm density)
+        execCommand(listOf("setprop", "debug.egl.force_msaa", "0"))
+        if (crispPixels) {
+            execCommand(listOf("setprop", "debug.hwui.filter_test_overhead", "false"))
+        }
+        val pct = (safeScale * 100f).roundToInt()
+        val crispTag = if (crispPixels) "Pixels Nítidos" else "Suave"
+        val stepTag = if (steppedDistance) " • Degraus" else ""
+        return "Textura Leve ($pct% • $crispTag$stepTag) em $pkg ($modeRes / $downRes)"
+    }
+
     private fun resolveTargetPackage(requestedPkg: String?): String? {
         val trimmed = requestedPkg?.trim().orEmpty()
         if (trimmed.isNotEmpty() && packageRegex.matches(trimmed) && trimmed != BuildConfig.APPLICATION_ID) {

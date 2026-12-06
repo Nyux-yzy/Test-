@@ -1,0 +1,433 @@
+package com.example.ui.screens.touch
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.PreferencesRepository
+import com.example.overlay.FloatingOverlayBus
+import com.example.shizuku.ShizukuBridge
+import com.example.ui.components.FloatingModMenuControlCard
+import com.example.ui.components.ShizukuControlCard
+import com.example.ui.theme.ZayonEmerald
+import com.example.ui.theme.ZayonMonoStyles
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ZayonTouchScreen(
+    activePackageName: String,
+    onOpenGameLab: () -> Unit,
+    onOpenTexturaLeve: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) { PreferencesRepository(context.applicationContext) }
+    val overlayState by FloatingOverlayBus.state.collectAsStateWithLifecycle()
+    val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val clampedX = Math.max(1.0f, Math.min(5.0f, overlayState.sensiX))
+    val clampedY = Math.max(1.0f, Math.min(5.0f, overlayState.sensiY))
+
+    fun updateSensi(newX: Float, newY: Float) {
+        val sx = Math.max(1.0f, Math.min(5.0f, newX))
+        val sy = Math.max(1.0f, Math.min(5.0f, newY))
+        FloatingOverlayBus.update { it.copy(sensiX = sx, sensiY = sy) }
+        scope.launch { prefs.setSensiXY(sx, sy) }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Header
+            item(key = "touch_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "ZAYON TOUCH ENGINE",
+                            style = ZayonMonoStyles.metricSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            letterSpacing = 1.6.sp
+                        )
+                        Text(
+                            text = "Toque & Sensi X/Y",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (shizukuStatus.isReady) ZayonEmerald.copy(alpha = 0.14f) else Color(0xFF0E141C),
+                        modifier = Modifier.border(
+                            1.dp,
+                            if (shizukuStatus.isReady) ZayonEmerald.copy(alpha = 0.5f) else Color(0xFF223042),
+                            RoundedCornerShape(14.dp)
+                        )
+                    ) {
+                        Text(
+                            text = if (shizukuStatus.isReady) "SHIZUKU 5.0x" else "1.00x–5.00x",
+                            style = ZayonMonoStyles.metricSmall,
+                            color = if (shizukuStatus.isReady) ZayonEmerald else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            // Sensi X / Y Calibrator + Live Test Pad
+            item(key = "sensi_calibrator_card") {
+                val shape = RoundedCornerShape(22.dp)
+                Surface(
+                    shape = shape,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, Color(0xFF203042), shape)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.TouchApp,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Calibrador Sensi X e Y",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = "Escala travada com precisão entre 1.00x e 5.00x sem alterar DPI.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                Triple("1.00x Padrão", 1.0f, 1.0f),
+                                Triple("Capa 2.0/2.8", 2.0f, 2.8f),
+                                Triple("Ultra 3.5/4.5", 3.5f, 4.5f),
+                                Triple("Máx 5.0x", 5.0f, 5.0f)
+                            ).forEach { (label, px, py) ->
+                                val selected = abs(clampedX - px) < 0.08f && abs(clampedY - py) < 0.08f
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { updateSensi(px, py) },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+
+                        // Sensi X Slider
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Sensi X (Horizontal)", style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                            Text(
+                                text = String.format("%.2fx", clampedX),
+                                style = ZayonMonoStyles.metricSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Slider(
+                            value = clampedX,
+                            onValueChange = { updateSensi(it, clampedY) },
+                            valueRange = 1.0f..5.0f,
+                            modifier = Modifier.testTag("touch_sensi_x_slider")
+                        )
+
+                        // Sensi Y Slider
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Sensi Y (Vertical)", style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                            Text(
+                                text = String.format("%.2fx", clampedY),
+                                style = ZayonMonoStyles.metricSmall,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                        Slider(
+                            value = clampedY,
+                            onValueChange = { updateSensi(clampedX, it) },
+                            valueRange = 1.0f..5.0f,
+                            modifier = Modifier.testTag("touch_sensi_y_slider")
+                        )
+
+                        // Interactive Sensi X / Y Test Pad
+                        SensiLiveTestPad(sensiX = clampedX, sensiY = clampedY)
+
+                        // Apply / Reset buttons
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        val msg = ShizukuBridge.applyHighSensitivity(
+                                            clampedX,
+                                            clampedY,
+                                            overlayState.touchBoostEnabled
+                                        )
+                                        snackbarHostState.showSnackbar(msg)
+                                    }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1.3f)
+                                    .height(48.dp)
+                                    .testTag("touch_apply_sensi_btn")
+                            ) {
+                                Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Aplicar no Sistema", fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    updateSensi(1.0f, 1.0f)
+                                    scope.launch {
+                                        val msg = ShizukuBridge.resetSensitivity()
+                                        snackbarHostState.showSnackbar(msg)
+                                    }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(0.9f)
+                                    .height(48.dp)
+                                    .testTag("touch_reset_sensi_btn")
+                            ) {
+                                Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("1.00x")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Quick Links to Textura Leve & Game Lab Diagnostics
+            item(key = "touch_quick_tools") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        onClick = { onOpenTexturaLeve(activePackageName) },
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier
+                            .weight(1f)
+                            .border(1.dp, Color(0xFF223446), RoundedCornerShape(18.dp))
+                            .testTag("touch_open_textura_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Rounded.GridView, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Column {
+                                Text("Textura Leve", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                                Text("GPU & Blocos", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+
+                    Surface(
+                        onClick = onOpenGameLab,
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier
+                            .weight(1f)
+                            .border(1.dp, Color(0xFF223446), RoundedCornerShape(18.dp))
+                            .testTag("touch_open_lab_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Rounded.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                            Column {
+                                Text("Game Lab", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                                Text("Hz, FPS & Ping", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "touch_floating_menu") {
+                FloatingModMenuControlCard(showCrosshairQuickSetup = true)
+            }
+
+            item(key = "touch_shizuku_card") {
+                ShizukuControlCard(
+                    targetPackageName = activePackageName,
+                    showAdvancedControls = true
+                )
+            }
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 96.dp, start = 16.dp, end = 16.dp)
+        )
+    }
+}
+
+@Composable
+private fun SensiLiveTestPad(
+    sensiX: Float,
+    sensiY: Float
+) {
+    var cursorOffsetX by remember { mutableFloatStateOf(0f) }
+    var cursorOffsetY by remember { mutableFloatStateOf(0f) }
+    var lastRawDx by remember { mutableFloatStateOf(0f) }
+    var lastRawDy by remember { mutableFloatStateOf(0f) }
+
+    val primary = MaterialTheme.colorScheme.primary
+    val boostedDx = lastRawDx * sensiX
+    val boostedDy = lastRawDy * sensiY
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Área de Teste ao Vivo (Deslize o dedo)",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = String.format("ΔX %.0f • ΔY %.0f", boostedDx, boostedDy),
+                style = ZayonMonoStyles.metricSmall,
+                color = primary
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(118.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF06090D))
+                .border(1.dp, Color(0xFF223346), RoundedCornerShape(16.dp))
+                .pointerInput(sensiX, sensiY) {
+                    detectDragGestures(
+                        onDragEnd = {
+                            cursorOffsetX = 0f
+                            cursorOffsetY = 0f
+                        },
+                        onDragCancel = {
+                            cursorOffsetX = 0f
+                            cursorOffsetY = 0f
+                        }
+                    ) { change, dragAmount ->
+                        change.consume()
+                        lastRawDx = dragAmount.x
+                        lastRawDy = dragAmount.y
+                        val halfW = (size.width / 2f) - 18f
+                        val halfH = (size.height / 2f) - 18f
+                        cursorOffsetX = (cursorOffsetX + dragAmount.x * sensiX).coerceIn(-halfW, halfW)
+                        cursorOffsetY = (cursorOffsetY + dragAmount.y * sensiY).coerceIn(-halfH, halfH)
+                    }
+                }
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                drawLine(Color(0xFF172330), Offset(cx, 0f), Offset(cx, size.height), strokeWidth = 1.dp.toPx())
+                drawLine(Color(0xFF172330), Offset(0f, cy), Offset(size.width, cy), strokeWidth = 1.dp.toPx())
+
+                val pos = Offset(cx + cursorOffsetX, cy + cursorOffsetY)
+                drawLine(primary.copy(alpha = 0.45f), Offset(cx, cy), pos, strokeWidth = 2.dp.toPx())
+                drawCircle(primary.copy(alpha = 0.25f), radius = 16.dp.toPx(), center = pos)
+                drawCircle(primary, radius = 6.dp.toPx(), center = pos)
+            }
+        }
+    }
+}

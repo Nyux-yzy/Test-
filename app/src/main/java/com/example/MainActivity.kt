@@ -1,6 +1,8 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -8,30 +10,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.GraphicEq
-import androidx.compose.material.icons.outlined.Science
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.SportsEsports
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Science
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -40,16 +32,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -58,69 +49,31 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import android.content.Intent
-import android.provider.Settings
-import androidx.lifecycle.lifecycleScope
 import com.example.di.ZayonAppContainer
 import com.example.engine.UsageAccessHelper
 import com.example.overlay.FloatingOverlayBus
 import com.example.overlay.ZayonFloatingService
 import com.example.shizuku.ShizukuBridge
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
+import com.example.ui.components.ZayonFloatingBottomPillBar
+import com.example.ui.components.ZayonMainTab
 import com.example.ui.navigation.ZayonDestination
 import com.example.ui.screens.audio.AudioHudScreen
 import com.example.ui.screens.audio.AudioHudViewModel
+import com.example.ui.screens.home.ZayonHomeScreen
 import com.example.ui.screens.lab.GameLabScreen
 import com.example.ui.screens.lab.GameLabViewModel
+import com.example.ui.screens.profile.ZayonProfileScreen
 import com.example.ui.screens.setup.SetupPermissionsScreen
-import com.example.ui.screens.space.GameSpaceScreen
 import com.example.ui.screens.space.GameSpaceViewModel
+import com.example.ui.screens.space.ZayonSpaceConsoleScreen
 import com.example.ui.screens.system.SystemScreen
 import com.example.ui.screens.system.SystemViewModel
 import com.example.ui.screens.texture.TexturaLeveScreen
+import com.example.ui.screens.touch.ZayonTouchScreen
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.ZayonSpaceTheme
-import kotlinx.coroutines.launch as ktxLaunch
-
-private data class NavTabItem(
-    val route: ZayonDestination,
-    val labelRes: Int,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
-    val testTag: String
-)
-
-private val ZAYON_TABS = listOf(
-    NavTabItem(
-        route = ZayonDestination.GameSpace,
-        labelRes = R.string.nav_space,
-        selectedIcon = Icons.Rounded.SportsEsports,
-        unselectedIcon = Icons.Outlined.SportsEsports,
-        testTag = "nav_tab_space"
-    ),
-    NavTabItem(
-        route = ZayonDestination.GameLab,
-        labelRes = R.string.nav_lab,
-        selectedIcon = Icons.Rounded.Science,
-        unselectedIcon = Icons.Outlined.Science,
-        testTag = "nav_tab_lab"
-    ),
-    NavTabItem(
-        route = ZayonDestination.AudioHud,
-        labelRes = R.string.nav_audio_hud,
-        selectedIcon = Icons.Rounded.GraphicEq,
-        unselectedIcon = Icons.Outlined.GraphicEq,
-        testTag = "nav_tab_audio_hud"
-    ),
-    NavTabItem(
-        route = ZayonDestination.System,
-        labelRes = R.string.nav_system,
-        selectedIcon = Icons.Rounded.Settings,
-        unselectedIcon = Icons.Outlined.Settings,
-        testTag = "nav_tab_system"
-    )
-)
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -139,8 +92,12 @@ class MainActivity : ComponentActivity() {
             val autoMode = container.preferencesRepository.autoGameSpaceMode.first()
             val autoExpand = container.preferencesRepository.autoExpandOnGameOpen.first()
             val texConfig = container.preferencesRepository.texturaLeveConfig.first()
+            val savedX = Math.max(1.0f, Math.min(5.0f, container.preferencesRepository.sensiX.first()))
+            val savedY = Math.max(1.0f, Math.min(5.0f, container.preferencesRepository.sensiY.first()))
             FloatingOverlayBus.update {
                 it.copy(
+                    sensiX = savedX,
+                    sensiY = savedY,
                     autoGameSpaceMode = autoMode,
                     autoExpandOnGameOpen = autoExpand,
                     texturaCrispPixels = texConfig.crispPixels,
@@ -208,7 +165,7 @@ private fun ZayonAppShell(
     pendingTexturaEvent: Pair<Long, String>? = null
 ) {
     val navController = rememberNavController()
-    val appScope = androidx.compose.runtime.rememberCoroutineScope()
+    val appScope = rememberCoroutineScope()
     LaunchedEffect(pendingTexturaEvent) {
         if (pendingTexturaEvent != null) {
             navController.navigate(ZayonDestination.TexturaLeve(pendingTexturaEvent.second)) {
@@ -230,9 +187,16 @@ private fun ZayonAppShell(
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
-    val isTexturaScreen = currentDestination?.hasRoute(ZayonDestination.TexturaLeve::class) == true
-    val isSetupScreen = currentDestination?.hasRoute(ZayonDestination.Setup::class) == true
-    val hideChrome = isTexturaScreen || isSetupScreen
+    val isHome = currentDestination?.hasRoute(ZayonDestination.Home::class) == true
+    val isProfile = currentDestination?.hasRoute(ZayonDestination.Profile::class) == true
+    val isTouch = currentDestination?.hasRoute(ZayonDestination.Touch::class) == true
+    val showFloatingPillBar = isHome || isProfile || isTouch
+
+    val activeMainTab = when {
+        isProfile -> ZayonMainTab.PROFILE
+        isTouch -> ZayonMainTab.TOUCH
+        else -> ZayonMainTab.HOME
+    }
 
     val vmFactory = remember(container) {
         object : ViewModelProvider.Factory {
@@ -269,9 +233,15 @@ private fun ZayonAppShell(
     val gameLabVm: GameLabViewModel = viewModel(factory = vmFactory)
     val audioHudVm: AudioHudViewModel = viewModel(factory = vmFactory)
     val systemVm: SystemViewModel = viewModel(factory = vmFactory)
+    val spaceState by gameSpaceVm.uiState.collectAsStateWithLifecycle()
 
-    fun navigateToTab(route: ZayonDestination) {
-        navController.navigate(route) {
+    fun navigateToMainTab(tab: ZayonMainTab) {
+        val target = when (tab) {
+            ZayonMainTab.PROFILE -> ZayonDestination.Profile
+            ZayonMainTab.HOME -> ZayonDestination.Home
+            ZayonMainTab.TOUCH -> ZayonDestination.Touch
+        }
+        navController.navigate(target) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
             }
@@ -280,134 +250,126 @@ private fun ZayonAppShell(
         }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 600.dp && !hideChrome
-        val isExpandedGrid = maxWidth >= 700.dp
-
-        Scaffold(
-            contentWindowInsets = WindowInsets.safeDrawing,
-            topBar = {
-                if (!hideChrome) {
-                    CenterAlignedTopAppBar(
-                        title = {
-                            Text(
-                                text = "ZAYON SPACE",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        },
-                        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.background
-                        )
-                    )
-                }
-            },
-            bottomBar = {
-                if (!useRail && !hideChrome) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    ) {
-                        ZAYON_TABS.forEach { tab ->
-                            val selected = currentDestination?.hasRoute(tab.route::class) == true
-                            val label = stringResource(tab.labelRes)
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateToTab(tab.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = label
-                                    )
-                                },
-                                label = { Text(label) },
-                                modifier = Modifier.testTag(tab.testTag)
-                            )
-                        }
-                    }
-                }
-            }
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.safeDrawing
+    ) { innerPadding ->
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            Box(
+                contentAlignment = Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize()
             ) {
-                if (useRail) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxHeight()
-                    ) {
-                        ZAYON_TABS.forEach { tab ->
-                            val selected = currentDestination?.hasRoute(tab.route::class) == true
-                            val label = stringResource(tab.labelRes)
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { navigateToTab(tab.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = label
-                                    )
-                                },
-                                label = { Text(label) },
-                                modifier = Modifier.testTag(tab.testTag)
-                            )
-                        }
-                    }
-                }
-
-                Box(
-                    contentAlignment = Alignment.TopCenter,
-                    modifier = Modifier.fillMaxSize()
+                NavHost(
+                    navController = navController,
+                    startDestination = when {
+                        startInTextura -> ZayonDestination.TexturaLeve(startTexturaPackage)
+                        onboardingCompleted == false -> ZayonDestination.Setup
+                        else -> ZayonDestination.Home
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 1040.dp)
                 ) {
-                    NavHost(
-                        navController = navController,
-                        startDestination = when {
-                            startInTextura -> ZayonDestination.TexturaLeve(startTexturaPackage)
-                            onboardingCompleted == false -> ZayonDestination.Setup
-                            else -> ZayonDestination.GameSpace
-                        },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .widthIn(max = 1040.dp)
-                    ) {
-                        composable<ZayonDestination.Setup> {
-                            SetupPermissionsScreen(
-                                onEnterApp = {
-                                    appScope.ktxLaunch {
-                                        container.preferencesRepository.setOnboardingCompleted(true)
-                                        val canDetect = UsageAccessHelper.hasUsageStatsPermission(activityContext.applicationContext) ||
-                                            ShizukuBridge.status.value.isReady
-                                        if (canDetect && Settings.canDrawOverlays(activityContext.applicationContext) &&
-                                            !FloatingOverlayBus.state.value.isServiceRunning
-                                        ) {
-                                            ZayonFloatingService.startWatcher(activityContext.applicationContext)
-                                        }
+                    composable<ZayonDestination.Setup> {
+                        SetupPermissionsScreen(
+                            onEnterApp = {
+                                appScope.launch {
+                                    container.preferencesRepository.setOnboardingCompleted(true)
+                                    val canDetect = UsageAccessHelper.hasUsageStatsPermission(activityContext.applicationContext) ||
+                                        ShizukuBridge.status.value.isReady
+                                    if (canDetect && Settings.canDrawOverlays(activityContext.applicationContext) &&
+                                        !FloatingOverlayBus.state.value.isServiceRunning
+                                    ) {
+                                        ZayonFloatingService.startWatcher(activityContext.applicationContext)
                                     }
-                                    navController.navigate(ZayonDestination.GameSpace) {
-                                        popUpTo(ZayonDestination.Setup) { inclusive = true }
+                                }
+                                navController.navigate(ZayonDestination.Home) {
+                                    popUpTo(ZayonDestination.Setup) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            }
+                        )
+                    }
+                    composable<ZayonDestination.Home> {
+                        ZayonHomeScreen(
+                            viewModel = gameSpaceVm,
+                            onEnterGameSpace = {
+                                navController.navigate(ZayonDestination.GameSpace)
+                            },
+                            onOpenProfile = {
+                                navigateToMainTab(ZayonMainTab.PROFILE)
+                            },
+                            onOpenTouch = {
+                                navigateToMainTab(ZayonMainTab.TOUCH)
+                            }
+                        )
+                    }
+                    composable<ZayonDestination.Profile> {
+                        ZayonProfileScreen(
+                            viewModel = systemVm,
+                            onOpenSystemSettings = {
+                                navController.navigate(ZayonDestination.System)
+                            },
+                            onOpenSetup = {
+                                navController.navigate(ZayonDestination.Setup)
+                            },
+                            onOpenAudioHud = {
+                                navController.navigate(ZayonDestination.AudioHud)
+                            }
+                        )
+                    }
+                    composable<ZayonDestination.Touch> {
+                        val activePkg = spaceState.pinnedGames.firstOrNull()?.packageName.orEmpty()
+                        ZayonTouchScreen(
+                            activePackageName = activePkg,
+                            onOpenGameLab = {
+                                navController.navigate(ZayonDestination.GameLab)
+                            },
+                            onOpenTexturaLeve = { pkg ->
+                                navController.navigate(ZayonDestination.TexturaLeve(pkg))
+                            }
+                        )
+                    }
+                    composable<ZayonDestination.GameSpace> {
+                        ZayonSpaceConsoleScreen(
+                            viewModel = gameSpaceVm,
+                            onOpenTexturaLeve = { pkg ->
+                                navController.navigate(ZayonDestination.TexturaLeve(pkg))
+                            },
+                            onExitConsole = {
+                                if (!navController.popBackStack()) {
+                                    navController.navigate(ZayonDestination.Home) {
                                         launchSingleTop = true
                                     }
                                 }
-                            )
-                        }
-                        composable<ZayonDestination.GameSpace> {
-                            GameSpaceScreen(
-                                viewModel = gameSpaceVm,
-                                isExpandedWidth = isExpandedGrid,
-                                onOpenTexturaLeve = { pkg ->
-                                    navController.navigate(ZayonDestination.TexturaLeve(pkg))
-                                }
-                            )
-                        }
-                        composable<ZayonDestination.GameLab> {
+                            }
+                        )
+                    }
+                    composable<ZayonDestination.GameLab> {
+                        SubScreenTopBarShell(
+                            title = "Game Lab",
+                            onBack = { navController.popBackStack() }
+                        ) {
                             GameLabScreen(viewModel = gameLabVm)
                         }
-                        composable<ZayonDestination.AudioHud> {
+                    }
+                    composable<ZayonDestination.AudioHud> {
+                        SubScreenTopBarShell(
+                            title = "Áudio EQ & HUD",
+                            onBack = { navController.popBackStack() }
+                        ) {
                             AudioHudScreen(viewModel = audioHudVm)
                         }
-                        composable<ZayonDestination.System> {
+                    }
+                    composable<ZayonDestination.System> {
+                        SubScreenTopBarShell(
+                            title = "Sistema",
+                            onBack = { navController.popBackStack() }
+                        ) {
                             SystemScreen(
                                 viewModel = systemVm,
                                 onOpenSetup = {
@@ -415,24 +377,68 @@ private fun ZayonAppShell(
                                 }
                             )
                         }
-                        composable<ZayonDestination.TexturaLeve> { entry ->
-                            val route = entry.toRoute<ZayonDestination.TexturaLeve>()
-                            TexturaLeveScreen(
-                                gameRepository = container.gameRepository,
-                                preferencesRepository = container.preferencesRepository,
-                                initialPackageName = route.packageName,
-                                onBack = {
-                                    if (!navController.popBackStack()) {
-                                        navController.navigate(ZayonDestination.GameSpace) {
-                                            launchSingleTop = true
-                                        }
+                    }
+                    composable<ZayonDestination.TexturaLeve> { entry ->
+                        val route = entry.toRoute<ZayonDestination.TexturaLeve>()
+                        TexturaLeveScreen(
+                            gameRepository = container.gameRepository,
+                            preferencesRepository = container.preferencesRepository,
+                            initialPackageName = route.packageName,
+                            onBack = {
+                                if (!navController.popBackStack()) {
+                                    navController.navigate(ZayonDestination.Home) {
+                                        launchSingleTop = true
                                     }
                                 }
-                            )
-                        }
+                            }
+                        )
                     }
                 }
+
+                if (showFloatingPillBar) {
+                    ZayonFloatingBottomPillBar(
+                        selectedTab = activeMainTab,
+                        onSelectTab = ::navigateToMainTab,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SubScreenTopBarShell(
+    title: String,
+    onBack: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        CenterAlignedTopAppBar(
+            title = {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            },
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Voltar",
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+            },
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background
+            )
+        )
+        Box(modifier = Modifier.weight(1f)) {
+            content()
         }
     }
 }

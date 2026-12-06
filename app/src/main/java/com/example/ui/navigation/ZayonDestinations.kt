@@ -8,6 +8,15 @@ sealed interface ZayonDestination {
     data object Setup : ZayonDestination
 
     @Serializable
+    data object Home : ZayonDestination
+
+    @Serializable
+    data object Profile : ZayonDestination
+
+    @Serializable
+    data object Touch : ZayonDestination
+
+    @Serializable
     data object GameSpace : ZayonDestination
 
     @Serializable

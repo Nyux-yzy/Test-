@@ -2,27 +2,31 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Zayon Tactical Esports Dark Palette
-val ZayonObsidian = Color(0xFF080B12)
-val ZayonSurfaceDark = Color(0xFF0E1422)
-val ZayonCardDark = Color(0xFF131B2E)
-val ZayonCardElevatedDark = Color(0xFF1B2640)
-val ZayonOutlineDark = Color(0xFF283754)
-val ZayonOutlineSubtleDark = Color(0xFF1A2438)
+// Zayon Touch Optimize Dark Palette
+val ZayonObsidian = Color(0xFF05070A)
+val ZayonSurfaceDark = Color(0xFF0A0E14)
+val ZayonCardDark = Color(0xFF0E141C)
+val ZayonCardElevatedDark = Color(0xFF141D28)
+val ZayonOutlineDark = Color(0xFF223042)
+val ZayonOutlineSubtleDark = Color(0xFF18222F)
 
-val ElectricCyan = Color(0xFF00E5FF)
-val DeepCyanContainer = Color(0xFF004B57)
-val LightCyanInk = Color(0xFFB8F8FF)
+val ElectricCyan = Color(0xFF7DD3FC)
+val DeepCyanContainer = Color(0xFF0E293D)
+val LightCyanInk = Color(0xFFD6F2FF)
 
-val HyperMint = Color(0xFF00FF9D)
-val DeepMintContainer = Color(0xFF004F30)
-val LightMintInk = Color(0xFFA8FFD8)
+val HyperMint = Color(0xFF38BDF8)
+val DeepMintContainer = Color(0xFF0A2438)
+val LightMintInk = Color(0xFFBAE6FD)
 
-val ThermalAmber = Color(0xFFFFB020)
-val PeakCoral = Color(0xFFFF476F)
+val ZayonEmerald = Color(0xFF34D399)
+val ThermalAmber = Color(0xFFFBBF24)
+val PeakCoral = Color(0xFFFF4D6D)
 
-val TextPrimaryDark = Color(0xFFF0F5FF)
-val TextSecondaryDark = Color(0xFF94A3B8)
+val ZayonHeroBlueTop = Color(0xFF102A40)
+val ZayonHeroBlueBottom = Color(0xFF0A141E)
+
+val TextPrimaryDark = Color(0xFFF3F7FC)
+val TextSecondaryDark = Color(0xFF8B9AB0)
 
 // Light Mode Companion Palette
 val ZayonFrost = Color(0xFFF3F6FB)
@@ -30,10 +34,10 @@ val ZayonSurfaceLight = Color(0xFFFFFFFF)
 val ZayonCardLight = Color(0xFFE9EFF8)
 val ZayonOutlineLight = Color(0xFFC8D4E6)
 
-val CyanLightPrimary = Color(0xFF007D96)
-val CyanLightContainer = Color(0xFFCFF6FF)
-val MintLightSecondary = Color(0xFF008F57)
-val MintLightContainer = Color(0xFFD0FCE8)
+val CyanLightPrimary = Color(0xFF0284C7)
+val CyanLightContainer = Color(0xFFE0F2FE)
+val MintLightSecondary = Color(0xFF0EA5E9)
+val MintLightContainer = Color(0xFFDFF6FF)
 
 val TextPrimaryLight = Color(0xFF0C1322)
 val TextSecondaryLight = Color(0xFF475569)

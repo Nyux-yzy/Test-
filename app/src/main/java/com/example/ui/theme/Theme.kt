@@ -19,11 +19,11 @@ import androidx.core.view.WindowCompat
 
 private val ZayonDarkColorScheme = darkColorScheme(
     primary = ElectricCyan,
-    onPrimary = Color(0xFF001E24),
+    onPrimary = Color(0xFF041521),
     primaryContainer = DeepCyanContainer,
     onPrimaryContainer = LightCyanInk,
     secondary = HyperMint,
-    onSecondary = Color(0xFF002614),
+    onSecondary = Color(0xFF041521),
     secondaryContainer = DeepMintContainer,
     onSecondaryContainer = LightMintInk,
     tertiary = ThermalAmber,

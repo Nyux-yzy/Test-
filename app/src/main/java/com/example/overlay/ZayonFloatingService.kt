@@ -509,9 +509,8 @@ class ZayonFloatingService : Service() {
                 FloatingOverlayBus.update { it.copy(crosshairSizeDp = sizeDp) }
             },
             onChangeSensiXY = { x, y ->
-                val maxSensi = if (ShizukuBridge.status.value.isReady) 5.0f else 3.0f
-                val clampedX = x.coerceIn(0.5f, maxSensi)
-                val clampedY = y.coerceIn(0.5f, maxSensi)
+                val clampedX = Math.max(1.0f, Math.min(5.0f, x))
+                val clampedY = Math.max(1.0f, Math.min(5.0f, y))
                 FloatingOverlayBus.update { it.copy(sensiX = clampedX, sensiY = clampedY) }
                 serviceScope.launch {
                     preferencesRepository.setSensiXY(clampedX, clampedY)

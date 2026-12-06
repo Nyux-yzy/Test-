@@ -25,13 +25,13 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private const val COL_BG = 0xEE081526.toInt()
-private const val COL_CARD = 0xFF102036.toInt()
-private const val COL_CARD_ACTIVE = 0xFF0A435C.toInt()
-private const val COL_CYAN = 0xFF38BDF8.toInt()
-private const val COL_MINT = 0xFF00FF9D.toInt()
-private const val COL_AMBER = 0xFFFFB020.toInt()
-private const val COL_CORAL = 0xFFFF5A5F.toInt()
+private const val COL_BG = 0xEE070C12.toInt()
+private const val COL_CARD = 0xFF0E1621.toInt()
+private const val COL_CARD_ACTIVE = 0xFF102A40.toInt()
+private const val COL_CYAN = 0xFF7DD3FC.toInt()
+private const val COL_MINT = 0xFF38BDF8.toInt()
+private const val COL_AMBER = 0xFFFBBF24.toInt()
+private const val COL_CORAL = 0xFFFF4D6D.toInt()
 private const val COL_TEXT = 0xFFF1F5F9.toInt()
 private const val COL_TEXT_DIM = 0xFF94A3B8.toInt()
 private const val COL_BORDER = 0xFF26476A.toInt()
@@ -1060,17 +1060,17 @@ class FloatingModMenuViewBuilder(
 
         val shizukuStatus = com.example.shizuku.ShizukuBridge.status.value
         val shizukuReady = shizukuStatus.isReady
-        val maxScaleProg = if (shizukuReady) 450 else 250
+        val maxScaleProg = 400
 
         if (::shizukuAuthBtn.isInitialized) {
             if (shizukuReady) {
                 shizukuAuthBtn.text = "✓ SHIZUKU-NEXT (${shizukuStatus.uidLabel})"
                 shizukuAuthBtn.setTextColor(COL_MINT)
-                shizukuAuthBtn.background = roundedRect(0x2200FF9D, COL_MINT, radiusDp = 10, strokeDp = 1f)
+                shizukuAuthBtn.background = roundedRect(0x2238BDF8, COL_MINT, radiusDp = 10, strokeDp = 1f)
             } else {
-                shizukuAuthBtn.text = "🔓 SHIZUKU-NEXT (SENSI 5X + GRÁFICOS)"
+                shizukuAuthBtn.text = "🔓 SHIZUKU-NEXT (SENSI 5X + GPU)"
                 shizukuAuthBtn.setTextColor(COL_AMBER)
-                shizukuAuthBtn.background = roundedRect(0x22FFB020, COL_AMBER, radiusDp = 10, strokeDp = 1f)
+                shizukuAuthBtn.background = roundedRect(0x22FBBF24, COL_AMBER, radiusDp = 10, strokeDp = 1f)
             }
         }
 
@@ -1088,10 +1088,10 @@ class FloatingModMenuViewBuilder(
 
         if (::sensiLimitHintTv.isInitialized) {
             if (shizukuReady) {
-                sensiLimitHintTv.text = "Shizuku-Next 5.00x ativo (sem alterar DPI/tela)"
+                sensiLimitHintTv.text = "Shizuku-Next 1.00x–5.00x ativo (sem alterar DPI/tela)"
                 sensiLimitHintTv.setTextColor(COL_MINT)
             } else {
-                sensiLimitHintTv.text = "Máx 3.00x (autorize Shizuku-Next para 5.00x)"
+                sensiLimitHintTv.text = "Escala 1.00x–5.00x pronta (autorize Shizuku-Next para sistema)"
                 sensiLimitHintTv.setTextColor(COL_AMBER)
             }
         }
@@ -1099,10 +1099,12 @@ class FloatingModMenuViewBuilder(
         if (::sensiXSeekBar.isInitialized && ::sensiYSeekBar.isInitialized) {
             if (sensiXSeekBar.max != maxScaleProg) sensiXSeekBar.max = maxScaleProg
             if (sensiYSeekBar.max != maxScaleProg) sensiYSeekBar.max = maxScaleProg
-            sensiXValueTv.text = String.format("%.2fx", state.sensiX)
-            sensiYValueTv.text = String.format("%.2fx", state.sensiY)
-            val targetXProg = ((state.sensiX - 0.5f) * 100f).roundToInt().coerceIn(0, maxScaleProg)
-            val targetYProg = ((state.sensiY - 0.5f) * 100f).roundToInt().coerceIn(0, maxScaleProg)
+            val clampedX = Math.max(1.0f, Math.min(5.0f, state.sensiX))
+            val clampedY = Math.max(1.0f, Math.min(5.0f, state.sensiY))
+            sensiXValueTv.text = String.format("%.2fx", clampedX)
+            sensiYValueTv.text = String.format("%.2fx", clampedY)
+            val targetXProg = ((clampedX - 1.0f) * 100f).roundToInt().coerceIn(0, maxScaleProg)
+            val targetYProg = ((clampedY - 1.0f) * 100f).roundToInt().coerceIn(0, maxScaleProg)
             if (sensiXSeekBar.progress != targetXProg) sensiXSeekBar.progress = targetXProg
             if (sensiYSeekBar.progress != targetYProg) sensiYSeekBar.progress = targetYProg
         }
@@ -1187,13 +1189,14 @@ class FloatingModMenuViewBuilder(
         header.addView(valueTv)
         parent.addView(header)
 
+        val clampedInit = Math.max(1.0f, Math.min(5.0f, initialValue))
         val seekBar = SeekBar(context).apply {
-            max = 250
-            progress = ((initialValue - 0.5f) * 100f).roundToInt().coerceIn(0, 250)
+            max = 400
+            progress = ((clampedInit - 1.0f) * 100f).roundToInt().coerceIn(0, 400)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser) {
-                        val value = 0.5f + (progress / 100f)
+                        val value = Math.max(1.0f, Math.min(5.0f, 1.0f + (progress / 100f)))
                         valueTv.text = String.format("%.2fx", value)
                         onChanged(value)
                     }

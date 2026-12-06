@@ -20,16 +20,18 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         sensiY: Float,
         touchBoost: Boolean
     ): String {
+        val clampedX = Math.max(1.0f, Math.min(5.0f, sensiX))
+        val clampedY = Math.max(1.0f, Math.min(5.0f, sensiY))
         val (pointerSpeed, outSpeed) = applyTouchBoostInternal(
-            sensiX = sensiX,
-            sensiY = sensiY,
+            sensiX = clampedX,
+            sensiY = clampedY,
             touchBoost = touchBoost,
             downscaleCompensation = 0
         )
 
-        val xFmt = String.format(Locale.US, "%.2f", sensiX.coerceIn(0.5f, 5.0f))
-        val yFmt = String.format(Locale.US, "%.2f", sensiY.coerceIn(0.5f, 5.0f))
-        return "Sensi X:${xFmt}x Y:${yFmt}x • Ponteiro $pointerSpeed/7 + Toque rápido ($outSpeed)"
+        val xFmt = String.format(Locale.US, "%.2f", clampedX)
+        val yFmt = String.format(Locale.US, "%.2f", clampedY)
+        return "Sensi X:${xFmt}x Y:${yFmt}x • Ponteiro $pointerSpeed/7 + Resposta Tátil ($outSpeed)"
     }
 
     override fun resetTouchSensitivity(): String {
@@ -274,31 +276,39 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         touchBoost: Boolean,
         downscaleCompensation: Int
     ): Pair<Int, String> {
-        val safeX = sensiX.coerceIn(0.5f, 5.0f)
-        val safeY = sensiY.coerceIn(0.5f, 5.0f)
-        val peak = maxOf(safeX, safeY)
-        val avg = ((safeX + safeY) / 2f)
-        val weighted = (avg * 0.6f + peak * 0.4f)
+        val clampedX = Math.max(1.0f, Math.min(5.0f, sensiX))
+        val clampedY = Math.max(1.0f, Math.min(5.0f, sensiY))
+        val peak = maxOf(clampedX, clampedY)
+        val avg = (clampedX + clampedY) / 2f
+        val weighted = avg * 0.55f + peak * 0.45f
         val basePointerSpeed = when {
-            weighted <= 0.75f -> 0
-            weighted <= 1.05f -> 2
-            weighted <= 1.35f -> 3
-            weighted <= 1.75f -> 4
-            weighted <= 2.25f -> 5
-            weighted <= 2.85f -> 6
+            weighted <= 1.15f -> 1
+            weighted <= 1.65f -> 3
+            weighted <= 2.15f -> 4
+            weighted <= 2.75f -> 5
+            weighted <= 3.45f -> 6
             else -> 7
         }
-        val pointerSpeed = (basePointerSpeed + downscaleCompensation).coerceIn(0, 7)
+        val pointerSpeed = (basePointerSpeed + downscaleCompensation).coerceIn(1, 7)
 
         val outSpeed = execCommand(
             listOf("settings", "put", "system", "pointer_speed", pointerSpeed.toString())
         )
         if (touchBoost) {
-            execCommand(listOf("settings", "put", "system", "tap_timeout", "75"))
-            execCommand(listOf("settings", "put", "system", "long_press_timeout", "220"))
+            val tapTimeoutMs = (80f / (1f + (clampedY - 1.0f) * 0.35f)).roundToInt().coerceIn(28, 80)
+            val longPressMs = (240f / (1f + (clampedX - 1.0f) * 0.20f)).roundToInt().coerceIn(140, 240)
+            execCommand(listOf("settings", "put", "system", "tap_timeout", tapTimeoutMs.toString()))
+            execCommand(listOf("settings", "put", "system", "long_press_timeout", longPressMs.toString()))
+            execCommand(listOf("settings", "put", "secure", "long_press_timeout", longPressMs.toString()))
+            execCommand(listOf("settings", "put", "secure", "multi_press_timeout", "180"))
             execCommand(listOf("settings", "put", "system", "touch_exploration_enabled", "0"))
             execCommand(listOf("settings", "put", "secure", "touch_sensitivity_mode", "1"))
             execCommand(listOf("settings", "put", "system", "touch_sensitivity", "1"))
+            execCommand(listOf("settings", "put", "global", "window_animation_scale", "0.5"))
+            execCommand(listOf("settings", "put", "global", "transition_animation_scale", "0.5"))
+            execCommand(listOf("settings", "put", "global", "animator_duration_scale", "0.5"))
+            execCommand(listOf("setprop", "debug.input.touch_resampling", "1"))
+            execCommand(listOf("setprop", "view.scroll_friction", "0"))
         }
         return pointerSpeed to outSpeed
     }

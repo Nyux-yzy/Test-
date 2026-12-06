@@ -166,8 +166,8 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setSensiXY(x: Float, y: Float) {
         context.zayonDataStore.edit {
-            it[Keys.SENSI_X] = x.coerceIn(0.5f, 5.0f)
-            it[Keys.SENSI_Y] = y.coerceIn(0.5f, 5.0f)
+            it[Keys.SENSI_X] = Math.max(1.0f, Math.min(5.0f, x))
+            it[Keys.SENSI_Y] = Math.max(1.0f, Math.min(5.0f, y))
         }
     }
 

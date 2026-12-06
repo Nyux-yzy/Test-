@@ -59,13 +59,13 @@ fun GameProfileSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
-    val maxSensi = if (shizukuStatus.isReady) 5.0f else 3.0f
+    val maxSensi = 5.0f
 
     var selectedMode by remember(profile) { mutableStateOf(profile.modeEnum) }
     var targetFps by remember(profile) { mutableIntStateOf(profile.targetFps) }
     var resScale by remember(profile) { mutableIntStateOf(profile.resolutionScale) }
-    var sensiX by remember(profile) { mutableFloatStateOf(profile.sensiX) }
-    var sensiY by remember(profile) { mutableFloatStateOf(profile.sensiY) }
+    var sensiX by remember(profile) { mutableFloatStateOf(Math.max(1.0f, Math.min(5.0f, profile.sensiX))) }
+    var sensiY by remember(profile) { mutableFloatStateOf(Math.max(1.0f, Math.min(5.0f, profile.sensiY))) }
     var aimStability by remember(profile) { mutableStateOf(profile.aimStability) }
     var focusMode by remember(profile) { mutableStateOf(profile.focusModeEnabled) }
     var audioPreset by remember(profile) { mutableStateOf(profile.audioPresetEnum) }
@@ -79,8 +79,8 @@ fun GameProfileSheet(
         targetFps = targetFps,
         resolutionScale = resScale,
         touchSensitivity = ((sensiX + sensiY) / 2f),
-        sensiX = sensiX,
-        sensiY = sensiY,
+        sensiX = Math.max(1.0f, Math.min(5.0f, sensiX)),
+        sensiY = Math.max(1.0f, Math.min(5.0f, sensiY)),
         aimStability = aimStability,
         focusModeEnabled = focusMode,
         audioPreset = audioPreset.name
@@ -199,7 +199,7 @@ fun GameProfileSheet(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = if (shizukuStatus.isReady) "Shizuku até 5.00x" else "Máx 3.00x",
+                    text = if (shizukuStatus.isReady) "Shizuku-Next 1.0–5.0x" else "Escala 1.0–5.0x",
                     style = ZayonMonoStyles.metricSmall,
                     color = if (shizukuStatus.isReady) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary
                 )
@@ -208,10 +208,11 @@ fun GameProfileSheet(
                 listOf(
                     Triple("Padrão 1.0", 1.0f, 1.0f),
                     Triple("Capa 1.8 / 2.6", 1.8f, 2.6f),
-                    Triple("Ultra 3.5 / 4.5", 3.5f, 4.5f)
+                    Triple("Ultra 3.5 / 4.5", 3.5f, 4.5f),
+                    Triple("Máx 5.0 / 5.0", 5.0f, 5.0f)
                 ).forEach { (label, px, py) ->
-                    val targetX = px.coerceAtMost(maxSensi)
-                    val targetY = py.coerceAtMost(maxSensi)
+                    val targetX = Math.max(1.0f, Math.min(5.0f, px))
+                    val targetY = Math.max(1.0f, Math.min(5.0f, py))
                     FilterChip(
                         selected = kotlin.math.abs(sensiX - targetX) < 0.05f && kotlin.math.abs(sensiY - targetY) < 0.05f,
                         onClick = {
@@ -240,9 +241,9 @@ fun GameProfileSheet(
                 )
             }
             Slider(
-                value = sensiX.coerceIn(0.5f, maxSensi),
-                onValueChange = { sensiX = it },
-                valueRange = 0.5f..maxSensi,
+                value = Math.max(1.0f, Math.min(5.0f, sensiX)),
+                onValueChange = { sensiX = Math.max(1.0f, Math.min(5.0f, it)) },
+                valueRange = 1.0f..maxSensi,
                 modifier = Modifier.testTag("sensi_x_slider")
             )
 
@@ -263,9 +264,9 @@ fun GameProfileSheet(
                 )
             }
             Slider(
-                value = sensiY.coerceIn(0.5f, maxSensi),
-                onValueChange = { sensiY = it },
-                valueRange = 0.5f..maxSensi,
+                value = Math.max(1.0f, Math.min(5.0f, sensiY)),
+                onValueChange = { sensiY = Math.max(1.0f, Math.min(5.0f, it)) },
+                valueRange = 1.0f..maxSensi,
                 modifier = Modifier.testTag("sensi_y_slider")
             )
 

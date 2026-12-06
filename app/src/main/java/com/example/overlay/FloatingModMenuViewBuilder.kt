@@ -239,9 +239,61 @@ class FloatingModMenuViewBuilder(
 
         setBubbleDockState(BubbleDockEdge.LEFT, isDragging = false)
 
-        // Bolha fixa: mantém o clique normal e não instala gesto de arraste.
-        bubbleRootFrame.setOnClickListener {
-            onTapBubble()
+        // Floating livre: arraste para reposicionar e toque para abrir o menu.
+        val bubbleTouchSlop = ViewConfiguration.get(context).scaledTouchSlop
+        var bubbleDownRawX = 0f
+        var bubbleDownRawY = 0f
+        var bubbleLastRawX = 0f
+        var bubbleLastRawY = 0f
+        var bubbleMoved = false
+
+        bubbleRootFrame.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    bubbleDownRawX = event.rawX
+                    bubbleDownRawY = event.rawY
+                    bubbleLastRawX = event.rawX
+                    bubbleLastRawY = event.rawY
+                    bubbleMoved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!bubbleMoved &&
+                        hypot(event.rawX - bubbleDownRawX, event.rawY - bubbleDownRawY) > bubbleTouchSlop
+                    ) {
+                        bubbleMoved = true
+                        onDragBubbleStart()
+                        setBubbleDockState(BubbleDockEdge.FLOATING, isDragging = true)
+                    }
+                    if (bubbleMoved) {
+                        val dx = (event.rawX - bubbleLastRawX).roundToInt()
+                        val dy = (event.rawY - bubbleLastRawY).roundToInt()
+                        if (dx != 0 || dy != 0) {
+                            onDragBubble(dx, dy)
+                            bubbleLastRawX = event.rawX
+                            bubbleLastRawY = event.rawY
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (bubbleMoved) {
+                        onDragBubbleEnd()
+                        setBubbleDockState(currentDockEdge, isDragging = false)
+                    } else {
+                        onTapBubble()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    if (bubbleMoved) {
+                        onDragBubbleEnd()
+                        setBubbleDockState(currentDockEdge, isDragging = false)
+                    }
+                    true
+                }
+                else -> true
+            }
         }
         return bubbleRootFrame
     }

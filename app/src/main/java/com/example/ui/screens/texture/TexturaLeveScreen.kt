@@ -1,9 +1,13 @@
 package com.example.ui.screens.texture
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.content.ContentResolver
+import android.net.Uri
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint as AndroidPaint
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -69,9 +73,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,7 +96,9 @@ import com.example.overlay.FloatingOverlayBus
 import com.example.shizuku.ShizukuBridge
 import com.example.ui.components.GameAppIcon
 import com.example.ui.theme.ZayonMonoStyles
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -283,6 +292,7 @@ fun TexturaLeveScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             TextureComparisonPreviewCard(config = config)
+                            TextureImageLabCard()
                             TargetGameActivationCard(
                                 activeGame = activeGame,
                                 pinnedGames = pinnedGames,
@@ -328,6 +338,7 @@ fun TexturaLeveScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         TextureComparisonPreviewCard(config = config)
+                            TextureImageLabCard()
                         TargetGameActivationCard(
                             activeGame = activeGame,
                             pinnedGames = pinnedGames,
@@ -365,6 +376,195 @@ fun TexturaLeveScreen(
                 .padding(16.dp)
         )
     }
+}
+
+@Composable
+private fun TextureImageLabCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var originalBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var processedBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var previewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var scalePercent by remember { mutableStateOf(75) }
+    var status by remember { mutableStateOf("Escolha uma imagem para testar a redução de textura.") }
+
+    fun processImage(percent: Int) {
+        val source = originalBitmap ?: return
+        scalePercent = percent
+        scope.launch {
+            val result = withContext(Dispatchers.Default) {
+                val width = (source.width * percent / 100f).roundToInt().coerceAtLeast(1)
+                val height = (source.height * percent / 100f).roundToInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(source, width, height, false)
+            }
+            processedBitmap = result
+            previewBitmap = withContext(Dispatchers.Default) {
+                Bitmap.createScaledBitmap(result, source.width, source.height, false).asImageBitmap()
+            }
+            status = "Prévia em ${percent}% — arquivo original preservado."
+        }
+    }
+
+    val openImage = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                status = "Carregando imagem..."
+                val decoded = runCatching {
+                    withContext(Dispatchers.IO) {
+                        decodeTextureImage(context.contentResolver, uri)
+                    }
+                }.getOrNull()
+                if (decoded == null) {
+                    status = "Não foi possível abrir essa imagem."
+                } else {
+                    originalBitmap = decoded
+                    processImage(scalePercent)
+                }
+            }
+        }
+    }
+
+    val saveImage = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("image/png")
+    ) { uri: Uri? ->
+        val imageToSave = processedBitmap
+        if (uri != null && imageToSave != null) {
+            scope.launch {
+                val saved = runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { output ->
+                            imageToSave.compress(Bitmap.CompressFormat.PNG, 100, output)
+                        } ?: false
+                    }
+                }.getOrDefault(false)
+                status = if (saved) "PNG exportado. A imagem original não foi alterada." else "Falha ao exportar o PNG."
+            }
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "LABORATÓRIO DE TEXTURAS",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "Inspirado no redimensionamento do Benimaru. Teste em uma imagem escolhida por você; isso não modifica arquivos internos do jogo.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedButton(
+                onClick = { openImage.launch(arrayOf("image/png", "image/jpeg", "image/webp")) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Escolher imagem")
+            }
+
+            if (originalBitmap != null && previewBitmap != null && processedBitmap != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Original", style = MaterialTheme.typography.labelSmall)
+                        Image(
+                            bitmap = originalBitmap!!.asImageBitmap(),
+                            contentDescription = "Imagem original",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(112.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                        )
+                        Text(
+                            "${originalBitmap!!.width} × ${originalBitmap!!.height}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Prévia reduzida", style = MaterialTheme.typography.labelSmall)
+                        Image(
+                            bitmap = previewBitmap!!,
+                            contentDescription = "Prévia da textura reduzida",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(112.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                        )
+                        Text(
+                            "${processedBitmap!!.width} × ${processedBitmap!!.height}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(100, 75, 50).forEach { percent ->
+                        OutlinedButton(
+                            onClick = { processImage(percent) },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)
+                        ) {
+                            Text(
+                                text = "${percent}%",
+                                fontWeight = if (scalePercent == percent) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+                Button(
+                    onClick = { saveImage.launch("zayon-textura-${scalePercent}.png") },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = processedBitmap != null
+                ) {
+                    Text("Exportar PNG reduzido")
+                }
+            }
+
+            Text(
+                text = status,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+private fun decodeTextureImage(
+    resolver: ContentResolver,
+    uri: Uri
+): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+    val maxDimension = maxOf(bounds.outWidth, bounds.outHeight)
+    var sampleSize = 1
+    while (maxDimension / sampleSize > 2048) {
+        sampleSize *= 2
+    }
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sampleSize
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
 }
 
 @Composable

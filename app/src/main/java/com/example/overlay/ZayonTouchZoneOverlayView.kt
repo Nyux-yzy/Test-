@@ -27,6 +27,14 @@ class ZayonTouchZoneOverlayView(
             }
         }
 
+    var showBorder: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.4f * density
@@ -49,6 +57,7 @@ class ZayonTouchZoneOverlayView(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (!showBorder) return
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return

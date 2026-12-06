@@ -200,6 +200,7 @@ class ZayonFloatingService : Service() {
             val savedCircleOpacity = preferencesRepository.dragCircleOpacity.first()
             val savedTouchArea = preferencesRepository.touchAreaMode.first()
             val savedTouchZoneApi = preferencesRepository.touchZoneApiEnabled.first()
+            val savedTouchZoneBorder = preferencesRepository.showTouchZoneBorder.first()
             val savedScale = preferencesRepository.reducedGraphicsScale.first()
             val texConfig = preferencesRepository.texturaLeveConfig.first()
             val autoMode = preferencesRepository.autoGameSpaceMode.first()
@@ -222,6 +223,7 @@ class ZayonFloatingService : Service() {
                     dragCircleOpacity = savedCircleOpacity,
                     touchAreaMode = savedTouchArea,
                     touchZoneApiEnabled = savedTouchZoneApi,
+                    showTouchZoneBorder = savedTouchZoneBorder,
                     reducedGraphicsScale = savedScale,
                     texturaCrispPixels = texConfig.crispPixels,
                     texturaSteppedDistance = texConfig.steppedDistance,
@@ -1457,6 +1459,7 @@ class ZayonFloatingService : Service() {
             !state.isDragAdjustOpen &&
             !state.isResolutionPanelOpen
         view.areaMode = state.touchAreaMode
+        view.showBorder = state.showTouchZoneBorder
         view.visibility = if (active) View.VISIBLE else View.GONE
 
         val dm = resources.displayMetrics

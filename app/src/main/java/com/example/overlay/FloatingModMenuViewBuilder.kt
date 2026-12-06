@@ -820,7 +820,7 @@ class FloatingModMenuViewBuilder(
         }
         col.addView(areaRow)
 
-        touchZoneApiPill = addToggleRow(col, "Borda da área (mostrar/ocultar)", false) {
+        touchZoneApiPill = addToggleRow(col, "Zona de toque (API)", false) {
             onToggleTouchZoneApi(!FloatingOverlayBus.state.value.touchZoneApiEnabled)
         }
 

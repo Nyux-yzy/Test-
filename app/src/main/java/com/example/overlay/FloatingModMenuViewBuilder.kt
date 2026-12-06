@@ -68,6 +68,7 @@ class FloatingModMenuViewBuilder(
     private val onToggleCrispPixels: (Boolean) -> Unit,
     private val onToggleSteppedDistance: (Boolean) -> Unit,
     private val onTogglePreserveSensiHud: (Boolean) -> Unit,
+    private val onToggleForceGpu: (Boolean) -> Unit,
     private val onOpenTexturaEditor: () -> Unit,
     private val onRequestShizukuPermission: () -> Unit,
     private val onChangeBrightness: (Float) -> Unit,
@@ -121,6 +122,7 @@ class FloatingModMenuViewBuilder(
     private lateinit var crispPixelsPill: TextView
     private lateinit var steppedDistPill: TextView
     private lateinit var preserveSensiPill: TextView
+    private lateinit var forceGpuPill: TextView
     private lateinit var shizukuAuthBtn: TextView
     private lateinit var crosshairPill: TextView
     private lateinit var sensiXValueTv: TextView
@@ -741,6 +743,9 @@ class FloatingModMenuViewBuilder(
         preserveSensiPill = addToggleRow(col, "Preservar Sensi & HUD", true) {
             onTogglePreserveSensiHud(!FloatingOverlayBus.state.value.texturaPreserveSensiAndHud)
         }
+        forceGpuPill = addToggleRow(col, "Forçar GPU (ANGLE/Vulkan)", true) {
+            onToggleForceGpu(!FloatingOverlayBus.state.value.texturaForceGpu)
+        }
 
         val btnRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1017,6 +1022,7 @@ class FloatingModMenuViewBuilder(
             updateTogglePill(crispPixelsPill, state.texturaCrispPixels)
             updateTogglePill(steppedDistPill, state.texturaSteppedDistance)
             updateTogglePill(preserveSensiPill, state.texturaPreserveSensiAndHud)
+            updateTogglePill(forceGpuPill, state.texturaForceGpu)
         }
 
         styleButtons.forEach { (style, tv) ->

@@ -65,10 +65,9 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
                     "put",
                     "game_overlay",
                     pkg,
-                    "mode=$modeCode,downscaleFactor=$scaleArg,fps=120"
+                    "mode=$modeCode,downscaleFactor=$scaleArg,useAngle=true,fps=120,loadingBoost=5000"
                 )
             )
-            // Automatically boost touch sensitivity so downscaling never slows aim speed
             applyTouchBoostInternal(sensiX = 2.5f, sensiY = 3.0f, touchBoost = true, downscaleCompensation = 2)
         }
 
@@ -84,9 +83,14 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         val r1 = execCommand(listOf("cmd", "game", "downscale", "disable", pkg))
         val r2 = execCommand(listOf("cmd", "game", "mode", "standard", pkg))
         execCommand(listOf("cmd", "device_config", "delete", "game_overlay", pkg))
+        execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_pkgs"))
+        execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_values"))
+        execCommand(listOf("settings", "delete", "global", "game_driver_opt_in_apps"))
+        execCommand(listOf("settings", "delete", "global", "updatable_driver_production_opt_in_apps"))
         execCommand(listOf("setprop", "debug.egl.lod_bias", "0"))
         execCommand(listOf("setprop", "persist.vendor.qti.debug.lod_bias", "0"))
-        return "Gráficos nativos restaurados em $pkg ($r1 / $r2)"
+        execCommand(listOf("setprop", "debug.hwui.renderer", "skiagl"))
+        return "Gráficos e GPU restaurados em $pkg ($r1 / $r2)"
     }
 
     override fun getGameGraphicsStatus(packageName: String?): String {
@@ -107,16 +111,17 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         sensiX: Float,
         sensiY: Float,
         touchBoost: Boolean,
-        preserveSensiAndHud: Boolean
+        preserveSensiAndHud: Boolean,
+        forceGpu: Boolean
     ): String {
         val requestedScale = downscaleFactor.coerceIn(0.35f, 1.0f)
         val pkg = resolveTargetPackage(packageName)
-            ?: return "Selecione um jogo no Espaço ou abra o jogo antes de aplicar Textura Leve."
+            ?: return "Selecione um jogo no Espaço ou abra o jogo antes de aplicar."
 
         val modeArg = if (performanceMode) "performance" else "standard"
         val modeCode = if (performanceMode) 2 else 1
 
-        // 1. Always restore or preserve high touch sensitivity first (fixes Sensi dropping on Free Fire)
+        // 1. Always apply and compensate touch sensitivity first
         val extraComp = if (!preserveSensiAndHud && requestedScale < 0.99f) 2 else 0
         val (pointerSpeed, _) = applyTouchBoostInternal(
             sensiX = sensiX,
@@ -127,73 +132,139 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
 
         val modeRes = execCommand(listOf("cmd", "game", "mode", modeArg, pkg))
 
-        if (requestedScale >= 0.99f) {
+        if (requestedScale >= 0.99f && !forceGpu) {
             val downRes = execCommand(listOf("cmd", "game", "downscale", "disable", pkg))
             execCommand(listOf("cmd", "device_config", "delete", "game_overlay", pkg))
+            execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_pkgs"))
+            execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_values"))
             execCommand(listOf("setprop", "debug.egl.force_msaa", "0"))
             execCommand(listOf("setprop", "debug.egl.lod_bias", "0"))
             execCommand(listOf("setprop", "persist.vendor.qti.debug.lod_bias", "0"))
             return "Textura original + Sensi $pointerSpeed/7 restaurada em $pkg ($downRes)"
         }
 
-        // 2. Opt target game into updated GPU driver & performance mode without touching DPI/wm size
+        // 2. Force GPU Driver / ANGLE / Vulkan / Adreno pipeline for the target game
+        if (forceGpu) {
+            applyGpuForcePipeline(pkg = pkg, scaleFactor = requestedScale, crispPixels = crispPixels)
+        }
+
+        val crispTag = if (crispPixels) "Pixels Nítidos" else "Suave"
+        val stepTag = if (steppedDistance) " • Degraus" else ""
+        val gpuTag = if (forceGpu) "GPU ANGLE/Vulkan + " else ""
+
+        return if (preserveSensiAndHud) {
+            // Keep window resolution native so HUD stays crisp and touch delta does not drop
+            execCommand(listOf("cmd", "game", "downscale", "disable", pkg))
+            val anglePart = if (forceGpu) ",useAngle=true" else ""
+            execCommand(
+                listOf(
+                    "cmd",
+                    "device_config",
+                    "put",
+                    "game_overlay",
+                    pkg,
+                    "mode=$modeCode$anglePart,fps=120,loadingBoost=5000"
+                )
+            )
+            execCommand(listOf("cmd", "game", "set", "--mode", modeCode.toString(), "--fps", "120", pkg))
+            "${gpuTag}Textura ($crispTag$stepTag) + Sensi $pointerSpeed/7 (HUD & Toque preservados) em $pkg ($modeRes)"
+        } else {
+            // Window downscale mode with compensated pointer sensitivity
+            val safeScale = requestedScale.coerceAtLeast(0.55f)
+            val scaleArg = String.format(Locale.US, "%.2f", safeScale)
+            val downRes = execCommand(listOf("cmd", "game", "downscale", scaleArg, pkg))
+            val anglePart = if (forceGpu) ",useAngle=true" else ""
+            execCommand(
+                listOf(
+                    "cmd",
+                    "device_config",
+                    "put",
+                    "game_overlay",
+                    pkg,
+                    "mode=$modeCode,downscaleFactor=$scaleArg$anglePart,fps=120,loadingBoost=5000"
+                )
+            )
+            execCommand(
+                listOf(
+                    "cmd",
+                    "game",
+                    "set",
+                    "--mode",
+                    modeCode.toString(),
+                    "--downscale",
+                    scaleArg,
+                    "--fps",
+                    "120",
+                    pkg
+                )
+            )
+            val appliedPct = (safeScale * 100f).roundToInt()
+            "${gpuTag}$appliedPct% ($crispTag) + Sensi compensada $pointerSpeed/7 em $pkg ($downRes)"
+        }
+    }
+
+    override fun forceGpuGraphics(
+        packageName: String?,
+        lodScale: Float,
+        forceAngleVulkan: Boolean,
+        performanceMode: Boolean
+    ): String {
+        val pkg = resolveTargetPackage(packageName)
+            ?: return "Selecione um jogo no Espaço ou abra o jogo para forçar a GPU."
+
+        val modeCode = if (performanceMode) 2 else 1
+        execCommand(listOf("cmd", "game", "mode", if (performanceMode) "performance" else "standard", pkg))
+        applyGpuForcePipeline(pkg = pkg, scaleFactor = lodScale.coerceIn(0.35f, 1.0f), crispPixels = true)
+
+        val angleFlag = if (forceAngleVulkan) "true" else "false"
+        execCommand(
+            listOf(
+                "cmd",
+                "device_config",
+                "put",
+                "game_overlay",
+                pkg,
+                "mode=$modeCode,useAngle=$angleFlag,fps=120,loadingBoost=5000"
+            )
+        )
+        execCommand(listOf("cmd", "game", "set", "--mode", modeCode.toString(), "--fps", "120", pkg))
+
+        return "GPU forçada (ANGLE/Vulkan + Driver de Jogo + SkiaVK + MSAA Off) em $pkg"
+    }
+
+    private fun applyGpuForcePipeline(
+        pkg: String,
+        scaleFactor: Float,
+        crispPixels: Boolean
+    ) {
+        // Opt target game into updated GPU Driver & ANGLE Vulkan translation layer
         execCommand(listOf("settings", "put", "global", "game_driver_opt_in_apps", pkg))
         execCommand(listOf("settings", "put", "global", "updatable_driver_production_opt_in_apps", pkg))
+        execCommand(listOf("settings", "put", "global", "angle_gl_driver_selection_pkgs", pkg))
+        execCommand(listOf("settings", "put", "global", "angle_gl_driver_selection_values", "angle"))
 
-        // 3. Apply GPU/HWUI/Adreno lightweight texture & FPS properties (effective on Root/supported drivers)
+        // Hardware GPU & rendering properties (applied safely via shell/root without touching wm size/density)
         val lodBias = when {
-            requestedScale <= 0.40f -> "4.0"
-            requestedScale <= 0.55f -> "3.0"
-            requestedScale <= 0.70f -> "2.0"
-            else -> "1.0"
+            scaleFactor <= 0.40f -> "4.0"
+            scaleFactor <= 0.55f -> "3.0"
+            scaleFactor <= 0.70f -> "2.0"
+            scaleFactor <= 0.85f -> "1.0"
+            else -> "0.5"
         }
+        execCommand(listOf("setprop", "debug.hwui.renderer", "skiavk"))
+        execCommand(listOf("setprop", "debug.egl.hw", "1"))
+        execCommand(listOf("setprop", "debug.sf.hw", "1"))
         execCommand(listOf("setprop", "debug.egl.force_msaa", "0"))
         execCommand(listOf("setprop", "debug.performance.tuning", "1"))
         execCommand(listOf("setprop", "debug.hwui.disable_vsync", "true"))
         execCommand(listOf("setprop", "debug.sf.latch_unsignaled", "1"))
+        execCommand(listOf("setprop", "debug.gr.numframebuffers", "2"))
         execCommand(listOf("setprop", "debug.egl.swapinterval", "0"))
         execCommand(listOf("setprop", "vendor.debug.egl.swapinterval", "0"))
         execCommand(listOf("setprop", "debug.egl.lod_bias", lodBias))
         execCommand(listOf("setprop", "persist.vendor.qti.debug.lod_bias", lodBias))
         if (crispPixels) {
             execCommand(listOf("setprop", "debug.hwui.filter_test_overhead", "false"))
-        }
-
-        val pct = (requestedScale * 100f).roundToInt()
-        val crispTag = if (crispPixels) "Pixels Nítidos" else "Suave"
-        val stepTag = if (steppedDistance) " • Degraus" else ""
-
-        return if (preserveSensiAndHud) {
-            // Clear any window downscale so HUD stays 100% sharp and Free Fire swipe sensitivity does not drop
-            execCommand(listOf("cmd", "game", "downscale", "disable", pkg))
-            execCommand(
-                listOf(
-                    "cmd",
-                    "device_config",
-                    "put",
-                    "game_overlay",
-                    pkg,
-                    "mode=$modeCode,fps=120"
-                )
-            )
-            "Modo GPU Leve ($crispTag$stepTag) + Sensi $pointerSpeed/7 (HUD & Toque preservados) em $pkg ($modeRes)"
-        } else {
-            // Safe downscale floor 0.55 so touch matrix stays usable + compensated pointer speed
-            val safeScale = requestedScale.coerceAtLeast(0.55f)
-            val scaleArg = String.format(Locale.US, "%.2f", safeScale)
-            val downRes = execCommand(listOf("cmd", "game", "downscale", scaleArg, pkg))
-            execCommand(
-                listOf(
-                    "cmd",
-                    "device_config",
-                    "put",
-                    "game_overlay",
-                    pkg,
-                    "mode=$modeCode,downscaleFactor=$scaleArg,fps=120"
-                )
-            )
-            val appliedPct = (safeScale * 100f).roundToInt()
-            "Textura $appliedPct% ($crispTag) + Sensi compensada $pointerSpeed/7 em $pkg ($downRes)"
         }
     }
 
@@ -208,7 +279,6 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         val peak = maxOf(safeX, safeY)
         val avg = ((safeX + safeY) / 2f)
         val weighted = (avg * 0.6f + peak * 0.4f)
-        // Aggressive responsive curve: 1.0x -> 2, 1.5x -> 4, 2.2x -> 6, 3.0x+ -> 7
         val basePointerSpeed = when {
             weighted <= 0.75f -> 0
             weighted <= 1.05f -> 2

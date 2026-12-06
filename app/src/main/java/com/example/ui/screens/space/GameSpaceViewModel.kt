@@ -234,7 +234,8 @@ class GameSpaceViewModel(
                     sensiX = profile.sensiX,
                     sensiY = profile.sensiY,
                     touchBoost = overlayCur.touchBoostEnabled,
-                    preserveSensiAndHud = overlayCur.texturaPreserveSensiAndHud
+                    preserveSensiAndHud = overlayCur.texturaPreserveSensiAndHud,
+                    forceGpu = overlayCur.texturaForceGpu
                 )
             }
             FloatingOverlayBus.update {

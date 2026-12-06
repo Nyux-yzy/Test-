@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.DeveloperMode
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,6 +53,7 @@ import com.example.ui.theme.ZayonMonoStyles
 @Composable
 fun SystemScreen(
     viewModel: SystemViewModel,
+    onOpenSetup: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -202,6 +204,17 @@ fun SystemScreen(
                                 )
                             }
                         }
+                    )
+
+                    HorizontalDivider(color = outlineColor)
+
+                    SystemShortcutItem(
+                        icon = Icons.Rounded.VerifiedUser,
+                        title = "Tela de Ativação Inicial",
+                        statusText = "Reabrir checklist de permissões e Shizuku-Next",
+                        isActive = false,
+                        buttonLabel = "Reabrir",
+                        onClick = onOpenSetup
                     )
                 }
             }

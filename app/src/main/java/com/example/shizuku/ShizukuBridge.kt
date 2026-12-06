@@ -317,7 +317,8 @@ object ShizukuBridge {
         sensiX: Float = 1.8f,
         sensiY: Float = 2.6f,
         touchBoost: Boolean = true,
-        preserveSensiAndHud: Boolean = true
+        preserveSensiAndHud: Boolean = true,
+        forceGpu: Boolean = true
     ): String = withContext(Dispatchers.IO) {
         val service = ensureServiceBound()
         if (service == null) {
@@ -336,7 +337,8 @@ object ShizukuBridge {
                 sensiX,
                 sensiY,
                 touchBoost,
-                preserveSensiAndHud
+                preserveSensiAndHud,
+                forceGpu
             )
         }.getOrElse { "Erro Shizuku-Next: ${it.message}" }
 
@@ -346,6 +348,27 @@ object ShizukuBridge {
                 lastCommandResult = result
             )
         }
+        result
+    }
+
+    suspend fun forceGpuGraphics(
+        packageName: String,
+        lodScale: Float = 0.50f,
+        forceAngleVulkan: Boolean = true,
+        performanceMode: Boolean = true
+    ): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound()
+        if (service == null) {
+            val msg = "Autorize e conecte o Shizuku-Next para forçar a GPU."
+            _status.update { it.copy(lastCommandResult = msg) }
+            return@withContext msg
+        }
+
+        val result = runCatching {
+            service.forceGpuGraphics(packageName, lodScale, forceAngleVulkan, performanceMode)
+        }.getOrElse { "Erro Shizuku-Next: ${it.message}" }
+
+        _status.update { it.copy(lastCommandResult = result) }
         result
     }
 }

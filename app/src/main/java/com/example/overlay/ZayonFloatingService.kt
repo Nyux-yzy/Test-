@@ -182,6 +182,7 @@ class ZayonFloatingService : Service() {
                     texturaCrispPixels = texConfig.crispPixels,
                     texturaSteppedDistance = texConfig.steppedDistance,
                     texturaPreserveSensiAndHud = texConfig.preserveSensiAndHud,
+                    texturaForceGpu = texConfig.forceGpuDriver,
                     autoGameSpaceMode = autoMode,
                     autoExpandOnGameOpen = autoExpand,
                     activeGamePackage = cur.activeGamePackage.ifBlank { firstPinned?.packageName.orEmpty() },
@@ -340,7 +341,8 @@ class ZayonFloatingService : Service() {
                                 sensiX = matchedProfile.sensiX,
                                 sensiY = matchedProfile.sensiY,
                                 touchBoost = state.touchBoostEnabled,
-                                preserveSensiAndHud = state.texturaPreserveSensiAndHud
+                                preserveSensiAndHud = state.texturaPreserveSensiAndHud,
+                                forceGpu = state.texturaForceGpu
                             )
                         }
                     }
@@ -537,7 +539,8 @@ class ZayonFloatingService : Service() {
                             reducedGraphicsScale = 1.0f,
                             texturaCrispPixels = false,
                             texturaSteppedDistance = false,
-                            texturaPreserveSensiAndHud = true
+                            texturaPreserveSensiAndHud = true,
+                            texturaForceGpu = false
                         )
                     }
                     preferencesRepository.setSensiXY(1.0f, 1.0f)
@@ -547,7 +550,8 @@ class ZayonFloatingService : Service() {
                             detailLevel = TextureDetailLevel.ORIGINAL,
                             crispPixels = false,
                             steppedDistance = false,
-                            preserveSensiAndHud = true
+                            preserveSensiAndHud = true,
+                            forceGpuDriver = false
                         )
                     )
                     lastBoostBanner = msg
@@ -561,11 +565,12 @@ class ZayonFloatingService : Service() {
                     val detailLevel = TextureDetailLevel.fromScalePct((scaleFactor * 100f).roundToInt())
                     preferencesRepository.setTexturaLeveConfig(
                         TexturaLeveConfig(
-                            enabled = detailLevel != TextureDetailLevel.ORIGINAL,
+                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || cur.texturaForceGpu,
                             detailLevel = detailLevel,
                             crispPixels = cur.texturaCrispPixels,
                             steppedDistance = cur.texturaSteppedDistance,
-                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud
+                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud,
+                            forceGpuDriver = cur.texturaForceGpu
                         )
                     )
                     val msg = ShizukuBridge.applyTexturaLeve(
@@ -577,7 +582,8 @@ class ZayonFloatingService : Service() {
                         sensiX = cur.sensiX,
                         sensiY = cur.sensiY,
                         touchBoost = cur.touchBoostEnabled,
-                        preserveSensiAndHud = cur.texturaPreserveSensiAndHud
+                        preserveSensiAndHud = cur.texturaPreserveSensiAndHud,
+                        forceGpu = cur.texturaForceGpu
                     )
                     lastBoostBanner = msg
                     viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
@@ -590,11 +596,12 @@ class ZayonFloatingService : Service() {
                     val detailLevel = TextureDetailLevel.fromScalePct((cur.reducedGraphicsScale * 100f).roundToInt())
                     preferencesRepository.setTexturaLeveConfig(
                         TexturaLeveConfig(
-                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || enabled || cur.texturaSteppedDistance,
+                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || enabled || cur.texturaSteppedDistance || cur.texturaForceGpu,
                             detailLevel = detailLevel,
                             crispPixels = enabled,
                             steppedDistance = cur.texturaSteppedDistance,
-                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud
+                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud,
+                            forceGpuDriver = cur.texturaForceGpu
                         )
                     )
                     if (ShizukuBridge.status.value.isReady) {
@@ -607,7 +614,8 @@ class ZayonFloatingService : Service() {
                             sensiX = cur.sensiX,
                             sensiY = cur.sensiY,
                             touchBoost = cur.touchBoostEnabled,
-                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud
+                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud,
+                            forceGpu = cur.texturaForceGpu
                         )
                         lastBoostBanner = msg
                         viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
@@ -621,11 +629,12 @@ class ZayonFloatingService : Service() {
                     val detailLevel = TextureDetailLevel.fromScalePct((cur.reducedGraphicsScale * 100f).roundToInt())
                     preferencesRepository.setTexturaLeveConfig(
                         TexturaLeveConfig(
-                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || cur.texturaCrispPixels || enabled,
+                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || cur.texturaCrispPixels || enabled || cur.texturaForceGpu,
                             detailLevel = detailLevel,
                             crispPixels = cur.texturaCrispPixels,
                             steppedDistance = enabled,
-                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud
+                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud,
+                            forceGpuDriver = cur.texturaForceGpu
                         )
                     )
                     if (ShizukuBridge.status.value.isReady) {
@@ -638,7 +647,8 @@ class ZayonFloatingService : Service() {
                             sensiX = cur.sensiX,
                             sensiY = cur.sensiY,
                             touchBoost = cur.touchBoostEnabled,
-                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud
+                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud,
+                            forceGpu = cur.texturaForceGpu
                         )
                         lastBoostBanner = msg
                         viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
@@ -652,11 +662,12 @@ class ZayonFloatingService : Service() {
                     val detailLevel = TextureDetailLevel.fromScalePct((cur.reducedGraphicsScale * 100f).roundToInt())
                     preferencesRepository.setTexturaLeveConfig(
                         TexturaLeveConfig(
-                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || cur.texturaCrispPixels || cur.texturaSteppedDistance,
+                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || cur.texturaCrispPixels || cur.texturaSteppedDistance || cur.texturaForceGpu,
                             detailLevel = detailLevel,
                             crispPixels = cur.texturaCrispPixels,
                             steppedDistance = cur.texturaSteppedDistance,
-                            preserveSensiAndHud = preserve
+                            preserveSensiAndHud = preserve,
+                            forceGpuDriver = cur.texturaForceGpu
                         )
                     )
                     if (ShizukuBridge.status.value.isReady) {
@@ -669,7 +680,41 @@ class ZayonFloatingService : Service() {
                             sensiX = cur.sensiX,
                             sensiY = cur.sensiY,
                             touchBoost = cur.touchBoostEnabled,
-                            preserveSensiAndHud = preserve
+                            preserveSensiAndHud = preserve,
+                            forceGpu = cur.texturaForceGpu
+                        )
+                        lastBoostBanner = msg
+                        viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
+                    }
+                }
+            },
+            onToggleForceGpu = { forceGpu ->
+                FloatingOverlayBus.update { it.copy(texturaForceGpu = forceGpu) }
+                serviceScope.launch {
+                    val cur = FloatingOverlayBus.state.value
+                    val detailLevel = TextureDetailLevel.fromScalePct((cur.reducedGraphicsScale * 100f).roundToInt())
+                    preferencesRepository.setTexturaLeveConfig(
+                        TexturaLeveConfig(
+                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || cur.texturaCrispPixels || cur.texturaSteppedDistance || forceGpu,
+                            detailLevel = detailLevel,
+                            crispPixels = cur.texturaCrispPixels,
+                            steppedDistance = cur.texturaSteppedDistance,
+                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud,
+                            forceGpuDriver = forceGpu
+                        )
+                    )
+                    if (ShizukuBridge.status.value.isReady) {
+                        val msg = ShizukuBridge.applyTexturaLeve(
+                            packageName = cur.activeGamePackage,
+                            scaleFactor = cur.reducedGraphicsScale,
+                            crispPixels = cur.texturaCrispPixels,
+                            steppedDistance = cur.texturaSteppedDistance,
+                            performanceMode = cur.performanceMode != "Economia",
+                            sensiX = cur.sensiX,
+                            sensiY = cur.sensiY,
+                            touchBoost = cur.touchBoostEnabled,
+                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud,
+                            forceGpu = forceGpu
                         )
                         lastBoostBanner = msg
                         viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)

@@ -5,6 +5,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 sealed interface ZayonDestination {
     @Serializable
+    data object Setup : ZayonDestination
+
+    @Serializable
     data object GameSpace : ZayonDestination
 
     @Serializable

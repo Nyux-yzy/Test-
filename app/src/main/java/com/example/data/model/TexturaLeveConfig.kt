@@ -31,7 +31,8 @@ data class TexturaLeveConfig(
     val detailLevel: TextureDetailLevel = TextureDetailLevel.EXTREMO,
     val crispPixels: Boolean = true,
     val steppedDistance: Boolean = false,
-    val preserveSensiAndHud: Boolean = true
+    val preserveSensiAndHud: Boolean = true,
+    val forceGpuDriver: Boolean = true
 ) {
     val activePreset: TextureQuickPreset
         get() = when {

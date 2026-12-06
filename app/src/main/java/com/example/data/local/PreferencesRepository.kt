@@ -45,6 +45,8 @@ class PreferencesRepository(private val context: Context) {
         val TEXTURA_CRISP_PIXELS = booleanPreferencesKey("textura_crisp_pixels")
         val TEXTURA_STEPPED_DISTANCE = booleanPreferencesKey("textura_stepped_distance")
         val TEXTURA_PRESERVE_SENSI_HUD = booleanPreferencesKey("textura_preserve_sensi_hud")
+        val TEXTURA_FORCE_GPU = booleanPreferencesKey("textura_force_gpu")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 
     val themeMode: Flow<ThemeMode> = context.zayonDataStore.data.map { prefs ->
@@ -110,6 +112,10 @@ class PreferencesRepository(private val context: Context) {
         prefs[Keys.CONSOLE_LAYOUT_MODE] ?: true
     }
 
+    val onboardingCompleted: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.ONBOARDING_COMPLETED] ?: false
+    }
+
     val texturaLeveConfig: Flow<TexturaLeveConfig> = context.zayonDataStore.data.map { prefs ->
         val detailName = prefs[Keys.TEXTURA_DETAIL] ?: TextureDetailLevel.ORIGINAL.name
         val detail = runCatching { TextureDetailLevel.valueOf(detailName) }
@@ -119,7 +125,8 @@ class PreferencesRepository(private val context: Context) {
             detailLevel = detail,
             crispPixels = prefs[Keys.TEXTURA_CRISP_PIXELS] ?: true,
             steppedDistance = prefs[Keys.TEXTURA_STEPPED_DISTANCE] ?: false,
-            preserveSensiAndHud = prefs[Keys.TEXTURA_PRESERVE_SENSI_HUD] ?: true
+            preserveSensiAndHud = prefs[Keys.TEXTURA_PRESERVE_SENSI_HUD] ?: true,
+            forceGpuDriver = prefs[Keys.TEXTURA_FORCE_GPU] ?: true
         )
     }
 
@@ -183,6 +190,12 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.zayonDataStore.edit {
+            it[Keys.ONBOARDING_COMPLETED] = completed
+        }
+    }
+
     suspend fun setTexturaLeveConfig(config: TexturaLeveConfig) {
         context.zayonDataStore.edit {
             it[Keys.TEXTURA_ENABLED] = config.enabled
@@ -190,6 +203,7 @@ class PreferencesRepository(private val context: Context) {
             it[Keys.TEXTURA_CRISP_PIXELS] = config.crispPixels
             it[Keys.TEXTURA_STEPPED_DISTANCE] = config.steppedDistance
             it[Keys.TEXTURA_PRESERVE_SENSI_HUD] = config.preserveSensiAndHud
+            it[Keys.TEXTURA_FORCE_GPU] = config.forceGpuDriver
             it[Keys.REDUCED_GRAPHICS_SCALE] = if (config.enabled) config.detailLevel.scaleFactor else 1.0f
         }
     }

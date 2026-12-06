@@ -151,6 +151,7 @@ fun TexturaLeveScreen(
                     texturaCrispPixels = newConfig.crispPixels,
                     texturaSteppedDistance = newConfig.steppedDistance,
                     texturaPreserveSensiAndHud = newConfig.preserveSensiAndHud,
+                    texturaForceGpu = newConfig.forceGpuDriver,
                     activeGamePackage = targetPkg.ifBlank { it.activeGamePackage }
                 )
             }
@@ -164,7 +165,8 @@ fun TexturaLeveScreen(
                     sensiX = overlay.sensiX,
                     sensiY = overlay.sensiY,
                     touchBoost = overlay.touchBoostEnabled,
-                    preserveSensiAndHud = newConfig.preserveSensiAndHud
+                    preserveSensiAndHud = newConfig.preserveSensiAndHud,
+                    forceGpu = newConfig.forceGpuDriver
                 )
             } else {
                 "Textura ${newConfig.detailLevel.label} salva (${targetScale}%). Autorize o Shizuku-Next para aplicar no sistema."
@@ -306,7 +308,8 @@ fun TexturaLeveScreen(
                                         detailLevel = TextureDetailLevel.ORIGINAL,
                                         crispPixels = false,
                                         steppedDistance = false,
-                                        preserveSensiAndHud = true
+                                        preserveSensiAndHud = true,
+                                        forceGpuDriver = false
                                     )
                                     config = reset
                                     saveAndApply(reset)
@@ -340,7 +343,8 @@ fun TexturaLeveScreen(
                                     detailLevel = TextureDetailLevel.ORIGINAL,
                                     crispPixels = false,
                                     steppedDistance = false,
-                                    preserveSensiAndHud = true
+                                    preserveSensiAndHud = true,
+                                    forceGpuDriver = false
                                 )
                                 config = reset
                                 saveAndApply(reset)
@@ -802,6 +806,15 @@ private fun TexturaControlsPanel(
         checked = config.preserveSensiAndHud,
         onCheckedChange = { onChangeConfig(config.copy(preserveSensiAndHud = it)) },
         testTag = "textura_preserve_sensi_switch",
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    ToggleFeatureBox(
+        title = "Forçar GPU (ANGLE / Vulkan)",
+        subtitle = "Força driver gráfico de jogo, SkiaVK, Game Overlay e bias de LOD direto na GPU via Shizuku-Next para reduzir texturas sem afetar a Sensi.",
+        checked = config.forceGpuDriver,
+        onCheckedChange = { onChangeConfig(config.copy(enabled = true, forceGpuDriver = it)) },
+        testTag = "textura_force_gpu_switch",
         modifier = Modifier.fillMaxWidth()
     )
 

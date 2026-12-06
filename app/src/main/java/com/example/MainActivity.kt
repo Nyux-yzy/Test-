@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -72,6 +73,7 @@ import com.example.ui.screens.audio.AudioHudScreen
 import com.example.ui.screens.audio.AudioHudViewModel
 import com.example.ui.screens.lab.GameLabScreen
 import com.example.ui.screens.lab.GameLabViewModel
+import com.example.ui.screens.setup.SetupPermissionsScreen
 import com.example.ui.screens.space.GameSpaceScreen
 import com.example.ui.screens.space.GameSpaceViewModel
 import com.example.ui.screens.system.SystemScreen
@@ -79,6 +81,7 @@ import com.example.ui.screens.system.SystemViewModel
 import com.example.ui.screens.texture.TexturaLeveScreen
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.ZayonSpaceTheme
+import kotlinx.coroutines.launch as ktxLaunch
 
 private data class NavTabItem(
     val route: ZayonDestination,
@@ -142,7 +145,8 @@ class MainActivity : ComponentActivity() {
                     autoExpandOnGameOpen = autoExpand,
                     texturaCrispPixels = texConfig.crispPixels,
                     texturaSteppedDistance = texConfig.steppedDistance,
-                    texturaPreserveSensiAndHud = texConfig.preserveSensiAndHud
+                    texturaPreserveSensiAndHud = texConfig.preserveSensiAndHud,
+                    texturaForceGpu = texConfig.forceGpuDriver
                 )
             }
             val canDetect = UsageAccessHelper.hasUsageStatsPermission(applicationContext) ||
@@ -204,6 +208,7 @@ private fun ZayonAppShell(
     pendingTexturaEvent: Pair<Long, String>? = null
 ) {
     val navController = rememberNavController()
+    val appScope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(pendingTexturaEvent) {
         if (pendingTexturaEvent != null) {
             navController.navigate(ZayonDestination.TexturaLeve(pendingTexturaEvent.second)) {
@@ -211,9 +216,23 @@ private fun ZayonAppShell(
             }
         }
     }
+    val onboardingCompleted by container.preferencesRepository.onboardingCompleted
+        .collectAsStateWithLifecycle(initialValue = null)
+
+    if (onboardingCompleted == null && !startInTextura) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        )
+        return
+    }
+
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val isTexturaScreen = currentDestination?.hasRoute(ZayonDestination.TexturaLeve::class) == true
+    val isSetupScreen = currentDestination?.hasRoute(ZayonDestination.Setup::class) == true
+    val hideChrome = isTexturaScreen || isSetupScreen
 
     val vmFactory = remember(container) {
         object : ViewModelProvider.Factory {
@@ -262,13 +281,13 @@ private fun ZayonAppShell(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 600.dp && !isTexturaScreen
+        val useRail = maxWidth >= 600.dp && !hideChrome
         val isExpandedGrid = maxWidth >= 700.dp
 
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
             topBar = {
-                if (!isTexturaScreen) {
+                if (!hideChrome) {
                     CenterAlignedTopAppBar(
                         title = {
                             Text(
@@ -285,7 +304,7 @@ private fun ZayonAppShell(
                 }
             },
             bottomBar = {
-                if (!useRail && !isTexturaScreen) {
+                if (!useRail && !hideChrome) {
                     NavigationBar(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ) {
@@ -344,15 +363,35 @@ private fun ZayonAppShell(
                 ) {
                     NavHost(
                         navController = navController,
-                        startDestination = if (startInTextura) {
-                            ZayonDestination.TexturaLeve(startTexturaPackage)
-                        } else {
-                            ZayonDestination.GameSpace
+                        startDestination = when {
+                            startInTextura -> ZayonDestination.TexturaLeve(startTexturaPackage)
+                            onboardingCompleted == false -> ZayonDestination.Setup
+                            else -> ZayonDestination.GameSpace
                         },
                         modifier = Modifier
                             .fillMaxSize()
                             .widthIn(max = 1040.dp)
                     ) {
+                        composable<ZayonDestination.Setup> {
+                            SetupPermissionsScreen(
+                                onEnterApp = {
+                                    appScope.ktxLaunch {
+                                        container.preferencesRepository.setOnboardingCompleted(true)
+                                        val canDetect = UsageAccessHelper.hasUsageStatsPermission(activityContext.applicationContext) ||
+                                            ShizukuBridge.status.value.isReady
+                                        if (canDetect && Settings.canDrawOverlays(activityContext.applicationContext) &&
+                                            !FloatingOverlayBus.state.value.isServiceRunning
+                                        ) {
+                                            ZayonFloatingService.startWatcher(activityContext.applicationContext)
+                                        }
+                                    }
+                                    navController.navigate(ZayonDestination.GameSpace) {
+                                        popUpTo(ZayonDestination.Setup) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                }
+                            )
+                        }
                         composable<ZayonDestination.GameSpace> {
                             GameSpaceScreen(
                                 viewModel = gameSpaceVm,
@@ -369,7 +408,12 @@ private fun ZayonAppShell(
                             AudioHudScreen(viewModel = audioHudVm)
                         }
                         composable<ZayonDestination.System> {
-                            SystemScreen(viewModel = systemVm)
+                            SystemScreen(
+                                viewModel = systemVm,
+                                onOpenSetup = {
+                                    navController.navigate(ZayonDestination.Setup)
+                                }
+                            )
                         }
                         composable<ZayonDestination.TexturaLeve> { entry ->
                             val route = entry.toRoute<ZayonDestination.TexturaLeve>()

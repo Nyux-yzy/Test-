@@ -270,7 +270,8 @@ fun ShizukuControlCard(
                                         sensiX = overlayState.sensiX,
                                         sensiY = overlayState.sensiY,
                                         touchBoost = overlayState.touchBoostEnabled,
-                                        preserveSensiAndHud = overlayState.texturaPreserveSensiAndHud
+                                        preserveSensiAndHud = overlayState.texturaPreserveSensiAndHud,
+                                        forceGpu = overlayState.texturaForceGpu
                                     )
                                 }
                             },
@@ -328,6 +329,28 @@ fun ShizukuControlCard(
                         Spacer(Modifier.width(4.dp))
                         Text("Restaurar")
                     }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            ShizukuBridge.forceGpuGraphics(
+                                packageName = pkg,
+                                lodScale = overlayState.reducedGraphicsScale,
+                                forceAngleVulkan = true,
+                                performanceMode = true
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .testTag("force_gpu_button")
+                ) {
+                    Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Forçar GPU no Jogo (ANGLE / Vulkan)")
                 }
             }
 

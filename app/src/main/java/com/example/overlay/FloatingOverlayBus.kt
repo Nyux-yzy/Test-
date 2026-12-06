@@ -13,7 +13,6 @@ data class FloatingOverlayState(
     val touchBoostEnabled: Boolean = true,
     val sensiX: Float = 1.25f,
     val sensiY: Float = 1.45f,
-    val highDpiBoost: Boolean = false,
     val reducedGraphicsScale: Float = 1.0f,
     val activeGamePackage: String = "",
     val crosshairEnabled: Boolean = false,

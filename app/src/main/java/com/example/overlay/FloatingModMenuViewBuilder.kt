@@ -52,7 +52,6 @@ class FloatingModMenuViewBuilder(
     private val onSelectCrosshairColor: (CrosshairColorOption) -> Unit,
     private val onChangeCrosshairSize: (Float) -> Unit,
     private val onChangeSensiXY: (Float, Float) -> Unit,
-    private val onToggleHighDpiBoost: (Boolean) -> Unit,
     private val onApplyShizukuSensi: () -> Unit,
     private val onResetShizukuSensi: () -> Unit,
     private val onSelectReducedGraphics: (Float) -> Unit,
@@ -91,7 +90,6 @@ class FloatingModMenuViewBuilder(
 
     private lateinit var touchBoostPill: TextView
     private lateinit var focusModePill: TextView
-    private lateinit var highDpiPill: TextView
     private lateinit var shizukuAuthBtn: TextView
     private lateinit var crosshairPill: TextView
     private lateinit var volumeSeekBar: SeekBar
@@ -477,10 +475,6 @@ class FloatingModMenuViewBuilder(
         sensiYValueTv = yTv
         sensiYSeekBar = yBar
 
-        highDpiPill = addToggleRow(col, "DPI Elevado (Shizuku)", false) {
-            onToggleHighDpiBoost(!FloatingOverlayBus.state.value.highDpiBoost)
-        }
-
         val shizukuSensiActions = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 0, 0, dp(10))
@@ -756,13 +750,9 @@ class FloatingModMenuViewBuilder(
             tv.setTextColor(if (selected) COL_CYAN else COL_TEXT_DIM)
         }
 
-        if (::highDpiPill.isInitialized) {
-            updateTogglePill(highDpiPill, state.highDpiBoost)
-        }
-
         if (::sensiLimitHintTv.isInitialized) {
             if (shizukuReady) {
-                sensiLimitHintTv.text = "Modo Shizuku Turbo liberado (até 5.00x)"
+                sensiLimitHintTv.text = "Shizuku 5.00x ativo (sem alterar DPI/tela)"
                 sensiLimitHintTv.setTextColor(COL_MINT)
             } else {
                 sensiLimitHintTv.text = "Máx 3.00x (autorize Shizuku para 5.00x)"

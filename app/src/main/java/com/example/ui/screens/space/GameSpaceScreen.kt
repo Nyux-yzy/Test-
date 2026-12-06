@@ -98,7 +98,10 @@ fun GameSpaceScreen(
             }
 
             item(key = "shizuku_space_card") {
-                ShizukuControlCard(showAdvancedControls = true)
+                ShizukuControlCard(
+                    targetPackageName = state.pinnedGames.firstOrNull()?.packageName.orEmpty(),
+                    showAdvancedControls = true
+                )
             }
 
             item(key = "games_header") {

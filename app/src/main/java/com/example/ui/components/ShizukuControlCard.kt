@@ -31,7 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -157,7 +156,7 @@ fun ShizukuControlCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Libera Sensi X/Y até 5.00x, ajuste de ponteiro/DPI e gráficos reduzidos reais via sistema.",
+                        text = "Libera Sensi X/Y até 5.00x e Gráficos Reduzidos por jogo — sem alterar a DPI nem a resolução da tela.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -227,42 +226,7 @@ fun ShizukuControlCard(
                     }
                 }
             } else if (showAdvancedControls) {
-                // High DPI Boost toggle
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "DPI Elevado + Ponteiro Máximo",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Aumenta responsividade horizontal e vertical no Android",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = overlayState.highDpiBoost,
-                        onCheckedChange = { enabled ->
-                            FloatingOverlayBus.update { it.copy(highDpiBoost = enabled) }
-                            scope.launch {
-                                prefs.setShizukuGraphicsConfig(overlayState.reducedGraphicsScale, enabled)
-                                ShizukuBridge.applyHighSensitivity(
-                                    overlayState.sensiX,
-                                    overlayState.sensiY,
-                                    enabled
-                                )
-                            }
-                        },
-                        modifier = Modifier.testTag("shizuku_dpi_boost_switch")
-                    )
-                }
-
-                // Reduced Graphics Scale Selector
+                // Reduced Graphics Scale Selector (per-game Game Mode / Downscale only)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -274,7 +238,7 @@ fun ShizukuControlCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Gráficos Reduzidos (Escala de Renderização)",
+                        text = "Gráficos Reduzidos por Jogo (Tela mantida)",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -282,6 +246,13 @@ fun ShizukuControlCard(
 
                 val currentPct = (overlayState.reducedGraphicsScale * 100f).roundToInt()
                 val pkg = targetPackageName.ifBlank { overlayState.activeGamePackage }
+                if (pkg.isNotBlank()) {
+                    Text(
+                        text = "Alvo atual: $pkg",
+                        style = ZayonMonoStyles.metricSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(50 to "50% Ultra FPS", 65 to "65% Leve", 75 to "75%", 100 to "100% Nativo").forEach { (pct, label) ->
                         FilterChip(
@@ -290,7 +261,7 @@ fun ShizukuControlCard(
                                 val factor = pct / 100f
                                 FloatingOverlayBus.update { it.copy(reducedGraphicsScale = factor) }
                                 scope.launch {
-                                    prefs.setShizukuGraphicsConfig(factor, overlayState.highDpiBoost)
+                                    prefs.setReducedGraphicsScale(factor)
                                     ShizukuBridge.applyReducedGraphics(pkg, factor, true)
                                 }
                             },
@@ -310,7 +281,7 @@ fun ShizukuControlCard(
                                 ShizukuBridge.applyHighSensitivity(
                                     overlayState.sensiX,
                                     overlayState.sensiY,
-                                    overlayState.highDpiBoost
+                                    overlayState.touchBoostEnabled
                                 )
                             }
                         },
@@ -331,12 +302,11 @@ fun ShizukuControlCard(
                                     it.copy(
                                         sensiX = 1.0f,
                                         sensiY = 1.0f,
-                                        highDpiBoost = false,
                                         reducedGraphicsScale = 1.0f
                                     )
                                 }
                                 prefs.setSensiXY(1.0f, 1.0f)
-                                prefs.setShizukuGraphicsConfig(1.0f, false)
+                                prefs.setReducedGraphicsScale(1.0f)
                             }
                         },
                         shape = RoundedCornerShape(12.dp),

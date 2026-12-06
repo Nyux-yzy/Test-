@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
-import kotlin.math.roundToInt
 
 data class ShizukuStatus(
     val isShizukuInstalled: Boolean = false,
@@ -23,7 +22,6 @@ data class ShizukuStatus(
     val isServiceBound: Boolean = false,
     val uidLabel: String = "Não conectado",
     val reducedGraphicsScale: Float = 1.0f,
-    val highDpiBoostEnabled: Boolean = false,
     val lastCommandResult: String? = null
 ) {
     val isReady: Boolean
@@ -201,7 +199,7 @@ object ShizukuBridge {
     suspend fun applyHighSensitivity(
         sensiX: Float,
         sensiY: Float,
-        highDpiBoost: Boolean
+        touchBoost: Boolean
     ): String = withContext(Dispatchers.IO) {
         bindIfAuthorized()
         val service = privilegedService
@@ -211,27 +209,12 @@ object ShizukuBridge {
             return@withContext msg
         }
 
-        val avgSensi = ((sensiX + sensiY) / 2f).coerceIn(0.5f, 5.0f)
-        // Map 0.50x..5.00x into Android pointer_speed 0..7
-        val pointerSpeed = (((avgSensi - 0.5f) / 4.5f) * 7f).roundToInt().coerceIn(0, 7)
-
-        val currentDensity = appContext?.resources?.displayMetrics?.densityDpi ?: 420
-        val targetDpi = if (highDpiBoost) {
-            // Lowering logical density increases virtual DPI (smaller width = higher swipe sensitivity)
-            (currentDensity * 0.78f).roundToInt().coerceIn(240, 480)
-        } else {
-            -1
-        }
-
         val result = runCatching {
-            service.applyTouchAndDpi(pointerSpeed, targetDpi)
+            service.applyTouchSensitivity(sensiX, sensiY, touchBoost)
         }.getOrElse { "Erro Shizuku: ${it.message}" }
 
         _status.update {
-            it.copy(
-                highDpiBoostEnabled = highDpiBoost,
-                lastCommandResult = result
-            )
+            it.copy(lastCommandResult = result)
         }
         result
     }
@@ -239,10 +222,10 @@ object ShizukuBridge {
     suspend fun resetSensitivity(): String = withContext(Dispatchers.IO) {
         bindIfAuthorized()
         val service = privilegedService ?: return@withContext "Shizuku não conectado."
-        val result = runCatching { service.resetTouchAndDpi() }
+        val result = runCatching { service.resetTouchSensitivity() }
             .getOrElse { "Erro Shizuku: ${it.message}" }
         _status.update {
-            it.copy(highDpiBoostEnabled = false, lastCommandResult = result)
+            it.copy(lastCommandResult = result)
         }
         result
     }

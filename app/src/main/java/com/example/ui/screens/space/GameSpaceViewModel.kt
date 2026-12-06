@@ -202,7 +202,7 @@ class GameSpaceViewModel(
                 ShizukuBridge.applyHighSensitivity(
                     sensiX = profile.sensiX,
                     sensiY = profile.sensiY,
-                    highDpiBoost = FloatingOverlayBus.state.value.highDpiBoost
+                    touchBoost = FloatingOverlayBus.state.value.touchBoostEnabled
                 )
             }
             FloatingOverlayBus.update {

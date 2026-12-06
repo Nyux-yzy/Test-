@@ -125,13 +125,20 @@ class ZayonFloatingService : Service() {
             val savedX = preferencesRepository.sensiX.first()
             val savedY = preferencesRepository.sensiY.first()
             val savedScale = preferencesRepository.reducedGraphicsScale.first()
-            val savedDpiBoost = preferencesRepository.highDpiBoost.first()
-            FloatingOverlayBus.update {
-                it.copy(
+            val firstPinnedPkg = com.example.data.local.ZayonDatabase
+                .getInstance(applicationContext)
+                .gameProfileDao()
+                .observePinnedGames()
+                .first()
+                .firstOrNull()
+                ?.packageName
+                .orEmpty()
+            FloatingOverlayBus.update { cur ->
+                cur.copy(
                     sensiX = savedX,
                     sensiY = savedY,
                     reducedGraphicsScale = savedScale,
-                    highDpiBoost = savedDpiBoost
+                    activeGamePackage = cur.activeGamePackage.ifBlank { firstPinnedPkg }
                 )
             }
         }
@@ -302,28 +309,24 @@ class ZayonFloatingService : Service() {
                     preferencesRepository.setSensiXY(clampedX, clampedY)
                 }
             },
-            onToggleHighDpiBoost = { enabled ->
-                FloatingOverlayBus.update { it.copy(highDpiBoost = enabled) }
-                serviceScope.launch {
-                    preferencesRepository.setShizukuGraphicsConfig(
-                        FloatingOverlayBus.state.value.reducedGraphicsScale,
-                        enabled
-                    )
-                }
-            },
             onApplyShizukuSensi = {
                 serviceScope.launch {
                     val cur = FloatingOverlayBus.state.value
-                    val msg = ShizukuBridge.applyHighSensitivity(cur.sensiX, cur.sensiY, cur.highDpiBoost)
+                    val msg = ShizukuBridge.applyHighSensitivity(cur.sensiX, cur.sensiY, cur.touchBoostEnabled)
                     lastBoostBanner = msg
                     viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
                 }
             },
             onResetShizukuSensi = {
                 serviceScope.launch {
+                    val cur = FloatingOverlayBus.state.value
                     val msg = ShizukuBridge.resetSensitivity()
-                    FloatingOverlayBus.update { it.copy(sensiX = 1.0f, sensiY = 1.0f, highDpiBoost = false) }
+                    if (ShizukuBridge.status.value.isReady) {
+                        ShizukuBridge.resetReducedGraphics(cur.activeGamePackage)
+                    }
+                    FloatingOverlayBus.update { it.copy(sensiX = 1.0f, sensiY = 1.0f, reducedGraphicsScale = 1.0f) }
                     preferencesRepository.setSensiXY(1.0f, 1.0f)
+                    preferencesRepository.setReducedGraphicsScale(1.0f)
                     lastBoostBanner = msg
                     viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
                 }
@@ -332,7 +335,7 @@ class ZayonFloatingService : Service() {
                 FloatingOverlayBus.update { it.copy(reducedGraphicsScale = scaleFactor) }
                 serviceScope.launch {
                     val cur = FloatingOverlayBus.state.value
-                    preferencesRepository.setShizukuGraphicsConfig(scaleFactor, cur.highDpiBoost)
+                    preferencesRepository.setReducedGraphicsScale(scaleFactor)
                     val msg = ShizukuBridge.applyReducedGraphics(
                         packageName = cur.activeGamePackage,
                         scaleFactor = scaleFactor,

@@ -35,7 +35,6 @@ class PreferencesRepository(private val context: Context) {
         val SENSI_X = floatPreferencesKey("sensi_x")
         val SENSI_Y = floatPreferencesKey("sensi_y")
         val REDUCED_GRAPHICS_SCALE = floatPreferencesKey("reduced_graphics_scale")
-        val HIGH_DPI_BOOST = booleanPreferencesKey("high_dpi_boost")
     }
 
     val themeMode: Flow<ThemeMode> = context.zayonDataStore.data.map { prefs ->
@@ -89,10 +88,6 @@ class PreferencesRepository(private val context: Context) {
         prefs[Keys.REDUCED_GRAPHICS_SCALE] ?: 1.0f
     }
 
-    val highDpiBoost: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
-        prefs[Keys.HIGH_DPI_BOOST] ?: false
-    }
-
     suspend fun setThemeMode(mode: ThemeMode) {
         context.zayonDataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
@@ -134,10 +129,9 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun setShizukuGraphicsConfig(scaleFactor: Float, highDpiBoost: Boolean) {
+    suspend fun setReducedGraphicsScale(scaleFactor: Float) {
         context.zayonDataStore.edit {
             it[Keys.REDUCED_GRAPHICS_SCALE] = scaleFactor.coerceIn(0.35f, 1.0f)
-            it[Keys.HIGH_DPI_BOOST] = highDpiBoost
         }
     }
 }

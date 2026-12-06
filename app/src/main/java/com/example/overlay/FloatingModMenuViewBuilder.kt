@@ -30,13 +30,13 @@ import kotlin.math.roundToInt
 private const val COL_BG = 0xEE070C12.toInt()
 private const val COL_CARD = 0xFF0E1621.toInt()
 private const val COL_CARD_ACTIVE = 0xFF102A40.toInt()
-private const val COL_CYAN = 0xFFFF5BCB.toInt()
-private const val COL_MINT = 0xFFFF8DDA.toInt()
+private const val COL_CYAN = 0xFF7DD3FC.toInt()
+private const val COL_MINT = 0xFF38BDF8.toInt()
 private const val COL_AMBER = 0xFFFBBF24.toInt()
 private const val COL_CORAL = 0xFFFF4D6D.toInt()
 private const val COL_TEXT = 0xFFF1F5F9.toInt()
 private const val COL_TEXT_DIM = 0xFF94A3B8.toInt()
-private const val COL_BORDER = 0xFF71365F.toInt()
+private const val COL_BORDER = 0xFF26476A.toInt()
 
 enum class BubbleDockEdge {
     LEFT,
@@ -415,8 +415,8 @@ class FloatingModMenuViewBuilder(
             setTypeface(typeface, Typeface.BOLD)
             letterSpacing = 0.06f
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = roundedRect(0xFF35152D.toInt(), COL_CYAN, radiusDp = 12, strokeDp = 1.4f)
-            text = "🔒  MENU TRAVADO  •  TOQUE PARA MOVER"
+            background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 12, strokeDp = 1.2f)
+            text = "🔒  TRAVADO"
             setOnClickListener {
                 menuMovementLocked = !menuMovementLocked
                 if (menuMovementLocked) {
@@ -426,17 +426,8 @@ class FloatingModMenuViewBuilder(
                     wingFrame.onHudDragDelta = { dx: Int, dy: Int -> onDragMenu(dx, dy) }
                     wingFrame.onHudDragEnd = { onDragMenuEnd() }
                 }
-                text = if (menuMovementLocked) {
-                    "🔒  MENU TRAVADO  •  TOQUE PARA MOVER"
-                } else {
-                    "🔓  MENU LIVRE  •  TOQUE PARA TRAVAR"
-                }
-                background = roundedRect(
-                    if (menuMovementLocked) 0xFF35152D.toInt() else 0xFF4A1740.toInt(),
-                    COL_CYAN,
-                    radiusDp = 12,
-                    strokeDp = 1.4f
-                )
+                text = if (menuMovementLocked) "🔒  TRAVADO" else "🔓  DESTRAVADO"
+                background = roundedRect(COL_CARD, COL_CYAN, radiusDp = 12, strokeDp = 1.2f)
             }
         }
         wingInnerCol.addView(menuLockButton, LinearLayout.LayoutParams(
@@ -768,8 +759,8 @@ class FloatingModMenuViewBuilder(
     private fun buildSubDrawer(isLandscape: Boolean): LinearLayout {
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundedRect(COL_BG, COL_CYAN, radiusDp = 16, strokeDp = 1.2f)
-            setPadding(dp(12), dp(8), dp(12), dp(10))
+            background = roundedRect(COL_BG, COL_BORDER, radiusDp = 16, strokeDp = 1.2f)
+            setPadding(dp(16), dp(10), dp(16), dp(12))
         }
 
         val headerRow = LinearLayout(context).apply {
@@ -780,7 +771,7 @@ class FloatingModMenuViewBuilder(
         drawerTitleTv = TextView(context).apply {
             text = "Configurações"
             setTextColor(COL_CYAN)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             setTypeface(typeface, Typeface.BOLD)
         }
@@ -819,7 +810,7 @@ class FloatingModMenuViewBuilder(
         }
 
         scroll.addView(holder)
-        val maxDrawerHeight = if (isLandscape) dp(230) else dp(310)
+        val maxDrawerHeight = if (isLandscape) dp(250) else dp(340)
         box.addView(scroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             maxDrawerHeight

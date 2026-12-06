@@ -199,11 +199,16 @@ fun GameProfileSheet(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = if (shizukuStatus.isReady) "Shizuku-Next 1.0–5.0x" else "Escala 1.0–5.0x",
+                    text = "Perfil salvo • aplicação experimental",
                     style = ZayonMonoStyles.metricSmall,
                     color = if (shizukuStatus.isReady) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary
                 )
             }
+            Text(
+                text = "Os valores X/Y ficam salvos neste perfil. O Shizuku padrão não oferece, sozinho, amplificação global do toque dentro de todos os jogos; estes números não significam que o efeito foi aplicado.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
                     Triple("Padrão 1.0", 1.0f, 1.0f),

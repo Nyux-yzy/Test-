@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -194,7 +195,20 @@ private fun ZayonAppShell(
     val isHome = currentDestination?.hasRoute(ZayonDestination.Home::class) == true
     val isProfile = currentDestination?.hasRoute(ZayonDestination.Profile::class) == true
     val isTouch = currentDestination?.hasRoute(ZayonDestination.Touch::class) == true
+    val isGameSpace = currentDestination?.hasRoute(ZayonDestination.GameSpace::class) == true
+    val isTexturaFromGameSpace = currentDestination?.hasRoute(ZayonDestination.TexturaLeve::class) == true &&
+        runCatching { backStackEntry?.toRoute<ZayonDestination.TexturaLeve>()?.fromGameSpace == true }
+            .getOrDefault(false)
+    val enforceGameSpaceLandscape = isGameSpace || isTexturaFromGameSpace
     val showFloatingPillBar = isHome || isProfile || isTouch
+
+    LaunchedEffect(enforceGameSpaceLandscape) {
+        activityContext.requestedOrientation = if (enforceGameSpaceLandscape) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
 
     val activeMainTab = when {
         isProfile -> ZayonMainTab.PROFILE
@@ -342,7 +356,12 @@ private fun ZayonAppShell(
                         ZayonSpaceConsoleScreen(
                             viewModel = gameSpaceVm,
                             onOpenTexturaLeve = { pkg ->
-                                navController.navigate(ZayonDestination.TexturaLeve(pkg))
+                                navController.navigate(
+                                    ZayonDestination.TexturaLeve(
+                                        packageName = pkg,
+                                        fromGameSpace = true
+                                    )
+                                )
                             },
                             onExitConsole = {
                                 if (!navController.popBackStack()) {

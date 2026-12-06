@@ -19,6 +19,7 @@ import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import com.example.data.model.AudioPresetType
 import com.example.data.model.DeviceTelemetry
+import com.example.data.model.SavedResolutionState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -47,6 +48,7 @@ enum class BubbleDockEdge {
 private enum class HudDrawerSection(val title: String) {
     SENSI("Sensibilidade X / Y"),
     GRAFICOS("Gráficos Reduzidos (Shizuku)"),
+    ESCALA("Escala de Resolução"),
     CROSSHAIR("Mira Tática na Tela"),
     AJUSTES("Ajustes de Desempenho"),
     MONITOR("Monitor de Telemetria"),
@@ -93,7 +95,10 @@ class FloatingModMenuViewBuilder(
     private val onChangeBrightness: (Float) -> Unit,
     private val onChangeMediaVolume: (Float) -> Unit,
     private val onSelectAudioPreset: (AudioPresetType) -> Unit,
-    private val onPlayTestAudio: () -> Unit
+    private val onPlayTestAudio: () -> Unit,
+    private val onSetMenuFocusable: (Boolean) -> Unit = {},
+    private val onApplyResolutionScale: (widthPx: Int, heightPx: Int, dpi: Int, useRecommendedDpi: Boolean, presetKey: String) -> Unit = { _, _, _, _, _ -> },
+    private val onResetResolutionScale: () -> Unit = {}
 ) {
     private val density = context.resources.displayMetrics.density
     private val spaceFont: Typeface? = runCatching {
@@ -158,6 +163,11 @@ class FloatingModMenuViewBuilder(
     private lateinit var touchZoneApiPill: TextView
     private lateinit var monitorReadoutTv: TextView
     private lateinit var statusBannerTv: TextView
+    private lateinit var escaleQuickPill: TextView
+    private lateinit var drawerScroll: ScrollView
+    private var lastIsLandscape: Boolean = false
+    private var resolutionController: FloatingResolutionScaleController? = null
+    private var pendingResolutionState: SavedResolutionState? = null
 
     private fun dp(value: Int): Int = (value * density).roundToInt()
 
@@ -407,6 +417,22 @@ class FloatingModMenuViewBuilder(
             setPadding(0, dp(2), 0, 0)
         }
         wingInnerCol.addView(quickBannerTv)
+
+        escaleQuickPill = TextView(context).apply {
+            text = "📐 Escala de Resolução"
+            gravity = Gravity.CENTER
+            setTextColor(COL_CYAN)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            typeface = spaceFont ?: Typeface.DEFAULT_BOLD
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 12, strokeDp = 1f)
+            setOnClickListener { toggleDrawer(HudDrawerSection.ESCALA) }
+        }
+        wingInnerCol.addView(escaleQuickPill, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(4) })
 
         wingFrame.addView(wingInnerCol)
         mainCol.addView(wingFrame, LinearLayout.LayoutParams(
@@ -718,11 +744,34 @@ class FloatingModMenuViewBuilder(
         headerRow.addView(hideBtn)
         box.addView(headerRow)
 
-        val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
+        lastIsLandscape = isLandscape
+        drawerScroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
         val holder = FrameLayout(context)
 
         val sensiSec = buildSensiSection()
         val graficosSec = buildGraphicsSection()
+        val resController = FloatingResolutionScaleController(
+            context = context,
+            spaceFont = spaceFont,
+            monoFont = monoFont,
+            bodyFont = bodyFont,
+            onRequestFocusable = { focusable -> onSetMenuFocusable(focusable) },
+            onSaveResolution = { w, h, dpi, rec, preset ->
+                onApplyResolutionScale(w, h, dpi, rec, preset)
+                toggleDrawer(null)
+            },
+            onCancelResolution = { toggleDrawer(null) },
+            onResetResolution = {
+                onResetResolutionScale()
+                toggleDrawer(null)
+            }
+        )
+        resolutionController = resController
+        pendingResolutionState?.let { saved ->
+            val dm = context.resources.displayMetrics
+            resController.syncResolutionState(saved, dm.widthPixels, dm.heightPixels, dm.densityDpi)
+        }
+        val escalaSec = resController.rootView
         val crosshairSec = buildCrosshairSection()
         val ajustesSec = buildAjustesSection()
         val monitorSec = buildMonitorSection()
@@ -731,6 +780,7 @@ class FloatingModMenuViewBuilder(
         mapOf(
             HudDrawerSection.SENSI to sensiSec,
             HudDrawerSection.GRAFICOS to graficosSec,
+            HudDrawerSection.ESCALA to escalaSec,
             HudDrawerSection.CROSSHAIR to crosshairSec,
             HudDrawerSection.AJUSTES to ajustesSec,
             HudDrawerSection.MONITOR to monitorSec,
@@ -741,9 +791,9 @@ class FloatingModMenuViewBuilder(
             holder.addView(view)
         }
 
-        scroll.addView(holder)
+        drawerScroll.addView(holder)
         val maxDrawerHeight = if (isLandscape) dp(125) else dp(195)
-        box.addView(scroll, LinearLayout.LayoutParams(
+        box.addView(drawerScroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             maxDrawerHeight
         ))
@@ -1108,6 +1158,9 @@ class FloatingModMenuViewBuilder(
         if (!::drawerContainer.isInitialized) return
         val next = if (target == null || activeDrawer == target) null else target
         activeDrawer = next
+        if (next != HudDrawerSection.ESCALA) {
+            onSetMenuFocusable(false)
+        }
         if (next == null) {
             drawerContainer.visibility = View.GONE
         } else {
@@ -1115,9 +1168,38 @@ class FloatingModMenuViewBuilder(
             drawerSections.forEach { (sec, view) ->
                 view.visibility = if (sec == next) View.VISIBLE else View.GONE
             }
+            if (::drawerScroll.isInitialized) {
+                val targetHeight = when (next) {
+                    HudDrawerSection.ESCALA -> if (lastIsLandscape) dp(175) else dp(265)
+                    else -> if (lastIsLandscape) dp(125) else dp(195)
+                }
+                val lp = drawerScroll.layoutParams
+                if (lp.height != targetHeight) {
+                    lp.height = targetHeight
+                    drawerScroll.layoutParams = lp
+                }
+            }
+            if (next == HudDrawerSection.ESCALA) {
+                resolutionController?.revertToSaved()
+            }
             drawerContainer.visibility = View.VISIBLE
         }
+        if (::escaleQuickPill.isInitialized) {
+            val activeEscala = next == HudDrawerSection.ESCALA
+            escaleQuickPill.background = roundedRect(
+                if (activeEscala) COL_CARD_ACTIVE else COL_CARD,
+                if (activeEscala) COL_CYAN else COL_BORDER,
+                radiusDp = 12,
+                strokeDp = 1f
+            )
+            escaleQuickPill.setTextColor(if (activeEscala) COL_CYAN else COL_TEXT)
+        }
         refreshHexActiveStates(FloatingOverlayBus.state.value)
+    }
+
+    fun syncResolutionState(state: SavedResolutionState, currentW: Int, currentH: Int, currentDpi: Int) {
+        pendingResolutionState = state
+        resolutionController?.syncResolutionState(state, currentW, currentH, currentDpi)
     }
 
     fun updateTelemetry(telemetry: DeviceTelemetry, liveFps: Int, boostMessage: String?) {

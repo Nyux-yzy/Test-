@@ -7,20 +7,36 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.AppLanguageOption
 import com.example.data.model.AudioPresetType
+import com.example.data.model.GpuOptimizationConfig
 import com.example.data.model.HudConfig
+import com.example.data.model.SavedResolutionState
 import com.example.data.model.TexturaLeveConfig
 import com.example.data.model.TextureDetailLevel
+import com.example.data.model.TouchMappingProfile
+import com.example.data.model.ZayonSavedProfile
 import com.example.overlay.TouchAreaMode
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.util.UUID
 
 private val Context.zayonDataStore: DataStore<Preferences> by preferencesDataStore(name = "zayon_prefs")
 
 class PreferencesRepository(private val context: Context) {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        prettyPrint = false
+    }
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -55,6 +71,16 @@ class PreferencesRepository(private val context: Context) {
         val TEXTURA_PRESERVE_SENSI_HUD = booleanPreferencesKey("textura_preserve_sensi_hud")
         val TEXTURA_FORCE_GPU = booleanPreferencesKey("textura_force_gpu")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val SHIZUKU_ACTIVE_SECONDS = longPreferencesKey("shizuku_active_seconds")
+        val SAVED_PROFILES_JSON = stringPreferencesKey("saved_profiles_json")
+        val ACTIVE_SAVED_PROFILE_ID = stringPreferencesKey("active_saved_profile_id")
+        val VISUAL_TOKEN_ID = stringPreferencesKey("visual_token_id")
+        val TOUCH_MAPPING_PROFILES_JSON = stringPreferencesKey("touch_mapping_profiles_json")
+        val ACTIVE_TOUCH_MAPPING_ID = stringPreferencesKey("active_touch_mapping_id")
+        val RESOLUTION_STATE_JSON = stringPreferencesKey("resolution_state_json")
+        val GPU_OPT_CONFIG_JSON = stringPreferencesKey("gpu_opt_config_json")
+        val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
     }
 
     val themeMode: Flow<ThemeMode> = context.zayonDataStore.data.map { prefs ->
@@ -284,5 +310,199 @@ class PreferencesRepository(private val context: Context) {
             it[Keys.TEXTURA_FORCE_GPU] = config.forceGpuDriver
             it[Keys.REDUCED_GRAPHICS_SCALE] = if (config.enabled) config.detailLevel.scaleFactor else 1.0f
         }
+    }
+
+    val shizukuActiveSeconds: Flow<Long> = context.zayonDataStore.data.map { prefs ->
+        (prefs[Keys.SHIZUKU_ACTIVE_SECONDS] ?: 0L).coerceAtLeast(0L)
+    }
+
+    suspend fun saveShizukuActiveSeconds(totalSeconds: Long) {
+        context.zayonDataStore.edit {
+            it[Keys.SHIZUKU_ACTIVE_SECONDS] = totalSeconds.coerceAtLeast(0L)
+        }
+    }
+
+    val visualTokenId: Flow<String> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.VISUAL_TOKEN_ID] ?: ""
+    }
+
+    suspend fun ensureVisualTokenId(forceRotate: Boolean = false): String {
+        val current = visualTokenId.first()
+        if (!forceRotate && current.isNotBlank()) return current
+        val generated = "ZYN-${UUID.randomUUID().toString().replace("-", "").take(8).uppercase().chunked(4).joinToString("-")}"
+        context.zayonDataStore.edit { it[Keys.VISUAL_TOKEN_ID] = generated }
+        return generated
+    }
+
+    val savedProfiles: Flow<List<ZayonSavedProfile>> = context.zayonDataStore.data.map { prefs ->
+        val raw = prefs[Keys.SAVED_PROFILES_JSON].orEmpty()
+        if (raw.isBlank()) {
+            emptyList()
+        } else {
+            runCatching { json.decodeFromString<List<ZayonSavedProfile>>(raw) }.getOrDefault(emptyList())
+        }
+    }
+
+    val activeSavedProfileId: Flow<String> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.ACTIVE_SAVED_PROFILE_ID].orEmpty()
+    }
+
+    suspend fun upsertSavedProfile(profile: ZayonSavedProfile, setActive: Boolean = true) {
+        context.zayonDataStore.edit { prefs ->
+            val current = prefs[Keys.SAVED_PROFILES_JSON]?.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { json.decodeFromString<List<ZayonSavedProfile>>(raw) }.getOrDefault(emptyList())
+            } ?: emptyList()
+            val updated = current.filterNot { it.id == profile.id } + profile
+            prefs[Keys.SAVED_PROFILES_JSON] = json.encodeToString(updated)
+            if (setActive) {
+                prefs[Keys.ACTIVE_SAVED_PROFILE_ID] = profile.id
+            }
+        }
+    }
+
+    suspend fun mergeImportedProfiles(imported: List<ZayonSavedProfile>) {
+        if (imported.isEmpty()) return
+        context.zayonDataStore.edit { prefs ->
+            val current = prefs[Keys.SAVED_PROFILES_JSON]?.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { json.decodeFromString<List<ZayonSavedProfile>>(raw) }.getOrDefault(emptyList())
+            } ?: emptyList()
+            val map = LinkedHashMap<String, ZayonSavedProfile>()
+            current.forEach { map[it.id] = it }
+            imported.forEach { map[it.id] = it }
+            prefs[Keys.SAVED_PROFILES_JSON] = json.encodeToString(map.values.toList())
+        }
+    }
+
+    suspend fun deleteSavedProfile(profileId: String) {
+        context.zayonDataStore.edit { prefs ->
+            val current = prefs[Keys.SAVED_PROFILES_JSON]?.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { json.decodeFromString<List<ZayonSavedProfile>>(raw) }.getOrDefault(emptyList())
+            } ?: emptyList()
+            val updated = current.filterNot { it.id == profileId }
+            prefs[Keys.SAVED_PROFILES_JSON] = json.encodeToString(updated)
+            if (prefs[Keys.ACTIVE_SAVED_PROFILE_ID] == profileId) {
+                prefs[Keys.ACTIVE_SAVED_PROFILE_ID] = updated.firstOrNull()?.id.orEmpty()
+            }
+        }
+    }
+
+    suspend fun setActiveSavedProfileId(profileId: String) {
+        context.zayonDataStore.edit { it[Keys.ACTIVE_SAVED_PROFILE_ID] = profileId }
+    }
+
+    val touchMappingProfiles: Flow<List<TouchMappingProfile>> = context.zayonDataStore.data.map { prefs ->
+        val raw = prefs[Keys.TOUCH_MAPPING_PROFILES_JSON].orEmpty()
+        val parsed = if (raw.isBlank()) {
+            emptyList()
+        } else {
+            runCatching { json.decodeFromString<List<TouchMappingProfile>>(raw) }.getOrDefault(emptyList())
+        }
+        parsed.ifEmpty { listOf(TouchMappingProfile.defaultProfile()) }
+    }
+
+    val activeTouchMappingId: Flow<String> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.ACTIVE_TOUCH_MAPPING_ID] ?: TouchMappingProfile.defaultProfile().id
+    }
+
+    suspend fun upsertTouchMappingProfile(profile: TouchMappingProfile, setActive: Boolean = true) {
+        context.zayonDataStore.edit { prefs ->
+            val current = prefs[Keys.TOUCH_MAPPING_PROFILES_JSON]?.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { json.decodeFromString<List<TouchMappingProfile>>(raw) }.getOrDefault(emptyList())
+            }?.ifEmpty { listOf(TouchMappingProfile.defaultProfile()) } ?: listOf(TouchMappingProfile.defaultProfile())
+            val sanitized = profile.copy(
+                controls = profile.controls.map { ctrl ->
+                    ctrl.copy(
+                        xPercent = ctrl.xPercent.coerceIn(0.05f, 0.95f),
+                        yPercent = ctrl.yPercent.coerceIn(0.06f, 0.94f),
+                        sizePercent = ctrl.sizePercent.coerceIn(0.06f, 0.24f)
+                    )
+                }
+            )
+            val updated = current.filterNot { it.id == sanitized.id } + sanitized
+            prefs[Keys.TOUCH_MAPPING_PROFILES_JSON] = json.encodeToString(updated)
+            if (setActive) {
+                prefs[Keys.ACTIVE_TOUCH_MAPPING_ID] = sanitized.id
+            }
+        }
+    }
+
+    suspend fun mergeImportedTouchMappings(imported: List<TouchMappingProfile>) {
+        if (imported.isEmpty()) return
+        context.zayonDataStore.edit { prefs ->
+            val current = prefs[Keys.TOUCH_MAPPING_PROFILES_JSON]?.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { json.decodeFromString<List<TouchMappingProfile>>(raw) }.getOrDefault(emptyList())
+            }?.ifEmpty { listOf(TouchMappingProfile.defaultProfile()) } ?: listOf(TouchMappingProfile.defaultProfile())
+            val map = LinkedHashMap<String, TouchMappingProfile>()
+            current.forEach { map[it.id] = it }
+            imported.forEach { prof ->
+                map[prof.id] = prof.copy(
+                    controls = prof.controls.map { c ->
+                        c.copy(
+                            xPercent = c.xPercent.coerceIn(0.05f, 0.95f),
+                            yPercent = c.yPercent.coerceIn(0.06f, 0.94f),
+                            sizePercent = c.sizePercent.coerceIn(0.06f, 0.24f)
+                        )
+                    }
+                )
+            }
+            prefs[Keys.TOUCH_MAPPING_PROFILES_JSON] = json.encodeToString(map.values.toList())
+        }
+    }
+
+    suspend fun deleteTouchMappingProfile(profileId: String) {
+        context.zayonDataStore.edit { prefs ->
+            val current = prefs[Keys.TOUCH_MAPPING_PROFILES_JSON]?.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { json.decodeFromString<List<TouchMappingProfile>>(raw) }.getOrDefault(emptyList())
+            } ?: listOf(TouchMappingProfile.defaultProfile())
+            val updated = current.filterNot { it.id == profileId }.ifEmpty { listOf(TouchMappingProfile.defaultProfile()) }
+            prefs[Keys.TOUCH_MAPPING_PROFILES_JSON] = json.encodeToString(updated)
+            if (prefs[Keys.ACTIVE_TOUCH_MAPPING_ID] == profileId) {
+                prefs[Keys.ACTIVE_TOUCH_MAPPING_ID] = updated.first().id
+            }
+        }
+    }
+
+    suspend fun setActiveTouchMappingId(profileId: String) {
+        context.zayonDataStore.edit { it[Keys.ACTIVE_TOUCH_MAPPING_ID] = profileId }
+    }
+
+    val savedResolutionState: Flow<SavedResolutionState> = context.zayonDataStore.data.map { prefs ->
+        val raw = prefs[Keys.RESOLUTION_STATE_JSON].orEmpty()
+        if (raw.isBlank()) SavedResolutionState()
+        else runCatching { json.decodeFromString<SavedResolutionState>(raw) }.getOrDefault(SavedResolutionState())
+    }
+
+    suspend fun setSavedResolutionState(state: SavedResolutionState) {
+        context.zayonDataStore.edit {
+            it[Keys.RESOLUTION_STATE_JSON] = json.encodeToString(state)
+        }
+    }
+
+    val gpuOptimizationConfig: Flow<GpuOptimizationConfig> = context.zayonDataStore.data.map { prefs ->
+        val raw = prefs[Keys.GPU_OPT_CONFIG_JSON].orEmpty()
+        if (raw.isBlank()) GpuOptimizationConfig()
+        else runCatching { json.decodeFromString<GpuOptimizationConfig>(raw) }.getOrDefault(GpuOptimizationConfig())
+    }
+
+    suspend fun setGpuOptimizationConfig(config: GpuOptimizationConfig) {
+        context.zayonDataStore.edit {
+            it[Keys.GPU_OPT_CONFIG_JSON] = json.encodeToString(config)
+        }
+    }
+
+    val notificationsEnabled: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.NOTIFICATIONS_ENABLED] ?: true
+    }
+
+    suspend fun setNotificationsEnabled(enabled: Boolean) {
+        context.zayonDataStore.edit { it[Keys.NOTIFICATIONS_ENABLED] = enabled }
+    }
+
+    val appLanguage: Flow<AppLanguageOption> = context.zayonDataStore.data.map { prefs ->
+        AppLanguageOption.fromTag(prefs[Keys.APP_LANGUAGE] ?: AppLanguageOption.PT_BR.tag)
+    }
+
+    suspend fun setAppLanguage(option: AppLanguageOption) {
+        context.zayonDataStore.edit { it[Keys.APP_LANGUAGE] = option.tag }
     }
 }

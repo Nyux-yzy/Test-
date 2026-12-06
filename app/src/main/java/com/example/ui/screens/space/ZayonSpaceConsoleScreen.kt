@@ -1,9 +1,5 @@
 package com.example.ui.screens.space
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.pm.ActivityInfo
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -108,16 +104,7 @@ fun ZayonSpaceConsoleScreen(
     val overlayState by FloatingOverlayBus.state.collectAsStateWithLifecycle()
     val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val activity = remember(context) { context.findZayonActivity() }
     val snackbarHostState = remember { SnackbarHostState() }
-
-    DisposableEffect(activity) {
-        val prevOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        onDispose {
-            activity?.requestedOrientation = prevOrientation
-        }
-    }
 
     var activeTab by remember { mutableStateOf(ConsoleRailTab.GAMES) }
     var selectedPackage by remember { mutableStateOf("") }
@@ -795,10 +782,4 @@ private fun DockMetric(label: String, value: String, valueColor: Color) {
             color = valueColor
         )
     }
-}
-
-private tailrec fun Context.findZayonActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findZayonActivity()
-    else -> null
 }

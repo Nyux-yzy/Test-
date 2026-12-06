@@ -27,6 +27,7 @@ import com.example.data.local.PreferencesRepository
 import com.example.data.local.ZayonDatabase
 import com.example.data.model.AudioPresetType
 import com.example.data.model.GameProfile
+import com.example.data.model.SavedResolutionState
 import com.example.data.model.TexturaLeveConfig
 import com.example.data.model.TextureDetailLevel
 import com.example.engine.AudioEqualizerEngine
@@ -230,6 +231,28 @@ class ZayonFloatingService : Service() {
                     activeGameName = cur.activeGameName.ifBlank { firstPinned?.appName.orEmpty() }
                 )
             }
+            val resState = preferencesRepository.savedResolutionState.first()
+            val dm = resources.displayMetrics
+            val initializedRes = if (resState.baselineWidthPx <= 0 || resState.baselineHeightPx <= 0 || resState.baselineDensityDpi <= 0) {
+                val init = SavedResolutionState(
+                    baselineWidthPx = dm.widthPixels.coerceIn(480, 4096),
+                    baselineHeightPx = dm.heightPixels.coerceIn(480, 4096),
+                    baselineDensityDpi = dm.densityDpi.coerceIn(160, 720),
+                    previousWidthPx = dm.widthPixels.coerceIn(480, 4096),
+                    previousHeightPx = dm.heightPixels.coerceIn(480, 4096),
+                    previousDensityDpi = dm.densityDpi.coerceIn(160, 720),
+                    currentWidthPx = dm.widthPixels.coerceIn(480, 4096),
+                    currentHeightPx = dm.heightPixels.coerceIn(480, 4096),
+                    currentDensityDpi = dm.densityDpi.coerceIn(160, 720),
+                    useRecommendedDpi = true,
+                    presetKey = "NATIVA"
+                )
+                preferencesRepository.setSavedResolutionState(init)
+                init
+            } else {
+                resState
+            }
+            viewBuilder.syncResolutionState(initializedRes, dm.widthPixels, dm.heightPixels, dm.densityDpi)
         }
     }
 
@@ -521,9 +544,11 @@ class ZayonFloatingService : Service() {
                 settleMenuIntoSafeBounds()
             },
             onMinimize = {
+                setMenuFocusable(false)
                 FloatingOverlayBus.update { it.copy(isMenuExpanded = false) }
             },
             onCloseService = {
+                setMenuFocusable(false)
                 FloatingOverlayBus.update {
                     it.copy(
                         isServiceRunning = false,
@@ -952,6 +977,77 @@ class ZayonFloatingService : Service() {
                 serviceScope.launch {
                     val preset = audioPresetLookup(FloatingOverlayBus.state.value.audioPresetLabel)
                     audioEngine.playTestFootstepCue(preset)
+                }
+            },
+            onSetMenuFocusable = { focusable ->
+                setMenuFocusable(focusable)
+            },
+            onApplyResolutionScale = { widthPx, heightPx, dpi, useRecommendedDpi, presetKey ->
+                setMenuFocusable(false)
+                serviceScope.launch {
+                    val safeW = widthPx.coerceIn(480, 4096)
+                    val safeH = heightPx.coerceIn(480, 4096)
+                    val safeDpi = dpi.coerceIn(160, 720)
+                    val curSaved = preferencesRepository.savedResolutionState.first()
+                    val dm = resources.displayMetrics
+                    val baseW = curSaved.baselineWidthPx.takeIf { it >= 480 } ?: dm.widthPixels.coerceIn(480, 4096)
+                    val baseH = curSaved.baselineHeightPx.takeIf { it >= 480 } ?: dm.heightPixels.coerceIn(480, 4096)
+                    val baseDpi = curSaved.baselineDensityDpi.takeIf { it in 160..720 } ?: dm.densityDpi.coerceIn(160, 720)
+                    val prevW = curSaved.currentWidthPx.takeIf { it >= 480 } ?: baseW
+                    val prevH = curSaved.currentHeightPx.takeIf { it >= 480 } ?: baseH
+                    val prevDpi = curSaved.currentDensityDpi.takeIf { it in 160..720 } ?: baseDpi
+
+                    val nextSaved = curSaved.copy(
+                        baselineWidthPx = baseW,
+                        baselineHeightPx = baseH,
+                        baselineDensityDpi = baseDpi,
+                        previousWidthPx = prevW,
+                        previousHeightPx = prevH,
+                        previousDensityDpi = prevDpi,
+                        currentWidthPx = safeW,
+                        currentHeightPx = safeH,
+                        currentDensityDpi = safeDpi,
+                        useRecommendedDpi = useRecommendedDpi,
+                        presetKey = presetKey
+                    )
+                    preferencesRepository.setSavedResolutionState(nextSaved)
+                    viewBuilder.syncResolutionState(nextSaved, dm.widthPixels, dm.heightPixels, dm.densityDpi)
+
+                    val resultMsg = if (presetKey == "NATIVA" && safeW == baseW && safeH == baseH && safeDpi == baseDpi) {
+                        ShizukuBridge.resetResolutionAndDensity()
+                    } else {
+                        ShizukuBridge.applyResolutionAndDensity(safeW, safeH, safeDpi)
+                    }
+                    lastBoostBanner = resultMsg
+                    viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
+                }
+            },
+            onResetResolutionScale = {
+                setMenuFocusable(false)
+                serviceScope.launch {
+                    val curSaved = preferencesRepository.savedResolutionState.first()
+                    val dm = resources.displayMetrics
+                    val baseW = curSaved.baselineWidthPx.takeIf { it >= 480 } ?: dm.widthPixels.coerceIn(480, 4096)
+                    val baseH = curSaved.baselineHeightPx.takeIf { it >= 480 } ?: dm.heightPixels.coerceIn(480, 4096)
+                    val baseDpi = curSaved.baselineDensityDpi.takeIf { it in 160..720 } ?: dm.densityDpi.coerceIn(160, 720)
+                    val resultMsg = ShizukuBridge.resetResolutionAndDensity()
+                    val resetState = SavedResolutionState(
+                        baselineWidthPx = baseW,
+                        baselineHeightPx = baseH,
+                        baselineDensityDpi = baseDpi,
+                        previousWidthPx = curSaved.currentWidthPx.takeIf { it >= 480 } ?: baseW,
+                        previousHeightPx = curSaved.currentHeightPx.takeIf { it >= 480 } ?: baseH,
+                        previousDensityDpi = curSaved.currentDensityDpi.takeIf { it in 160..720 } ?: baseDpi,
+                        currentWidthPx = baseW,
+                        currentHeightPx = baseH,
+                        currentDensityDpi = baseDpi,
+                        useRecommendedDpi = true,
+                        presetKey = "NATIVA"
+                    )
+                    preferencesRepository.setSavedResolutionState(resetState)
+                    viewBuilder.syncResolutionState(resetState, baseW, baseH, baseDpi)
+                    lastBoostBanner = resultMsg
+                    viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
                 }
             }
         )
@@ -1579,6 +1675,22 @@ class ZayonFloatingService : Service() {
                 }
                 delay(1500L)
             }
+        }
+    }
+
+    private fun setMenuFocusable(focusable: Boolean) {
+        val params = menuParams ?: return
+        val view = menuView ?: return
+        val nextFlags = if (focusable) {
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+        } else {
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        }
+        if (params.flags != nextFlags) {
+            params.flags = nextFlags
+            runCatching { windowManager.updateViewLayout(view, params) }
         }
     }
 

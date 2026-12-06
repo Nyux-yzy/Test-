@@ -75,6 +75,12 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private enum class TouchOptimizeTab(val label: String) {
+    MAPPING("MAPPING"),
+    TESTE("TESTE DE TOQUE"),
+    FIX("FIX TOUCH")
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ZayonTouchScreen(
@@ -93,6 +99,7 @@ fun ZayonTouchScreen(
     }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    var activeTab by remember { mutableStateOf(TouchOptimizeTab.MAPPING) }
 
     val clampedX = Math.max(1.0f, Math.min(5.0f, overlayState.sensiX))
     val clampedY = Math.max(1.0f, Math.min(5.0f, overlayState.sensiY))
@@ -140,13 +147,13 @@ fun ZayonTouchScreen(
                 ) {
                     Column {
                         Text(
-                            text = "ZAYON TOUCH ENGINE",
+                            text = "GAME OPTIMIZE DO ZAYON",
                             style = ZayonMonoStyles.metricSmall,
                             color = MaterialTheme.colorScheme.primary,
                             letterSpacing = 1.6.sp
                         )
                         Text(
-                            text = "Toque & Sensi X/Y",
+                            text = "Toque & Mapeamento",
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground
@@ -172,476 +179,556 @@ fun ZayonTouchScreen(
                 }
             }
 
-            // Sensi X / Y Calibrator + Live Test Pad
-            item(key = "sensi_calibrator_card") {
-                val shape = RoundedCornerShape(22.dp)
+            // 3-tab Switcher: MAPPING | TESTE DE TOQUE | FIX TOUCH
+            item(key = "touch_tabs_bar") {
                 Surface(
-                    shape = shape,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFF0A1018),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, Color(0xFF203042), shape)
+                        .border(1.dp, Color(0xFF1E2D3D), RoundedCornerShape(16.dp))
                 ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.TouchApp,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Calibrador Sensi X e Y",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                                Text(
-                                    text = "Escala travada com precisão entre 1.00x e 5.00x sem alterar DPI.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(
-                                Triple("1.00x Padrão", 1.0f, 1.0f),
-                                Triple("Capa 2.0/2.8", 2.0f, 2.8f),
-                                Triple("Ultra 3.5/4.5", 3.5f, 4.5f),
-                                Triple("Máx 5.0x", 5.0f, 5.0f)
-                            ).forEach { (label, px, py) ->
-                                val selected = abs(clampedX - px) < 0.08f && abs(clampedY - py) < 0.08f
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = { updateSensi(px, py) },
-                                    label = { Text(label) }
-                                )
-                            }
-                        }
-
-                        // Sensi X Slider
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Sensi X (Horizontal)", style = MaterialTheme.typography.bodyMedium, color = Color.White)
-                            Text(
-                                text = String.format("%.2fx", clampedX),
-                                style = ZayonMonoStyles.metricSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Slider(
-                            value = clampedX,
-                            onValueChange = { updateSensi(it, clampedY) },
-                            valueRange = 1.0f..5.0f,
-                            modifier = Modifier.testTag("touch_sensi_x_slider")
-                        )
-
-                        // Sensi Y Slider
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Sensi Y (Vertical)", style = MaterialTheme.typography.bodyMedium, color = Color.White)
-                            Text(
-                                text = String.format("%.2fx", clampedY),
-                                style = ZayonMonoStyles.metricSmall,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                        }
-                        Slider(
-                            value = clampedY,
-                            onValueChange = { updateSensi(clampedX, it) },
-                            valueRange = 1.0f..5.0f,
-                            modifier = Modifier.testTag("touch_sensi_y_slider")
-                        )
-
-                        // Área selecionada (Módulo Zayon Touch Engine)
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Área selecionada",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White
-                                )
-                                Text(
-                                    text = overlayState.touchAreaMode.label,
-                                    style = ZayonMonoStyles.metricSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TouchAreaMode.entries.forEach { mode ->
-                                    FilterChip(
-                                        selected = overlayState.touchAreaMode == mode,
-                                        onClick = {
-                                            FloatingOverlayBus.update { it.copy(touchAreaMode = mode) }
-                                            scope.launch { prefs.setTouchAreaMode(mode) }
-                                        },
-                                        label = { Text(mode.label) },
-                                        modifier = Modifier.testTag("touch_area_${mode.name.lowercase()}")
-                                    )
-                                }
-                            }
-
+                        TouchOptimizeTab.entries.forEach { tab ->
+                            val selected = activeTab == tab
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFF09131F),
+                                onClick = { activeTab = tab },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .border(
-                                        1.dp,
-                                        if (overlayState.touchZoneApiEnabled && (shizukuStatus.isReady || accessibilityReady)) {
-                                            ZayonEmerald.copy(alpha = 0.5f)
-                                        } else {
-                                            Color(0xFF1D2D3F)
-                                        },
-                                        RoundedCornerShape(14.dp)
-                                    )
+                                    .weight(1f)
+                                    .height(42.dp)
+                                    .testTag("touch_tab_${tab.name.lowercase()}")
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = "Zona Sensi X/Y na Tela (API)",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White
-                                            )
-                                            Text(
-                                                text = "${touchApiInfo.deviceName} • Toque livre (${touchApiInfo.maxXRange}x${touchApiInfo.maxYRange})",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            Text(
-                                                text = touchApiInfo.activeBackendLabel,
-                                                style = ZayonMonoStyles.metricSmall,
-                                                color = if (shizukuStatus.isReady || accessibilityReady) {
-                                                    ZayonEmerald
-                                                } else {
-                                                    MaterialTheme.colorScheme.primary
-                                                }
-                                            )
-                                        }
-                                        Switch(
-                                            checked = overlayState.touchZoneApiEnabled,
-                                            onCheckedChange = { enabled ->
-                                                FloatingOverlayBus.update { it.copy(touchZoneApiEnabled = enabled) }
-                                                scope.launch {
-                                                    prefs.setTouchZoneApiEnabled(enabled)
-                                                    if (enabled && shizukuStatus.isReady) {
-                                                        val msg = ShizukuBridge.applyDragCurve(
-                                                            sensiX = clampedX,
-                                                            sensiY = clampedY,
-                                                            dragEnabled = overlayState.dragBoostEnabled,
-                                                            dragIntensity = clampedDrag,
-                                                            touchBoost = overlayState.touchBoostEnabled
-                                                        )
-                                                        snackbarHostState.showSnackbar(msg)
-                                                    } else if (enabled && !accessibilityReady) {
-                                                        snackbarHostState.showSnackbar("Ative Shizuku-Next ou Acessibilidade para aplicar na tela do jogo.")
-                                                    }
-                                                }
-                                                if (enabled) {
-                                                    if (!Settings.canDrawOverlays(context)) {
-                                                        val intent = Intent(
-                                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                            Uri.parse("package:${context.packageName}")
-                                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                        runCatching { context.startActivity(intent) }
-                                                    } else if (!overlayState.isServiceRunning) {
-                                                        ZayonFloatingService.start(context, startExpanded = false)
-                                                    }
-                                                }
-                                            },
-                                            modifier = Modifier.testTag("touch_zone_api_switch")
-                                        )
-                                    }
-                                    if (overlayState.touchZoneApiEnabled && !shizukuStatus.isReady && !accessibilityReady) {
-                                        OutlinedButton(
-                                            onClick = { ZayonDragAccessibilityService.openAccessibilitySettings(context) },
-                                            shape = RoundedCornerShape(10.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(42.dp)
-                                                .testTag("touch_zone_enable_api_btn")
-                                        ) {
-                                            Text("Ativar API de Toque (Acessibilidade)")
-                                        }
-                                    }
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else Color(0xFF8CA0B5),
+                                        maxLines = 1
+                                    )
                                 }
                             }
                         }
+                    }
+                }
+            }
 
-                        // Modo Drag (Puxar Capa) & Ajustes de Drag
+            when (activeTab) {
+                TouchOptimizeTab.MAPPING -> {
+                    item(key = "touch_mapping_tab") {
+                        TouchMappingTab(
+                            preferencesRepository = prefs,
+                            onShowMessage = { msg ->
+                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            }
+                        )
+                    }
+                }
+
+                TouchOptimizeTab.TESTE -> {
+                    item(key = "touch_test_tab") {
+                        TouchTestTab(
+                            extraSensiPad = {
+                                SensiLiveTestPad(
+                                    sensiX = clampedX,
+                                    sensiY = clampedY,
+                                    dragBoostEnabled = overlayState.dragBoostEnabled,
+                                    dragBoostIntensity = clampedDrag,
+                                    touchAreaMode = overlayState.touchAreaMode
+                                )
+                            }
+                        )
+                    }
+                }
+
+                TouchOptimizeTab.FIX -> {
+                    item(key = "fix_touch_diagnostics") {
+                        TouchFixDiagnosticsCard(
+                            touchApiInfo = touchApiInfo,
+                            shizukuReady = shizukuStatus.isReady,
+                            accessibilityReady = accessibilityReady
+                        )
+                    }
+
+                    // Sensi X / Y Calibrator + Live Test Pad
+                    item(key = "sensi_calibrator_card") {
+                        val shape = RoundedCornerShape(22.dp)
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = Color(0xFF0A121C),
+                            shape = shape,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(
-                                    1.dp,
-                                    if (overlayState.dragBoostEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                                    else Color(0xFF1E2D3D),
-                                    RoundedCornerShape(16.dp)
-                                )
+                                .border(1.dp, Color(0xFF203042), shape)
                         ) {
                             Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.TouchApp,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "Modo Drag (Puxada de Capa)",
-                                            style = MaterialTheme.typography.titleSmall,
+                                            text = "Calibrador Sensi X e Y",
+                                            style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = Color.White
                                         )
                                         Text(
-                                            text = "Círculo ${overlayState.dragCircleSizeDp}dp • Opacidade ${overlayState.dragCircleOpacity}%",
+                                            text = "Escala travada com precisão entre 1.00x e 5.00x sem alterar DPI.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    Switch(
-                                        checked = overlayState.dragBoostEnabled,
-                                        onCheckedChange = { enabled ->
-                                            val targetPct = if (enabled && dragPercent == 0) 50 else dragPercent
-                                            updateDragPercent(enabled, targetPct)
-                                        },
-                                        modifier = Modifier.testTag("touch_drag_boost_switch")
-                                    )
                                 }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text("DRAG (Curva Y)", style = MaterialTheme.typography.bodySmall, color = Color.White)
-                                    Text(
-                                        text = if (overlayState.dragBoostEnabled) "$dragPercent%" else "OFF",
-                                        style = ZayonMonoStyles.metricSmall,
-                                        color = if (overlayState.dragBoostEnabled) ZayonEmerald else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Slider(
-                                    value = dragPercent.toFloat(),
-                                    onValueChange = { rawPct -> updateDragPercent(true, rawPct.roundToInt()) },
-                                    valueRange = 0f..100f,
-                                    enabled = overlayState.dragBoostEnabled,
-                                    modifier = Modifier.testTag("touch_drag_intensity_slider")
-                                )
 
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     listOf(
-                                        "Suave 25%" to 25,
-                                        "Padrão 50%" to 50,
-                                        "Capa 75%" to 75,
-                                        "Máx 100%" to 100
-                                    ).forEach { (label, presetPct) ->
+                                        Triple("1.00x Padrão", 1.0f, 1.0f),
+                                        Triple("Capa 2.0/2.8", 2.0f, 2.8f),
+                                        Triple("Ultra 3.5/4.5", 3.5f, 4.5f),
+                                        Triple("Máx 5.0x", 5.0f, 5.0f)
+                                    ).forEach { (label, px, py) ->
+                                        val selected = abs(clampedX - px) < 0.08f && abs(clampedY - py) < 0.08f
                                         FilterChip(
-                                            selected = overlayState.dragBoostEnabled && abs(dragPercent - presetPct) <= 3,
-                                            onClick = { updateDragPercent(true, presetPct) },
+                                            selected = selected,
+                                            onClick = { updateSensi(px, py) },
                                             label = { Text(label) }
                                         )
                                     }
                                 }
 
-                                OutlinedButton(
-                                    onClick = {
-                                        if (Settings.canDrawOverlays(context)) {
-                                            ZayonFloatingService.openDragAdjustPanel(context)
-                                        } else {
-                                            val intent = Intent(
-                                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                Uri.parse("package:${context.packageName}")
-                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            runCatching { context.startActivity(intent) }
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(46.dp)
-                                        .testTag("touch_open_drag_adjust_btn")
+                                // Sensi X Slider
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Abrir Ajustes de Drag na Tela")
-                                }
-
-                                val motorActive = shizukuStatus.isReady || accessibilityReady
-                                if (motorActive) {
+                                    Text("Sensi X (Horizontal)", style = MaterialTheme.typography.bodyMedium, color = Color.White)
                                     Text(
-                                        text = if (shizukuStatus.isReady) {
-                                            "✓ Motor de Drag ativo via Shizuku-Next (toque no círculo puxa a mira)"
-                                        } else {
-                                            "✓ Motor de Drag ativo via Acessibilidade (toque no círculo puxa a mira)"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = ZayonEmerald
+                                        text = String.format("%.2fx", clampedX),
+                                        style = ZayonMonoStyles.metricSmall,
+                                        color = MaterialTheme.colorScheme.primary
                                     )
-                                } else {
-                                    OutlinedButton(
-                                        onClick = { ZayonDragAccessibilityService.openAccessibilitySettings(context) },
-                                        shape = RoundedCornerShape(12.dp),
+                                }
+                                Slider(
+                                    value = clampedX,
+                                    onValueChange = { updateSensi(it, clampedY) },
+                                    valueRange = 1.0f..5.0f,
+                                    modifier = Modifier.testTag("touch_sensi_x_slider")
+                                )
+
+                                // Sensi Y Slider
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Sensi Y (Vertical)", style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                                    Text(
+                                        text = String.format("%.2fx", clampedY),
+                                        style = ZayonMonoStyles.metricSmall,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                                Slider(
+                                    value = clampedY,
+                                    onValueChange = { updateSensi(clampedX, it) },
+                                    valueRange = 1.0f..5.0f,
+                                    modifier = Modifier.testTag("touch_sensi_y_slider")
+                                )
+
+                                // Área selecionada (Módulo Zayon Touch Engine)
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Área selecionada",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = Color.White
+                                        )
+                                        Text(
+                                            text = overlayState.touchAreaMode.label,
+                                            style = ZayonMonoStyles.metricSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TouchAreaMode.entries.forEach { mode ->
+                                            FilterChip(
+                                                selected = overlayState.touchAreaMode == mode,
+                                                onClick = {
+                                                    FloatingOverlayBus.update { it.copy(touchAreaMode = mode) }
+                                                    scope.launch { prefs.setTouchAreaMode(mode) }
+                                                },
+                                                label = { Text(mode.label) },
+                                                modifier = Modifier.testTag("touch_area_${mode.name.lowercase()}")
+                                            )
+                                        }
+                                    }
+
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = Color(0xFF09131F),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(44.dp)
-                                            .testTag("touch_enable_drag_accessibility_btn")
+                                            .border(
+                                                1.dp,
+                                                if (overlayState.touchZoneApiEnabled && (shizukuStatus.isReady || accessibilityReady)) {
+                                                    ZayonEmerald.copy(alpha = 0.5f)
+                                                } else {
+                                                    Color(0xFF1D2D3F)
+                                                },
+                                                RoundedCornerShape(14.dp)
+                                            )
                                     ) {
-                                        Text("Ativar Motor do Drag (Acessibilidade)")
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = "Zona Sensi X/Y na Tela (API)",
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color.White
+                                                    )
+                                                    Text(
+                                                        text = "${touchApiInfo.deviceName} • Toque livre (${touchApiInfo.maxXRange}x${touchApiInfo.maxYRange})",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    Text(
+                                                        text = touchApiInfo.activeBackendLabel,
+                                                        style = ZayonMonoStyles.metricSmall,
+                                                        color = if (shizukuStatus.isReady || accessibilityReady) {
+                                                            ZayonEmerald
+                                                        } else {
+                                                            MaterialTheme.colorScheme.primary
+                                                        }
+                                                    )
+                                                }
+                                                Switch(
+                                                    checked = overlayState.touchZoneApiEnabled,
+                                                    onCheckedChange = { enabled ->
+                                                        FloatingOverlayBus.update { it.copy(touchZoneApiEnabled = enabled) }
+                                                        scope.launch {
+                                                            prefs.setTouchZoneApiEnabled(enabled)
+                                                            if (enabled && shizukuStatus.isReady) {
+                                                                val msg = ShizukuBridge.applyDragCurve(
+                                                                    sensiX = clampedX,
+                                                                    sensiY = clampedY,
+                                                                    dragEnabled = overlayState.dragBoostEnabled,
+                                                                    dragIntensity = clampedDrag,
+                                                                    touchBoost = overlayState.touchBoostEnabled
+                                                                )
+                                                                snackbarHostState.showSnackbar(msg)
+                                                            } else if (enabled && !accessibilityReady) {
+                                                                snackbarHostState.showSnackbar("Ative Shizuku-Next ou Acessibilidade para aplicar na tela do jogo.")
+                                                            }
+                                                        }
+                                                        if (enabled) {
+                                                            if (!Settings.canDrawOverlays(context)) {
+                                                                val intent = Intent(
+                                                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                                    Uri.parse("package:${context.packageName}")
+                                                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                                runCatching { context.startActivity(intent) }
+                                                            } else if (!overlayState.isServiceRunning) {
+                                                                ZayonFloatingService.start(context, startExpanded = false)
+                                                            }
+                                                        }
+                                                    },
+                                                    modifier = Modifier.testTag("touch_zone_api_switch")
+                                                )
+                                            }
+                                            if (overlayState.touchZoneApiEnabled && !shizukuStatus.isReady && !accessibilityReady) {
+                                                OutlinedButton(
+                                                    onClick = { ZayonDragAccessibilityService.openAccessibilitySettings(context) },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(42.dp)
+                                                        .testTag("touch_zone_enable_api_btn")
+                                                ) {
+                                                    Text("Ativar API de Toque (Acessibilidade)")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Modo Drag (Puxar Capa) & Ajustes de Drag
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = Color(0xFF0A121C),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(
+                                            1.dp,
+                                            if (overlayState.dragBoostEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                            else Color(0xFF1E2D3D),
+                                            RoundedCornerShape(16.dp)
+                                        )
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "Modo Drag (Puxada de Capa)",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White
+                                                )
+                                                Text(
+                                                    text = "Círculo ${overlayState.dragCircleSizeDp}dp • Opacidade ${overlayState.dragCircleOpacity}%",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Switch(
+                                                checked = overlayState.dragBoostEnabled,
+                                                onCheckedChange = { enabled ->
+                                                    val targetPct = if (enabled && dragPercent == 0) 50 else dragPercent
+                                                    updateDragPercent(enabled, targetPct)
+                                                },
+                                                modifier = Modifier.testTag("touch_drag_boost_switch")
+                                            )
+                                        }
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text("DRAG (Curva Y)", style = MaterialTheme.typography.bodySmall, color = Color.White)
+                                            Text(
+                                                text = if (overlayState.dragBoostEnabled) "$dragPercent%" else "OFF",
+                                                style = ZayonMonoStyles.metricSmall,
+                                                color = if (overlayState.dragBoostEnabled) ZayonEmerald else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Slider(
+                                            value = dragPercent.toFloat(),
+                                            onValueChange = { rawPct -> updateDragPercent(true, rawPct.roundToInt()) },
+                                            valueRange = 0f..100f,
+                                            enabled = overlayState.dragBoostEnabled,
+                                            modifier = Modifier.testTag("touch_drag_intensity_slider")
+                                        )
+
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            listOf(
+                                                "Suave 25%" to 25,
+                                                "Padrão 50%" to 50,
+                                                "Capa 75%" to 75,
+                                                "Máx 100%" to 100
+                                            ).forEach { (label, presetPct) ->
+                                                FilterChip(
+                                                    selected = overlayState.dragBoostEnabled && abs(dragPercent - presetPct) <= 3,
+                                                    onClick = { updateDragPercent(true, presetPct) },
+                                                    label = { Text(label) }
+                                                )
+                                            }
+                                        }
+
+                                        OutlinedButton(
+                                            onClick = {
+                                                if (Settings.canDrawOverlays(context)) {
+                                                    ZayonFloatingService.openDragAdjustPanel(context)
+                                                } else {
+                                                    val intent = Intent(
+                                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                        Uri.parse("package:${context.packageName}")
+                                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    runCatching { context.startActivity(intent) }
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(46.dp)
+                                                .testTag("touch_open_drag_adjust_btn")
+                                        ) {
+                                            Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("Abrir Ajustes de Drag na Tela")
+                                        }
+
+                                        val motorActive = shizukuStatus.isReady || accessibilityReady
+                                        if (motorActive) {
+                                            Text(
+                                                text = if (shizukuStatus.isReady) {
+                                                    "✓ Motor de Drag ativo via Shizuku-Next (toque no círculo puxa a mira)"
+                                                } else {
+                                                    "✓ Motor de Drag ativo via Acessibilidade (toque no círculo puxa a mira)"
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = ZayonEmerald
+                                            )
+                                        } else {
+                                            OutlinedButton(
+                                                onClick = { ZayonDragAccessibilityService.openAccessibilitySettings(context) },
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(44.dp)
+                                                    .testTag("touch_enable_drag_accessibility_btn")
+                                            ) {
+                                                Text("Ativar Motor do Drag (Acessibilidade)")
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Interactive Sensi X / Y + Drag Test Pad
+                                SensiLiveTestPad(
+                                    sensiX = clampedX,
+                                    sensiY = clampedY,
+                                    dragBoostEnabled = overlayState.dragBoostEnabled,
+                                    dragBoostIntensity = clampedDrag,
+                                    touchAreaMode = overlayState.touchAreaMode
+                                )
+
+                                // Apply / Reset buttons
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            scope.launch {
+                                                val msg = ShizukuBridge.applyDragCurve(
+                                                    sensiX = clampedX,
+                                                    sensiY = clampedY,
+                                                    dragEnabled = overlayState.dragBoostEnabled,
+                                                    dragIntensity = clampedDrag,
+                                                    touchBoost = overlayState.touchBoostEnabled
+                                                )
+                                                snackbarHostState.showSnackbar(msg)
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .weight(1.3f)
+                                            .height(48.dp)
+                                            .testTag("touch_apply_sensi_btn")
+                                    ) {
+                                        Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Aplicar Drag & Sensi", fontWeight = FontWeight.Bold)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            updateSensi(1.0f, 1.0f)
+                                            updateDragPercent(false, 0)
+                                            scope.launch {
+                                                val msg = ShizukuBridge.resetSensitivity()
+                                                snackbarHostState.showSnackbar(msg)
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .weight(0.9f)
+                                            .height(48.dp)
+                                            .testTag("touch_reset_sensi_btn")
+                                    ) {
+                                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("1.00x")
                                     }
                                 }
                             }
                         }
+                    }
 
-                        // Interactive Sensi X / Y + Drag Test Pad
-                        SensiLiveTestPad(
-                            sensiX = clampedX,
-                            sensiY = clampedY,
-                            dragBoostEnabled = overlayState.dragBoostEnabled,
-                            dragBoostIntensity = clampedDrag,
-                            touchAreaMode = overlayState.touchAreaMode
-                        )
-
-                        // Apply / Reset buttons
+                    // Quick Links to Textura Leve & Game Lab Diagnostics
+                    item(key = "touch_quick_tools") {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Button(
-                                onClick = {
-                                    scope.launch {
-                                        val msg = ShizukuBridge.applyDragCurve(
-                                            sensiX = clampedX,
-                                            sensiY = clampedY,
-                                            dragEnabled = overlayState.dragBoostEnabled,
-                                            dragIntensity = clampedDrag,
-                                            touchBoost = overlayState.touchBoostEnabled
-                                        )
-                                        snackbarHostState.showSnackbar(msg)
-                                    }
-                                },
-                                shape = RoundedCornerShape(14.dp),
+                            Surface(
+                                onClick = { onOpenTexturaLeve(activePackageName) },
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier
-                                    .weight(1.3f)
-                                    .height(48.dp)
-                                    .testTag("touch_apply_sensi_btn")
+                                    .weight(1f)
+                                    .border(1.dp, Color(0xFF223446), RoundedCornerShape(18.dp))
+                                    .testTag("touch_open_textura_btn")
                             ) {
-                                Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Aplicar Drag & Sensi", fontWeight = FontWeight.Bold)
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(Icons.Rounded.GridView, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Column {
+                                        Text("Textura Leve", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                                        Text("GPU & Blocos", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                             }
-                            OutlinedButton(
-                                onClick = {
-                                    updateSensi(1.0f, 1.0f)
-                                    updateDragPercent(false, 0)
-                                    scope.launch {
-                                        val msg = ShizukuBridge.resetSensitivity()
-                                        snackbarHostState.showSnackbar(msg)
-                                    }
-                                },
-                                shape = RoundedCornerShape(14.dp),
+
+                            Surface(
+                                onClick = onOpenGameLab,
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier
-                                    .weight(0.9f)
-                                    .height(48.dp)
-                                    .testTag("touch_reset_sensi_btn")
+                                    .weight(1f)
+                                    .border(1.dp, Color(0xFF223446), RoundedCornerShape(18.dp))
+                                    .testTag("touch_open_lab_btn")
                             ) {
-                                Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("1.00x")
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                                    Column {
+                                        Text("Game Lab", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                                        Text("Hz, FPS & Ping", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                             }
                         }
+                    }
+
+                    item(key = "touch_floating_menu") {
+                        FloatingModMenuControlCard(showCrosshairQuickSetup = true)
+                    }
+
+                    item(key = "touch_shizuku_card") {
+                        ShizukuControlCard(
+                            targetPackageName = activePackageName,
+                            showAdvancedControls = true
+                        )
                     }
                 }
-            }
-
-            // Quick Links to Textura Leve & Game Lab Diagnostics
-            item(key = "touch_quick_tools") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Surface(
-                        onClick = { onOpenTexturaLeve(activePackageName) },
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier
-                            .weight(1f)
-                            .border(1.dp, Color(0xFF223446), RoundedCornerShape(18.dp))
-                            .testTag("touch_open_textura_btn")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(Icons.Rounded.GridView, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Column {
-                                Text("Textura Leve", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                                Text("GPU & Blocos", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-
-                    Surface(
-                        onClick = onOpenGameLab,
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier
-                            .weight(1f)
-                            .border(1.dp, Color(0xFF223446), RoundedCornerShape(18.dp))
-                            .testTag("touch_open_lab_btn")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(Icons.Rounded.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                            Column {
-                                Text("Game Lab", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                                Text("Hz, FPS & Ping", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            }
-
-            item(key = "touch_floating_menu") {
-                FloatingModMenuControlCard(showCrosshairQuickSetup = true)
-            }
-
-            item(key = "touch_shizuku_card") {
-                ShizukuControlCard(
-                    targetPackageName = activePackageName,
-                    showAdvancedControls = true
-                )
             }
         }
 

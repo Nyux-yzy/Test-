@@ -34,14 +34,14 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.PreferencesRepository
 import com.example.shizuku.ShizukuBridge
 import com.example.ui.components.WhiteCircleArrowButton
 import com.example.ui.components.ZayonHeroBlueSurface
@@ -64,7 +65,7 @@ import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ThermalAmber
 import com.example.ui.theme.ZayonEmerald
 import com.example.ui.theme.ZayonMonoStyles
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
@@ -78,15 +79,13 @@ fun ZayonProfileScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val prefs = remember(context) { PreferencesRepository(context.applicationContext) }
+    val savedProfiles by prefs.savedProfiles.collectAsStateWithLifecycle(initialValue = emptyList())
+    val activeSavedProfileId by prefs.activeSavedProfileId.collectAsStateWithLifecycle(initialValue = "")
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
-    var sessionSeconds by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1000L)
-            sessionSeconds++
-        }
-    }
-
+    val sessionSeconds = state.shizukuActiveSeconds
     val sessionFormatted = remember(sessionSeconds) {
         val h = sessionSeconds / 3600
         val m = (sessionSeconds % 3600) / 60
@@ -118,10 +117,13 @@ fun ZayonProfileScreen(
             .coerceIn(1, 99)
     } else 16
 
-    LazyColumn(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
@@ -254,9 +256,10 @@ fun ZayonProfileScreen(
                         )
                     }
                     Text(
-                        text = if (shizukuStatus.isReady) "Ativo • Vitalício" else "Pronto • Local",
+                        text = if (shizukuStatus.isReady) "Shizuku: Ativo" else "Shizuku: Inativo",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (shizukuStatus.isReady) ZayonEmerald else ThermalAmber
                     )
                 }
 
@@ -369,17 +372,26 @@ fun ZayonProfileScreen(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "Sessão de acesso",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Column {
+                            Text(
+                                text = "Sessão de acesso (Shizuku)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = if (shizukuStatus.isReady) "Shizuku Ativo • contando em tempo real" else "Shizuku Inativo • contador pausado",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (shizukuStatus.isReady) ZayonEmerald else ThermalAmber
+                            )
+                        }
                         Text(
                             text = sessionFormatted,
                             style = ZayonMonoStyles.metricSmall,
-                            color = Color.White
+                            color = if (shizukuStatus.isReady) ZayonEmerald else Color.White,
+                            modifier = Modifier.testTag("profile_shizuku_session_timer")
                         )
                     }
 
@@ -459,6 +471,29 @@ fun ZayonProfileScreen(
                     }
                 }
             }
+        }
+
+        // Token Visual & Perfis Salvos (Áreas 1 e 3)
+        item(key = "profile_visual_token") {
+            VisualTokenStatusCard(
+                tokenId = state.visualTokenId,
+                shizukuStatus = shizukuStatus,
+                onRotateToken = {
+                    viewModel.rotateVisualToken()
+                    scope.launch { snackbarHostState.showSnackbar("Identificador visual atualizado.") }
+                }
+            )
+        }
+
+        item(key = "profile_saved_profiles") {
+            SavedProfilesManagerCard(
+                savedProfiles = savedProfiles,
+                activeProfileId = activeSavedProfileId,
+                prefs = prefs,
+                onFeedback = { msg ->
+                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                }
+            )
         }
 
         // "Monitoramento em tempo real" + Bento Cards matching Screenshot 1
@@ -745,5 +780,13 @@ fun ZayonProfileScreen(
                 }
             }
         }
+    }
+
+    SnackbarHost(
+        hostState = snackbarHostState,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 96.dp, start = 16.dp, end = 16.dp)
+    )
     }
 }

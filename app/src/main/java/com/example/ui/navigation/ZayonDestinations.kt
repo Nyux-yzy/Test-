@@ -29,5 +29,8 @@ sealed interface ZayonDestination {
     data object System : ZayonDestination
 
     @Serializable
-    data class TexturaLeve(val packageName: String = "") : ZayonDestination
+    data class TexturaLeve(
+        val packageName: String = "",
+        val fromGameSpace: Boolean = false
+    ) : ZayonDestination
 }

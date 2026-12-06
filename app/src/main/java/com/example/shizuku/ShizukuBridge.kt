@@ -420,4 +420,41 @@ object ShizukuBridge {
             res == "OK" || res.startsWith("SHELL:")
         }.getOrDefault(false)
     }
+
+    suspend fun getDisplayOverrideStatus(): String? = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext null
+        runCatching { service.displayOverrideStatus }.getOrNull()
+    }
+
+    suspend fun applyResolutionAndDensity(
+        widthPx: Int,
+        heightPx: Int,
+        densityDpi: Int
+    ): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound()
+        if (service == null) {
+            val msg = "Autorize e conecte o Shizuku-Next para alterar resolução/DPI."
+            _status.update { it.copy(lastCommandResult = msg) }
+            return@withContext msg
+        }
+        val result = runCatching {
+            service.applyResolutionAndDensity(widthPx, heightPx, densityDpi)
+        }.getOrElse { "Erro Shizuku-Next: ${it.message}" }
+        _status.update { it.copy(lastCommandResult = result) }
+        result
+    }
+
+    suspend fun resetResolutionAndDensity(): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound()
+        if (service == null) {
+            val msg = "Autorize e conecte o Shizuku-Next para restaurar resolução/DPI."
+            _status.update { it.copy(lastCommandResult = msg) }
+            return@withContext msg
+        }
+        val result = runCatching {
+            service.resetResolutionAndDensity()
+        }.getOrElse { "Erro Shizuku-Next: ${it.message}" }
+        _status.update { it.copy(lastCommandResult = result) }
+        result
+    }
 }

@@ -89,6 +89,7 @@ fun GameProfileSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetMaxWidth = 680.dp,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(

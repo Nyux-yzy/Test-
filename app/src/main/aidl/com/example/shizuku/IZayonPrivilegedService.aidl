@@ -12,4 +12,7 @@ interface IZayonPrivilegedService {
     String forceGpuGraphics(String packageName, float lodScale, boolean forceAngleVulkan, boolean performanceMode) = 8;
     String applyDragCurve(float sensiX, float sensiY, boolean dragEnabled, float dragIntensity, boolean touchBoost) = 9;
     String injectDragSwipe(float startX, float startY, float endX, float endY, int durationMs) = 10;
+    String getDisplayOverrideStatus() = 11;
+    String applyResolutionAndDensity(int widthPx, int heightPx, int densityDpi) = 12;
+    String resetResolutionAndDensity() = 13;
 }

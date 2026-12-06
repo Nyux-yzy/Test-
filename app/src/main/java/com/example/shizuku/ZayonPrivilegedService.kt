@@ -484,6 +484,31 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         }
     }
 
+    override fun getDisplayOverrideStatus(): String {
+        val sizeOut = execCommand(listOf("wm", "size"))
+        val densityOut = execCommand(listOf("wm", "density"))
+        return "$sizeOut | $densityOut"
+    }
+
+    override fun applyResolutionAndDensity(
+        widthPx: Int,
+        heightPx: Int,
+        densityDpi: Int
+    ): String {
+        val safeW = widthPx.coerceIn(480, 4096)
+        val safeH = heightPx.coerceIn(480, 4096)
+        val safeDpi = densityDpi.coerceIn(160, 720)
+        val sizeRes = execCommand(listOf("wm", "size", "${safeW}x${safeH}"))
+        val densityRes = execCommand(listOf("wm", "density", safeDpi.toString()))
+        return "Resolução ${safeW}×${safeH} • ${safeDpi} DPI aplicada ($sizeRes / $densityRes)"
+    }
+
+    override fun resetResolutionAndDensity(): String {
+        val sizeRes = execCommand(listOf("wm", "size", "reset"))
+        val densityRes = execCommand(listOf("wm", "density", "reset"))
+        return "Resolução e DPI restaurados ao nativo ($sizeRes / $densityRes)"
+    }
+
     private fun execCommand(args: List<String>): String {
         return runCatching {
             val process = ProcessBuilder(args)

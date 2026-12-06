@@ -38,6 +38,9 @@ class PreferencesRepository(private val context: Context) {
         val SENSI_Y = floatPreferencesKey("sensi_y")
         val DRAG_BOOST_ENABLED = booleanPreferencesKey("drag_boost_enabled")
         val DRAG_BOOST_INTENSITY = floatPreferencesKey("drag_boost_intensity")
+        val DRAG_PERCENT = intPreferencesKey("drag_percent")
+        val DRAG_CIRCLE_SIZE_DP = intPreferencesKey("drag_circle_size_dp")
+        val DRAG_CIRCLE_OPACITY = intPreferencesKey("drag_circle_opacity")
         val REDUCED_GRAPHICS_SCALE = floatPreferencesKey("reduced_graphics_scale")
         val AUTO_GAME_SPACE_MODE = booleanPreferencesKey("auto_game_space_mode")
         val AUTO_EXPAND_ON_GAME_OPEN = booleanPreferencesKey("auto_expand_on_game_open")
@@ -103,7 +106,19 @@ class PreferencesRepository(private val context: Context) {
     }
 
     val dragBoostIntensity: Flow<Float> = context.zayonDataStore.data.map { prefs ->
-        prefs[Keys.DRAG_BOOST_INTENSITY] ?: 1.65f
+        prefs[Keys.DRAG_BOOST_INTENSITY] ?: 2.0f
+    }
+
+    val dragPercent: Flow<Int> = context.zayonDataStore.data.map { prefs ->
+        (prefs[Keys.DRAG_PERCENT] ?: 50).coerceIn(0, 100)
+    }
+
+    val dragCircleSizeDp: Flow<Int> = context.zayonDataStore.data.map { prefs ->
+        (prefs[Keys.DRAG_CIRCLE_SIZE_DP] ?: 120).coerceIn(60, 220)
+    }
+
+    val dragCircleOpacity: Flow<Int> = context.zayonDataStore.data.map { prefs ->
+        (prefs[Keys.DRAG_CIRCLE_OPACITY] ?: 40).coerceIn(10, 100)
     }
 
     val reducedGraphicsScale: Flow<Float> = context.zayonDataStore.data.map { prefs ->
@@ -182,9 +197,31 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun setDragBoostConfig(enabled: Boolean, intensity: Float) {
+        val safeIntensity = Math.max(1.0f, Math.min(3.0f, intensity))
+        val pct = ((safeIntensity - 1.0f) * 50f).toInt().coerceIn(0, 100)
         context.zayonDataStore.edit {
             it[Keys.DRAG_BOOST_ENABLED] = enabled
-            it[Keys.DRAG_BOOST_INTENSITY] = Math.max(1.0f, Math.min(3.0f, intensity))
+            it[Keys.DRAG_BOOST_INTENSITY] = safeIntensity
+            it[Keys.DRAG_PERCENT] = pct
+        }
+    }
+
+    suspend fun setDragPanelConfig(
+        enabled: Boolean,
+        dragPercent: Int,
+        circleSizeDp: Int,
+        circleOpacity: Int
+    ) {
+        val safePct = dragPercent.coerceIn(0, 100)
+        val safeSize = circleSizeDp.coerceIn(60, 220)
+        val safeOpacity = circleOpacity.coerceIn(10, 100)
+        val intensity = 1.0f + (safePct / 100f) * 2.0f
+        context.zayonDataStore.edit {
+            it[Keys.DRAG_BOOST_ENABLED] = enabled
+            it[Keys.DRAG_PERCENT] = safePct
+            it[Keys.DRAG_BOOST_INTENSITY] = intensity
+            it[Keys.DRAG_CIRCLE_SIZE_DP] = safeSize
+            it[Keys.DRAG_CIRCLE_OPACITY] = safeOpacity
         }
     }
 

@@ -50,6 +50,7 @@ class ZayonFloatingService : Service() {
         const val ACTION_START = "com.example.overlay.ACTION_START"
         const val ACTION_STOP = "com.example.overlay.ACTION_STOP"
         const val ACTION_EXPAND = "com.example.overlay.ACTION_EXPAND"
+        const val ACTION_OPEN_DRAG_ADJUST = "com.example.overlay.ACTION_OPEN_DRAG_ADJUST"
         const val ACTION_WATCH_GAMES = "com.example.overlay.ACTION_WATCH_GAMES"
         const val ACTION_GAME_LAUNCHED = "com.example.overlay.ACTION_GAME_LAUNCHED"
         const val EXTRA_GAME_PACKAGE = "extra_game_package"
@@ -61,6 +62,13 @@ class ZayonFloatingService : Service() {
         fun start(context: Context, startExpanded: Boolean = false) {
             val intent = Intent(context, ZayonFloatingService::class.java).apply {
                 action = if (startExpanded) ACTION_EXPAND else ACTION_START
+            }
+            dispatchStart(context, intent)
+        }
+
+        fun openDragAdjustPanel(context: Context) {
+            val intent = Intent(context, ZayonFloatingService::class.java).apply {
+                action = ACTION_OPEN_DRAG_ADJUST
             }
             dispatchStart(context, intent)
         }
@@ -109,10 +117,14 @@ class ZayonFloatingService : Service() {
     private var bubbleView: View? = null
     private var menuView: View? = null
     private var crosshairView: CrosshairOverlayView? = null
+    private var dragPanelView: View? = null
+    private var dragCircleView: ZayonDragCircleView? = null
 
     private var bubbleParams: WindowManager.LayoutParams? = null
     private var menuParams: WindowManager.LayoutParams? = null
     private var crosshairParams: WindowManager.LayoutParams? = null
+    private var dragPanelParams: WindowManager.LayoutParams? = null
+    private var dragCircleParams: WindowManager.LayoutParams? = null
 
     private var liveFps: Int = 60
     private var lastPingMs: Int? = null
@@ -125,6 +137,8 @@ class ZayonFloatingService : Service() {
     private var bubbleSnapAnimator: ValueAnimator? = null
     private var menuSnapAnimator: ValueAnimator? = null
     private var lastDockedEdge: BubbleDockEdge = BubbleDockEdge.LEFT
+    private var lastDragCircleSizeDp: Int = 120
+    private var lastDragCircleEditable: Boolean = false
 
     private val frameCallback = object : Choreographer.FrameCallback {
         private var lastFrameNs = 0L
@@ -170,6 +184,9 @@ class ZayonFloatingService : Service() {
             val savedY = preferencesRepository.sensiY.first()
             val savedDragEnabled = preferencesRepository.dragBoostEnabled.first()
             val savedDragIntensity = preferencesRepository.dragBoostIntensity.first()
+            val savedDragPercent = preferencesRepository.dragPercent.first()
+            val savedCircleSizeDp = preferencesRepository.dragCircleSizeDp.first()
+            val savedCircleOpacity = preferencesRepository.dragCircleOpacity.first()
             val savedScale = preferencesRepository.reducedGraphicsScale.first()
             val texConfig = preferencesRepository.texturaLeveConfig.first()
             val autoMode = preferencesRepository.autoGameSpaceMode.first()
@@ -187,6 +204,9 @@ class ZayonFloatingService : Service() {
                     sensiY = savedY,
                     dragBoostEnabled = savedDragEnabled,
                     dragBoostIntensity = savedDragIntensity,
+                    dragPercent = savedDragPercent,
+                    dragCircleSizeDp = savedCircleSizeDp,
+                    dragCircleOpacity = savedCircleOpacity,
                     reducedGraphicsScale = savedScale,
                     texturaCrispPixels = texConfig.crispPixels,
                     texturaSteppedDistance = texConfig.steppedDistance,
@@ -272,10 +292,28 @@ class ZayonFloatingService : Service() {
                         isServiceRunning = true,
                         isBubbleVisible = true,
                         alwaysShowBubble = true,
-                        isMenuExpanded = true
+                        isMenuExpanded = true,
+                        isDragAdjustOpen = false
                     )
                 }
                 updateNotificationText("Toque na bolha flutuante para abrir o painel")
+            }
+            ACTION_OPEN_DRAG_ADJUST -> {
+                if (!Settings.canDrawOverlays(this)) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                ensureWindowsCreated()
+                FloatingOverlayBus.update {
+                    it.copy(
+                        isServiceRunning = true,
+                        isBubbleVisible = true,
+                        alwaysShowBubble = true,
+                        isMenuExpanded = false,
+                        isDragAdjustOpen = true
+                    )
+                }
+                updateNotificationText("Ajuste e arraste o círculo de Drag sobre o botão de tiro")
             }
             else -> {
                 if (!Settings.canDrawOverlays(this)) {
@@ -541,19 +579,86 @@ class ZayonFloatingService : Service() {
                     preferencesRepository.setSensiXY(clampedX, clampedY)
                 }
             },
-            onToggleDragBoost = { enabled ->
-                val curIntensity = FloatingOverlayBus.state.value.dragBoostIntensity
-                FloatingOverlayBus.update { it.copy(dragBoostEnabled = enabled) }
-                serviceScope.launch {
-                    preferencesRepository.setDragBoostConfig(enabled, curIntensity)
+            onOpenDragAdjustPanel = {
+                FloatingOverlayBus.update {
+                    it.copy(
+                        isMenuExpanded = false,
+                        isDragAdjustOpen = true
+                    )
                 }
             },
-            onChangeDragIntensity = { intensity ->
-                val clamped = Math.max(1.0f, Math.min(3.0f, intensity))
-                val curEnabled = FloatingOverlayBus.state.value.dragBoostEnabled
-                FloatingOverlayBus.update { it.copy(dragBoostIntensity = clamped) }
+            onDragPanelMove = { dx, dy ->
+                val params = dragPanelParams ?: return@FloatingModMenuViewBuilder
+                val view = dragPanelView ?: return@FloatingModMenuViewBuilder
+                val dm = resources.displayMetrics
+                val viewW = view.width.takeIf { it > 0 } ?: computeDragPanelWidthPx()
+                val viewH = view.height.takeIf { it > 0 } ?: (260 * density).roundToInt()
+                val maxX = (dm.widthPixels - viewW).coerceAtLeast(0)
+                val maxY = (dm.heightPixels - viewH).coerceAtLeast(0)
+                params.x = (params.x + dx).coerceIn(0, maxX)
+                params.y = (params.y + dy).coerceIn(0, maxY)
+                runCatching { windowManager.updateViewLayout(view, params) }
+            },
+            onChangeDragCircleConfig = { pct, sizeDp, opacity ->
+                val safePct = pct.coerceIn(0, 100)
+                val safeSize = sizeDp.coerceIn(60, 220)
+                val safeOpacity = opacity.coerceIn(10, 100)
+                val intensity = 1.0f + (safePct / 100f) * 2.0f
+                FloatingOverlayBus.update {
+                    it.copy(
+                        dragPercent = safePct,
+                        dragBoostIntensity = intensity,
+                        dragCircleSizeDp = safeSize,
+                        dragCircleOpacity = safeOpacity
+                    )
+                }
+            },
+            onCloseDragAdjustPanel = {
+                FloatingOverlayBus.update {
+                    it.copy(
+                        isDragAdjustOpen = false,
+                        dragBoostEnabled = false
+                    )
+                }
                 serviceScope.launch {
-                    preferencesRepository.setDragBoostConfig(curEnabled, clamped)
+                    val cur = FloatingOverlayBus.state.value
+                    preferencesRepository.setDragPanelConfig(
+                        enabled = false,
+                        dragPercent = cur.dragPercent,
+                        circleSizeDp = cur.dragCircleSizeDp,
+                        circleOpacity = cur.dragCircleOpacity
+                    )
+                }
+            },
+            onConfirmDragAdjustPanel = {
+                val cur = FloatingOverlayBus.state.value
+                val enabled = cur.dragPercent > 0
+                FloatingOverlayBus.update {
+                    it.copy(
+                        isDragAdjustOpen = false,
+                        dragBoostEnabled = enabled
+                    )
+                }
+                serviceScope.launch {
+                    preferencesRepository.setDragPanelConfig(
+                        enabled = enabled,
+                        dragPercent = cur.dragPercent,
+                        circleSizeDp = cur.dragCircleSizeDp,
+                        circleOpacity = cur.dragCircleOpacity
+                    )
+                    if (ShizukuBridge.status.value.isReady) {
+                        val msg = ShizukuBridge.applyDragCurve(
+                            sensiX = cur.sensiX,
+                            sensiY = cur.sensiY,
+                            dragEnabled = enabled,
+                            dragIntensity = cur.dragBoostIntensity,
+                            touchBoost = cur.touchBoostEnabled
+                        )
+                        lastBoostBanner = msg
+                    } else {
+                        lastBoostBanner = "Drag ${cur.dragPercent}% salvo (${cur.dragCircleSizeDp}dp)"
+                    }
+                    viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
                 }
             },
             onApplyShizukuSensi = {
@@ -582,6 +687,7 @@ class ZayonFloatingService : Service() {
                             sensiX = 1.0f,
                             sensiY = 1.0f,
                             dragBoostEnabled = false,
+                            dragPercent = 0,
                             dragBoostIntensity = 1.0f,
                             reducedGraphicsScale = 1.0f,
                             texturaCrispPixels = false,
@@ -989,8 +1095,18 @@ class ZayonFloatingService : Service() {
         }
     }
 
+    private fun computeDragPanelWidthPx(): Int {
+        val dm = resources.displayMetrics
+        val density = dm.density
+        val isLand = dm.widthPixels > dm.heightPixels
+        val targetMax = if (isLand) (310 * density).roundToInt() else (320 * density).roundToInt()
+        val margin = (24 * density).roundToInt()
+        return (dm.widthPixels - margin).coerceAtMost(targetMax).coerceAtLeast((250 * density).roundToInt())
+    }
+
     private fun ensureWindowsCreated() {
-        val density = resources.displayMetrics.density
+        val dm = resources.displayMetrics
+        val density = dm.density
         if (bubbleView == null) {
             bubbleView = viewBuilder.createBubbleView()
             lastDockedEdge = BubbleDockEdge.LEFT
@@ -1031,11 +1147,89 @@ class ZayonFloatingService : Service() {
             )
             runCatching { windowManager.addView(crosshairView, crosshairParams) }
         }
+        if (dragPanelView == null) {
+            val state = FloatingOverlayBus.state.value
+            val panelW = computeDragPanelWidthPx()
+            dragPanelView = viewBuilder.createDragAdjustPanel(
+                initialDragPercent = state.dragPercent,
+                initialSizeDp = state.dragCircleSizeDp,
+                initialOpacity = state.dragCircleOpacity
+            ).apply {
+                visibility = View.GONE
+            }
+            dragPanelParams = createOverlayLayoutParams(
+                width = panelW,
+                height = WindowManager.LayoutParams.WRAP_CONTENT,
+                gravity = Gravity.TOP or Gravity.START,
+                x = (16 * density).roundToInt(),
+                y = ((dm.heightPixels - (260 * density).roundToInt()) / 2).coerceAtLeast((24 * density).roundToInt()),
+                touchable = true
+            )
+            runCatching { windowManager.addView(dragPanelView, dragPanelParams) }
+        }
+        if (dragCircleView == null) {
+            val state = FloatingOverlayBus.state.value
+            lastDragCircleSizeDp = state.dragCircleSizeDp
+            lastDragCircleEditable = state.isDragAdjustOpen
+            val sizePx = (state.dragCircleSizeDp * density).roundToInt()
+            val defaultX = (dm.widthPixels - sizePx - (64 * density).roundToInt()).coerceAtLeast(0)
+            val defaultY = (dm.heightPixels - sizePx - (56 * density).roundToInt()).coerceAtLeast(0)
+            val startX = if (state.dragCirclePosX == Int.MIN_VALUE) defaultX else state.dragCirclePosX
+            val startY = if (state.dragCirclePosY == Int.MIN_VALUE) defaultY else state.dragCirclePosY
+
+            dragCircleView = ZayonDragCircleView(this) { dx, dy ->
+                val params = dragCircleParams ?: return@ZayonDragCircleView
+                val view = dragCircleView ?: return@ZayonDragCircleView
+                val curDm = resources.displayMetrics
+                val maxX = (curDm.widthPixels - params.width).coerceAtLeast(0)
+                val maxY = (curDm.heightPixels - params.height).coerceAtLeast(0)
+                params.x = (params.x + dx).coerceIn(0, maxX)
+                params.y = (params.y + dy).coerceIn(0, maxY)
+                runCatching { windowManager.updateViewLayout(view, params) }
+                FloatingOverlayBus.update {
+                    it.copy(dragCirclePosX = params.x, dragCirclePosY = params.y)
+                }
+            }.apply {
+                visibility = View.GONE
+                circleOpacityPercent = state.dragCircleOpacity
+                dragPercent = state.dragPercent
+                isEditMode = state.isDragAdjustOpen
+            }
+            dragCircleParams = createOverlayLayoutParams(
+                width = sizePx,
+                height = sizePx,
+                gravity = Gravity.TOP or Gravity.START,
+                x = startX.coerceIn(0, (dm.widthPixels - sizePx).coerceAtLeast(0)),
+                y = startY.coerceIn(0, (dm.heightPixels - sizePx).coerceAtLeast(0)),
+                touchable = state.isDragAdjustOpen
+            )
+            runCatching { windowManager.addView(dragCircleView, dragCircleParams) }
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         reDockBubbleAfterRotation()
+        val dm = resources.displayMetrics
+        dragPanelParams?.let { p ->
+            dragPanelView?.let { v ->
+                p.width = computeDragPanelWidthPx()
+                val maxX = (dm.widthPixels - p.width).coerceAtLeast(0)
+                val maxY = (dm.heightPixels - (220 * dm.density).roundToInt()).coerceAtLeast(0)
+                p.x = p.x.coerceIn(0, maxX)
+                p.y = p.y.coerceIn(0, maxY)
+                runCatching { windowManager.updateViewLayout(v, p) }
+            }
+        }
+        dragCircleParams?.let { p ->
+            dragCircleView?.let { v ->
+                val maxX = (dm.widthPixels - p.width).coerceAtLeast(0)
+                val maxY = (dm.heightPixels - p.height).coerceAtLeast(0)
+                p.x = p.x.coerceIn(0, maxX)
+                p.y = p.y.coerceIn(0, maxY)
+                runCatching { windowManager.updateViewLayout(v, p) }
+            }
+        }
         val nowLandscape = isCurrentlyLandscape()
         if (nowLandscape != currentIsLandscape && menuView != null) {
             currentIsLandscape = nowLandscape
@@ -1068,7 +1262,7 @@ class ZayonFloatingService : Service() {
         serviceScope.launch {
             FloatingOverlayBus.state.collect { state ->
                 val overlayVisible = state.isServiceRunning && (state.isBubbleVisible || state.alwaysShowBubble)
-                bubbleView?.visibility = if (overlayVisible && !state.isMenuExpanded) {
+                bubbleView?.visibility = if (overlayVisible && !state.isMenuExpanded && !state.isDragAdjustOpen) {
                     View.VISIBLE
                 } else {
                     View.GONE
@@ -1077,6 +1271,47 @@ class ZayonFloatingService : Service() {
                     View.VISIBLE
                 } else {
                     View.GONE
+                }
+                dragPanelView?.visibility = if (overlayVisible && state.isDragAdjustOpen) {
+                    View.VISIBLE
+                } else {
+                    View.GONE
+                }
+                dragCircleView?.let { circle ->
+                    val showCircle = overlayVisible && (state.isDragAdjustOpen || state.dragBoostEnabled)
+                    circle.visibility = if (showCircle) View.VISIBLE else View.GONE
+                    circle.isEditMode = state.isDragAdjustOpen
+                    circle.circleOpacityPercent = state.dragCircleOpacity
+                    circle.dragPercent = state.dragPercent
+
+                    val params = dragCircleParams
+                    if (params != null && (lastDragCircleSizeDp != state.dragCircleSizeDp || lastDragCircleEditable != state.isDragAdjustOpen)) {
+                        val oldW = params.width
+                        val oldH = params.height
+                        val newSizePx = (state.dragCircleSizeDp * resources.displayMetrics.density).roundToInt()
+                        if (lastDragCircleSizeDp != state.dragCircleSizeDp) {
+                            val dm = resources.displayMetrics
+                            val centerX = params.x + oldW / 2
+                            val centerY = params.y + oldH / 2
+                            params.width = newSizePx
+                            params.height = newSizePx
+                            params.x = (centerX - newSizePx / 2).coerceIn(0, (dm.widthPixels - newSizePx).coerceAtLeast(0))
+                            params.y = (centerY - newSizePx / 2).coerceIn(0, (dm.heightPixels - newSizePx).coerceAtLeast(0))
+                            lastDragCircleSizeDp = state.dragCircleSizeDp
+                        }
+                        if (lastDragCircleEditable != state.isDragAdjustOpen) {
+                            params.flags = if (state.isDragAdjustOpen) {
+                                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                            } else {
+                                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                            }
+                            lastDragCircleEditable = state.isDragAdjustOpen
+                        }
+                        runCatching { windowManager.updateViewLayout(circle, params) }
+                    }
                 }
                 crosshairView?.let { reticle ->
                     reticle.visibility = if (overlayVisible && state.crosshairEnabled) {
@@ -1167,12 +1402,15 @@ class ZayonFloatingService : Service() {
                 isBubbleVisible = false,
                 alwaysShowBubble = false,
                 isMenuExpanded = false,
+                isDragAdjustOpen = false,
                 crosshairEnabled = false
             )
         }
         bubbleView?.let { runCatching { windowManager.removeView(it) } }
         menuView?.let { runCatching { windowManager.removeView(it) } }
         crosshairView?.let { runCatching { windowManager.removeView(it) } }
+        dragPanelView?.let { runCatching { windowManager.removeView(it) } }
+        dragCircleView?.let { runCatching { windowManager.removeView(it) } }
         serviceScope.cancel()
     }
 

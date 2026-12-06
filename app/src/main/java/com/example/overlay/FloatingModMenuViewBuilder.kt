@@ -73,8 +73,11 @@ class FloatingModMenuViewBuilder(
     private val onSelectCrosshairColor: (CrosshairColorOption) -> Unit,
     private val onChangeCrosshairSize: (Float) -> Unit,
     private val onChangeSensiXY: (Float, Float) -> Unit,
-    private val onToggleDragBoost: (Boolean) -> Unit,
-    private val onChangeDragIntensity: (Float) -> Unit,
+    private val onOpenDragAdjustPanel: () -> Unit,
+    private val onDragPanelMove: (dx: Int, dy: Int) -> Unit,
+    private val onChangeDragCircleConfig: (dragPercent: Int, circleSizeDp: Int, circleOpacity: Int) -> Unit,
+    private val onCloseDragAdjustPanel: () -> Unit,
+    private val onConfirmDragAdjustPanel: () -> Unit,
     private val onApplyShizukuSensi: () -> Unit,
     private val onResetShizukuSensi: () -> Unit,
     private val onSelectReducedGraphics: (Float) -> Unit,
@@ -142,9 +145,7 @@ class FloatingModMenuViewBuilder(
     private lateinit var forceGpuPill: TextView
     private lateinit var shizukuAuthBtn: TextView
     private lateinit var crosshairPill: TextView
-    private lateinit var dragBoostPill: TextView
-    private lateinit var dragIntensityValueTv: TextView
-    private lateinit var dragIntensitySeekBar: SeekBar
+    private var dragPanelController: ZayonDragAdjustPanelController? = null
     private lateinit var sensiXValueTv: TextView
     private lateinit var sensiYValueTv: TextView
     private lateinit var sensiXSeekBar: SeekBar
@@ -517,7 +518,7 @@ class FloatingModMenuViewBuilder(
             gravity = Gravity.CENTER
         }
         leftRow1.addView(createHexTile(ZayonHexIcon.SENSI, "Sensi") { toggleDrawer(HudDrawerSection.SENSI) }, hexCellLp())
-        leftRow1.addView(createHexTile(ZayonHexIcon.AJUSTES, "Ajustes") { toggleDrawer(HudDrawerSection.AJUSTES) }, hexCellLp())
+        leftRow1.addView(createHexTile(ZayonHexIcon.DRAG, "Drag") { onOpenDragAdjustPanel() }, hexCellLp())
         leftRow1.addView(createHexTile(ZayonHexIcon.FOCO, "Foco") {
             onToggleFocusMode(!FloatingOverlayBus.state.value.focusModeEnabled)
         }, hexCellLp())
@@ -582,9 +583,7 @@ class FloatingModMenuViewBuilder(
             gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, 0)
         }
-        rightRow2.addView(createHexTile(ZayonHexIcon.HZ_RATE, "Taxa de Hz") {
-            toggleDrawer(HudDrawerSection.MONITOR)
-        }, hexCellLp())
+        rightRow2.addView(createHexTile(ZayonHexIcon.AJUSTES, "Ajustes") { toggleDrawer(HudDrawerSection.AJUSTES) }, hexCellLp())
         rightRow2.addView(createHexTile(ZayonHexIcon.SHIZUKU, "Shizuku-Next") {
             if (com.example.shizuku.ShizukuBridge.status.value.isReady) {
                 toggleDrawer(HudDrawerSection.GRAFICOS)
@@ -629,13 +628,13 @@ class FloatingModMenuViewBuilder(
         // Compact 4x3 Hex Grid for portrait width
         val gridRow1 = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         gridRow1.addView(createHexTile(ZayonHexIcon.SENSI, "Sensi") { toggleDrawer(HudDrawerSection.SENSI) }, hexCellLp())
+        gridRow1.addView(createHexTile(ZayonHexIcon.DRAG, "Drag") { onOpenDragAdjustPanel() }, hexCellLp())
         gridRow1.addView(createHexTile(ZayonHexIcon.GRAFICOS, "Gráficos") { toggleDrawer(HudDrawerSection.GRAFICOS) }, hexCellLp())
         gridRow1.addView(createHexTile(ZayonHexIcon.CROSSHAIR, "Crosshair") {
             val nowEnabled = !FloatingOverlayBus.state.value.crosshairEnabled
             onToggleCrosshair(nowEnabled)
             if (nowEnabled) toggleDrawer(HudDrawerSection.CROSSHAIR)
         }, hexCellLp())
-        gridRow1.addView(createHexTile(ZayonHexIcon.TURBO, "Turbo") { onBoostRequested() }, hexCellLp())
 
         val gridRow2 = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -661,7 +660,7 @@ class FloatingModMenuViewBuilder(
         gridRow3.addView(createHexTile(ZayonHexIcon.FOCO, "Foco") {
             onToggleFocusMode(!FloatingOverlayBus.state.value.focusModeEnabled)
         }, hexCellLp())
-        gridRow3.addView(createHexTile(ZayonHexIcon.HZ_RATE, "Hz") { toggleDrawer(HudDrawerSection.MONITOR) }, hexCellLp())
+        gridRow3.addView(createHexTile(ZayonHexIcon.TURBO, "Turbo") { onBoostRequested() }, hexCellLp())
         gridRow3.addView(createHexTile(ZayonHexIcon.IR_APP, "Ir ao App") { onOpenAppRequested() }, hexCellLp())
         gridRow3.addView(createHexTile(ZayonHexIcon.DESLIGAR, "Desligar") { onCloseService() }, hexCellLp())
 
@@ -794,15 +793,6 @@ class FloatingModMenuViewBuilder(
         }
         sensiYValueTv = yTv
         sensiYSeekBar = yBar
-
-        dragBoostPill = addToggleRow(col, "Modo Drag (Puxar Capa)", true) {
-            onToggleDragBoost(!FloatingOverlayBus.state.value.dragBoostEnabled)
-        }
-        val (dTv, dBar) = addSensiSliderRow(col, "Força do Drag (Curva Y)", COL_AMBER, 1.65f, maxScale = 3.0f) { newDrag ->
-            onChangeDragIntensity(newDrag)
-        }
-        dragIntensityValueTv = dTv
-        dragIntensitySeekBar = dBar
 
         val actionsRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val applyBtn = TextView(context).apply {
@@ -1239,18 +1229,57 @@ class FloatingModMenuViewBuilder(
             if (sensiYSeekBar.progress != targetYProg) sensiYSeekBar.progress = targetYProg
         }
 
-        if (::dragBoostPill.isInitialized && ::dragIntensitySeekBar.isInitialized) {
-            updateTogglePill(dragBoostPill, state.dragBoostEnabled)
-            val clampedDrag = Math.max(1.0f, Math.min(3.0f, state.dragBoostIntensity))
-            dragIntensityValueTv.text = String.format("%.2fx", clampedDrag)
-            val targetDragProg = ((clampedDrag - 1.0f) * 100f).roundToInt().coerceIn(0, 200)
-            if (dragIntensitySeekBar.progress != targetDragProg) dragIntensitySeekBar.progress = targetDragProg
-        }
+        syncDragPanel(state)
+    }
+
+    fun createDragAdjustPanel(
+        initialDragPercent: Int,
+        initialSizeDp: Int,
+        initialOpacity: Int
+    ): View {
+        val controller = buildZayonDragAdjustPanel(
+            context = context,
+            spaceFont = spaceFont,
+            monoFont = monoFont,
+            bodyFont = bodyFont,
+            initialDragPercent = initialDragPercent,
+            initialCircleSizeDp = initialSizeDp,
+            initialOpacityPercent = initialOpacity,
+            onPanelDrag = onDragPanelMove,
+            onDragPercentChanged = { pct ->
+                val cur = FloatingOverlayBus.state.value
+                onChangeDragCircleConfig(pct, cur.dragCircleSizeDp, cur.dragCircleOpacity)
+            },
+            onCircleSizeChanged = { sizeDp ->
+                val cur = FloatingOverlayBus.state.value
+                onChangeDragCircleConfig(cur.dragPercent, sizeDp, cur.dragCircleOpacity)
+            },
+            onOpacityChanged = { opacity ->
+                val cur = FloatingOverlayBus.state.value
+                onChangeDragCircleConfig(cur.dragPercent, cur.dragCircleSizeDp, opacity)
+            },
+            onClosePanel = onCloseDragAdjustPanel,
+            onConfirmPanel = onConfirmDragAdjustPanel
+        )
+        dragPanelController = controller
+        return controller.rootView
+    }
+
+    fun syncDragPanel(state: FloatingOverlayState) {
+        dragPanelController?.sync(
+            dragPercent = state.dragPercent,
+            circleSizeDp = state.dragCircleSizeDp,
+            opacityPercent = state.dragCircleOpacity
+        )
     }
 
     private fun refreshHexActiveStates(state: FloatingOverlayState) {
         val shizukuReady = com.example.shizuku.ShizukuBridge.status.value.isReady
         hexButtons[ZayonHexIcon.SENSI]?.isActive = activeDrawer == HudDrawerSection.SENSI
+        hexButtons[ZayonHexIcon.DRAG]?.apply {
+            isActive = state.dragBoostEnabled || state.isDragAdjustOpen
+            accentColor = if (state.isDragAdjustOpen) COL_CYAN else COL_MINT
+        }
         hexButtons[ZayonHexIcon.AJUSTES]?.isActive = activeDrawer == HudDrawerSection.AJUSTES
         hexButtons[ZayonHexIcon.GRAFICOS]?.isActive =
             activeDrawer == HudDrawerSection.GRAFICOS || state.reducedGraphicsScale < 0.98f
@@ -1272,7 +1301,6 @@ class FloatingModMenuViewBuilder(
             isActive = state.performanceMode == "Turbo Pro"
             accentColor = COL_CYAN
         }
-        hexButtons[ZayonHexIcon.HZ_RATE]?.isActive = true
     }
 
     @SuppressLint("ClickableViewAccessibility")

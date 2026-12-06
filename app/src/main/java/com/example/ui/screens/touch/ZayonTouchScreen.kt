@@ -1,5 +1,8 @@
 package com.example.ui.screens.touch
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,8 +29,8 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.PreferencesRepository
 import com.example.overlay.FloatingOverlayBus
+import com.example.overlay.ZayonFloatingService
 import com.example.shizuku.ShizukuBridge
 import com.example.ui.components.FloatingModMenuControlCard
 import com.example.ui.components.ShizukuControlCard
@@ -65,6 +69,7 @@ import com.example.ui.theme.ZayonEmerald
 import com.example.ui.theme.ZayonMonoStyles
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -83,7 +88,8 @@ fun ZayonTouchScreen(
 
     val clampedX = Math.max(1.0f, Math.min(5.0f, overlayState.sensiX))
     val clampedY = Math.max(1.0f, Math.min(5.0f, overlayState.sensiY))
-    val clampedDrag = Math.max(1.0f, Math.min(3.0f, overlayState.dragBoostIntensity))
+    val dragPercent = overlayState.dragPercent.coerceIn(0, 100)
+    val clampedDrag = Math.max(1.0f, Math.min(3.0f, 1.0f + (dragPercent / 100f) * 2.0f))
 
     fun updateSensi(newX: Float, newY: Float) {
         val sx = Math.max(1.0f, Math.min(5.0f, newX))
@@ -92,10 +98,19 @@ fun ZayonTouchScreen(
         scope.launch { prefs.setSensiXY(sx, sy) }
     }
 
-    fun updateDrag(enabled: Boolean, intensity: Float) {
-        val safeDrag = Math.max(1.0f, Math.min(3.0f, intensity))
-        FloatingOverlayBus.update { it.copy(dragBoostEnabled = enabled, dragBoostIntensity = safeDrag) }
-        scope.launch { prefs.setDragBoostConfig(enabled, safeDrag) }
+    fun updateDragPercent(enabled: Boolean, pct: Int) {
+        val safePct = pct.coerceIn(0, 100)
+        val safeIntensity = 1.0f + (safePct / 100f) * 2.0f
+        val curSize = overlayState.dragCircleSizeDp.coerceIn(60, 220)
+        val curOpacity = overlayState.dragCircleOpacity.coerceIn(10, 100)
+        FloatingOverlayBus.update {
+            it.copy(
+                dragBoostEnabled = enabled && safePct > 0,
+                dragPercent = safePct,
+                dragBoostIntensity = safeIntensity
+            )
+        }
+        scope.launch { prefs.setDragPanelConfig(enabled && safePct > 0, safePct, curSize, curOpacity) }
     }
 
     Box(
@@ -241,7 +256,7 @@ fun ZayonTouchScreen(
                             modifier = Modifier.testTag("touch_sensi_y_slider")
                         )
 
-                        // Modo Drag (Puxar Capa)
+                        // Modo Drag (Puxar Capa) & Ajustes de Drag
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = Color(0xFF0A121C),
@@ -271,14 +286,17 @@ fun ZayonTouchScreen(
                                             color = Color.White
                                         )
                                         Text(
-                                            text = "Acelera o arraste vertical para subir a mira mais rápido.",
+                                            text = "Círculo ${overlayState.dragCircleSizeDp}dp • Opacidade ${overlayState.dragCircleOpacity}%",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     Switch(
                                         checked = overlayState.dragBoostEnabled,
-                                        onCheckedChange = { updateDrag(it, clampedDrag) },
+                                        onCheckedChange = { enabled ->
+                                            val targetPct = if (enabled && dragPercent == 0) 50 else dragPercent
+                                            updateDragPercent(enabled, targetPct)
+                                        },
                                         modifier = Modifier.testTag("touch_drag_boost_switch")
                                     )
                                 }
@@ -287,34 +305,57 @@ fun ZayonTouchScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("Força do Drag (Curva Y)", style = MaterialTheme.typography.bodySmall, color = Color.White)
+                                    Text("DRAG (Curva Y)", style = MaterialTheme.typography.bodySmall, color = Color.White)
                                     Text(
-                                        text = if (overlayState.dragBoostEnabled) String.format("%.2fx", clampedDrag) else "OFF",
+                                        text = if (overlayState.dragBoostEnabled) "$dragPercent%" else "OFF",
                                         style = ZayonMonoStyles.metricSmall,
                                         color = if (overlayState.dragBoostEnabled) ZayonEmerald else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 Slider(
-                                    value = clampedDrag,
-                                    onValueChange = { updateDrag(true, it) },
-                                    valueRange = 1.0f..3.0f,
+                                    value = dragPercent.toFloat(),
+                                    onValueChange = { rawPct -> updateDragPercent(true, rawPct.roundToInt()) },
+                                    valueRange = 0f..100f,
                                     enabled = overlayState.dragBoostEnabled,
                                     modifier = Modifier.testTag("touch_drag_intensity_slider")
                                 )
 
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     listOf(
-                                        "Suave 1.35x" to 1.35f,
-                                        "Capa 1.80x" to 1.80f,
-                                        "Rápido 2.40x" to 2.40f,
-                                        "Máx 3.00x" to 3.00f
-                                    ).forEach { (label, presetVal) ->
+                                        "Suave 25%" to 25,
+                                        "Padrão 50%" to 50,
+                                        "Capa 75%" to 75,
+                                        "Máx 100%" to 100
+                                    ).forEach { (label, presetPct) ->
                                         FilterChip(
-                                            selected = overlayState.dragBoostEnabled && abs(clampedDrag - presetVal) < 0.08f,
-                                            onClick = { updateDrag(true, presetVal) },
+                                            selected = overlayState.dragBoostEnabled && abs(dragPercent - presetPct) <= 3,
+                                            onClick = { updateDragPercent(true, presetPct) },
                                             label = { Text(label) }
                                         )
                                     }
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        if (Settings.canDrawOverlays(context)) {
+                                            ZayonFloatingService.openDragAdjustPanel(context)
+                                        } else {
+                                            val intent = Intent(
+                                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                Uri.parse("package:${context.packageName}")
+                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            runCatching { context.startActivity(intent) }
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(46.dp)
+                                        .testTag("touch_open_drag_adjust_btn")
+                                ) {
+                                    Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Abrir Ajustes de Drag na Tela")
                                 }
                             }
                         }
@@ -358,7 +399,7 @@ fun ZayonTouchScreen(
                             OutlinedButton(
                                 onClick = {
                                     updateSensi(1.0f, 1.0f)
-                                    updateDrag(false, 1.0f)
+                                    updateDragPercent(false, 0)
                                     scope.launch {
                                         val msg = ShizukuBridge.resetSensitivity()
                                         snackbarHostState.showSnackbar(msg)

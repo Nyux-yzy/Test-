@@ -385,6 +385,7 @@ class ZayonSegmentedBarView(
 
 enum class ZayonHexIcon {
     SENSI,
+    DRAG,
     AJUSTES,
     GRAFICOS,
     CROSSHAIR,
@@ -538,6 +539,13 @@ class ZayonHexButtonView(
                     canvas.drawLine(cx - s, cy, cx + s, cy, iconStroke)
                     canvas.drawLine(cx, cy - s, cx, cy + s, iconStroke)
                     canvas.drawCircle(cx, cy, 2.2f * density, iconFill)
+                }
+                ZayonHexIcon.DRAG -> {
+                    // Drag circle with upward swipe arrow
+                    canvas.drawCircle(cx, cy + s * 0.1f, s * 0.78f, iconStroke)
+                    canvas.drawLine(cx, cy + s * 0.48f, cx, cy - s * 0.45f, iconStroke)
+                    canvas.drawLine(cx - s * 0.34f, cy - s * 0.12f, cx, cy - s * 0.48f, iconStroke)
+                    canvas.drawLine(cx + s * 0.34f, cy - s * 0.12f, cx, cy - s * 0.48f, iconStroke)
                 }
                 ZayonHexIcon.AJUSTES -> {
                     // Gear circle + 4 teeth

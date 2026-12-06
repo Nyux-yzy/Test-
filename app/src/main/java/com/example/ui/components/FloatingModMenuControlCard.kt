@@ -68,6 +68,7 @@ import com.example.shizuku.ShizukuBridge
 import com.example.ui.theme.ZayonMonoStyles
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -86,12 +87,18 @@ fun FloatingModMenuControlCard(
         val sy = prefs.sensiY.first()
         val dragOn = prefs.dragBoostEnabled.first()
         val dragVal = prefs.dragBoostIntensity.first()
+        val dragPct = prefs.dragPercent.first()
+        val circleSize = prefs.dragCircleSizeDp.first()
+        val circleOpacity = prefs.dragCircleOpacity.first()
         FloatingOverlayBus.update {
             it.copy(
                 sensiX = sx,
                 sensiY = sy,
                 dragBoostEnabled = dragOn,
-                dragBoostIntensity = dragVal
+                dragBoostIntensity = dragVal,
+                dragPercent = dragPct,
+                dragCircleSizeDp = circleSize,
+                dragCircleOpacity = circleOpacity
             )
         }
     }
@@ -436,6 +443,7 @@ fun FloatingModMenuControlCard(
                     modifier = Modifier.testTag("card_sensi_y_slider")
                 )
 
+                val safeDragPct = overlayState.dragPercent.coerceIn(0, 100)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -443,12 +451,12 @@ fun FloatingModMenuControlCard(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Modo Drag (Puxar Capa)",
+                            text = "Drag (Puxar Capa)",
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = String.format("Força: %.2fx na subida de mira", Math.max(1.0f, Math.min(3.0f, overlayState.dragBoostIntensity))),
+                            text = "DRAG: $safeDragPct% • Círculo ${overlayState.dragCircleSizeDp}dp",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -456,24 +464,59 @@ fun FloatingModMenuControlCard(
                     Switch(
                         checked = overlayState.dragBoostEnabled,
                         onCheckedChange = { enabled ->
-                            val curDrag = Math.max(1.0f, Math.min(3.0f, overlayState.dragBoostIntensity))
-                            FloatingOverlayBus.update { it.copy(dragBoostEnabled = enabled) }
-                            scope.launch { prefs.setDragBoostConfig(enabled, curDrag) }
+                            val pct = if (enabled && safeDragPct == 0) 50 else safeDragPct
+                            val intensity = 1.0f + (pct / 100f) * 2.0f
+                            val sizeDp = overlayState.dragCircleSizeDp.coerceIn(60, 220)
+                            val opacityPct = overlayState.dragCircleOpacity.coerceIn(10, 100)
+                            FloatingOverlayBus.update {
+                                it.copy(
+                                    dragBoostEnabled = enabled && pct > 0,
+                                    dragPercent = pct,
+                                    dragBoostIntensity = intensity
+                                )
+                            }
+                            scope.launch {
+                                prefs.setDragPanelConfig(enabled && pct > 0, pct, sizeDp, opacityPct)
+                            }
                         },
                         modifier = Modifier.testTag("card_drag_boost_switch")
                     )
                 }
                 Slider(
-                    value = Math.max(1.0f, Math.min(3.0f, overlayState.dragBoostIntensity)),
-                    onValueChange = { rawDrag ->
-                        val safeDrag = Math.max(1.0f, Math.min(3.0f, rawDrag))
-                        FloatingOverlayBus.update { it.copy(dragBoostEnabled = true, dragBoostIntensity = safeDrag) }
-                        scope.launch { prefs.setDragBoostConfig(true, safeDrag) }
+                    value = safeDragPct.toFloat(),
+                    onValueChange = { rawPct ->
+                        val pct = rawPct.roundToInt().coerceIn(0, 100)
+                        val intensity = 1.0f + (pct / 100f) * 2.0f
+                        val sizeDp = overlayState.dragCircleSizeDp.coerceIn(60, 220)
+                        val opacityPct = overlayState.dragCircleOpacity.coerceIn(10, 100)
+                        FloatingOverlayBus.update {
+                            it.copy(
+                                dragBoostEnabled = pct > 0,
+                                dragPercent = pct,
+                                dragBoostIntensity = intensity
+                            )
+                        }
+                        scope.launch { prefs.setDragPanelConfig(pct > 0, pct, sizeDp, opacityPct) }
                     },
-                    valueRange = 1.0f..3.0f,
+                    valueRange = 0f..100f,
                     enabled = overlayState.dragBoostEnabled,
                     modifier = Modifier.testTag("card_drag_intensity_slider")
                 )
+
+                if (canDrawOverlays) {
+                    OutlinedButton(
+                        onClick = { ZayonFloatingService.openDragAdjustPanel(context) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .testTag("card_open_drag_panel_button")
+                    ) {
+                        Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Abrir Ajustes de Drag")
+                    }
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

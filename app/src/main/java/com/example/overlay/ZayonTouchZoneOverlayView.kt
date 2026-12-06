@@ -56,6 +56,8 @@ class ZayonTouchZoneOverlayView(
         val pad = 2f * density
         val len = 18f * density
 
+        // A moldura acompanha a área selecionada: tela inteira, metade esquerda ou metade direita.
+        // O tamanho/posição da janela já é calculado pelo serviço conforme areaMode.
         canvas.drawRect(pad, pad, w - pad, h - pad, borderPaint)
 
         // Top-left

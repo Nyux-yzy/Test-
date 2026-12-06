@@ -30,13 +30,13 @@ import kotlin.math.roundToInt
 private const val COL_BG = 0xEE070C12.toInt()
 private const val COL_CARD = 0xFF0E1621.toInt()
 private const val COL_CARD_ACTIVE = 0xFF102A40.toInt()
-private const val COL_CYAN = 0xFF7DD3FC.toInt()
-private const val COL_MINT = 0xFF38BDF8.toInt()
+private const val COL_CYAN = 0xFFFF5BCB.toInt()
+private const val COL_MINT = 0xFFFF8DDA.toInt()
 private const val COL_AMBER = 0xFFFBBF24.toInt()
 private const val COL_CORAL = 0xFFFF4D6D.toInt()
 private const val COL_TEXT = 0xFFF1F5F9.toInt()
 private const val COL_TEXT_DIM = 0xFF94A3B8.toInt()
-private const val COL_BORDER = 0xFF26476A.toInt()
+private const val COL_BORDER = 0xFF71365F.toInt()
 
 enum class BubbleDockEdge {
     LEFT,
@@ -114,6 +114,7 @@ class FloatingModMenuViewBuilder(
     }.getOrNull()
 
     private var activeDrawer: HudDrawerSection? = null
+    private var menuMovementLocked: Boolean = true
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
     // Bubble view refs
@@ -326,8 +327,8 @@ class FloatingModMenuViewBuilder(
         // Main Chamfered Wing HUD (draggable from anywhere on the HUD while keeping hex taps active)
         val wingFrame = ZayonHudWingFrameLayout(context).apply {
             setPadding(dp(14), dp(4), dp(14), dp(14))
-            onHudDragDelta = { dx, dy -> onDragMenu(dx, dy) }
-            onHudDragEnd = { onDragMenuEnd() }
+            onHudDragDelta = { dx, dy -> if (!menuMovementLocked) onDragMenu(dx, dy) }
+            onHudDragEnd = { if (!menuMovementLocked) onDragMenuEnd() }
         }
 
         val wingInnerCol = LinearLayout(context).apply {
@@ -351,6 +352,41 @@ class FloatingModMenuViewBuilder(
         }
         topNotchBar.addView(clockTv)
         wingInnerCol.addView(topNotchBar)
+
+        // Large movement lock placed directly above the function grid.
+        val menuLockButton = TextView(context).apply {
+            gravity = Gravity.CENTER
+            setTextColor(COL_TEXT)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            typeface = spaceFont ?: Typeface.DEFAULT_BOLD
+            setTypeface(typeface, Typeface.BOLD)
+            letterSpacing = 0.06f
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = roundedRect(0xFF35152D.toInt(), COL_CYAN, radiusDp = 12, strokeDp = 1.4f)
+            text = "🔒  MENU TRAVADO  •  TOQUE PARA DESTRAVAR"
+            setOnClickListener {
+                menuMovementLocked = !menuMovementLocked
+                text = if (menuMovementLocked) {
+                    "🔒  MENU TRAVADO  •  TOQUE PARA DESTRAVAR"
+                } else {
+                    "🔓  MENU DESTRAVADO  •  TOQUE PARA TRAVAR"
+                }
+                background = roundedRect(
+                    if (menuMovementLocked) 0xFF35152D.toInt() else 0xFF4A1740.toInt(),
+                    COL_CYAN,
+                    radiusDp = 12,
+                    strokeDp = 1.4f
+                )
+            }
+        }
+        wingInnerCol.addView(menuLockButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(44)
+        ).apply {
+            bottomMargin = dp(8)
+            leftMargin = dp(6)
+            rightMargin = dp(6)
+        })
 
         if (isLandscape) {
             buildLandscapeHudBody(wingInnerCol)
@@ -723,7 +759,7 @@ class FloatingModMenuViewBuilder(
         }
 
         scroll.addView(holder)
-        val maxDrawerHeight = if (isLandscape) dp(125) else dp(195)
+        val maxDrawerHeight = if (isLandscape) dp(230) else dp(310)
         box.addView(scroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             maxDrawerHeight

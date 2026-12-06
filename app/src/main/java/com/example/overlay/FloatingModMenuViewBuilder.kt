@@ -242,52 +242,16 @@ class FloatingModMenuViewBuilder(
         var downRawX = 0f
         var downRawY = 0f
         var lastUsedRawX = 0f
-        var lastUsedRawY = 0f
-        var moved = false
-
+        // Bolha fixa: um toque abre o menu; gestos de arrastar não alteram sua posição.
         bubbleRootFrame.setOnTouchListener { _, event ->
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downRawX = event.rawX
-                    downRawY = event.rawY
-                    lastUsedRawX = event.rawX
-                    lastUsedRawY = event.rawY
-                    moved = false
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    if (!moved && hypot(event.rawX - downRawX, event.rawY - downRawY) > touchSlop) {
-                        moved = true
-                        lastUsedRawX = event.rawX
-                        lastUsedRawY = event.rawY
-                        setBubbleDockState(BubbleDockEdge.FLOATING, isDragging = true)
-                        onDragBubbleStart()
-                    }
-                    if (moved) {
-                        val stepDx = (event.rawX - lastUsedRawX).roundToInt()
-                        val stepDy = (event.rawY - lastUsedRawY).roundToInt()
-                        if (stepDx != 0 || stepDy != 0) {
-                            lastUsedRawX += stepDx
-                            lastUsedRawY += stepDy
-                            onDragBubble(stepDx, stepDy)
-                        }
-                    }
-                    true
-                }
+                MotionEvent.ACTION_DOWN,
+                MotionEvent.ACTION_MOVE -> true
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) {
-                        onTapBubble()
-                    } else {
-                        onDragBubbleEnd()
-                    }
+                    onTapBubble()
                     true
                 }
-                MotionEvent.ACTION_CANCEL -> {
-                    if (moved) {
-                        onDragBubbleEnd()
-                    }
-                    true
-                }
+                MotionEvent.ACTION_CANCEL -> true
                 else -> false
             }
         }

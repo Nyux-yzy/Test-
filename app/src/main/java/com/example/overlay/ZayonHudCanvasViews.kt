@@ -23,17 +23,17 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-internal const val HUD_NAVY_TOP = 0xE60D1E34.toInt()
-internal const val HUD_NAVY_BOTTOM = 0xEE06101E.toInt()
-internal const val HUD_CYAN = 0xFF38BDF8.toInt()
-internal const val HUD_CYAN_BRIGHT = 0xFF00E5FF.toInt()
-internal const val HUD_MINT = 0xFF00FF9D.toInt()
+internal const val HUD_NAVY_TOP = 0xE61A101D.toInt()
+internal const val HUD_NAVY_BOTTOM = 0xEE100A16.toInt()
+internal const val HUD_CYAN = 0xFFFF5BCB.toInt()
+internal const val HUD_CYAN_BRIGHT = 0xFFFF8DDA.toInt()
+internal const val HUD_MINT = 0xFFFFA6E5.toInt()
 internal const val HUD_CORAL = 0xFFFF6B5B.toInt()
 internal const val HUD_AMBER = 0xFFFFB020.toInt()
 internal const val HUD_TEXT = 0xFFF1F5F9.toInt()
 internal const val HUD_TEXT_DIM = 0xFF94A3B8.toInt()
-internal const val HUD_HEX_FILL = 0x8810233B.toInt()
-internal const val HUD_HEX_ACTIVE = 0xAA0C4A6E.toInt()
+internal const val HUD_HEX_FILL = 0x88331A2D.toInt()
+internal const val HUD_HEX_ACTIVE = 0xAA762B61.toInt()
 
 /**
  * Chamfered futuristic Zayon-style translucent HUD panel with raised top clock notch

@@ -149,6 +149,9 @@ class FloatingModMenuViewBuilder(
     private val graphicsScaleButtons = mutableMapOf<Int, TextView>()
     private val touchAreaButtons = mutableMapOf<TouchAreaMode, TextView>()
 
+    private var mainMenuRoot: View? = null
+    private var sensiScreenRoot: View? = null
+
     private lateinit var touchBoostPill: TextView
     private lateinit var focusModePill: TextView
     private lateinit var crispPixelsPill: TextView
@@ -371,97 +374,263 @@ class FloatingModMenuViewBuilder(
         drawerSections.clear()
         activeDrawer = null
 
-        val rootFrame = FrameLayout(context).apply {
-            setBackgroundColor(0x66000000)
+        val rootFrame = FrameLayout(context)
+
+        val mainCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(4), dp(8), dp(4), dp(4))
         }
-        val panel = LinearLayout(context).apply {
+
+        // Main Chamfered Wing HUD (draggable from anywhere on the HUD while keeping hex taps active)
+        val wingFrame = ZayonHudWingFrameLayout(context).apply {
+            setPadding(dp(14), dp(4), dp(14), dp(14))
+            // Locked by default: null disables drag interception so child controls remain clickable.
+            onHudDragDelta = null
+            onHudDragEnd = null
+        }
+
+        val wingInnerCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+
+        // Top Clock Notch (visual drag anchor)
+        val topNotchBar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(2), dp(10), dp(4))
+        }
+        clockTv = TextView(context).apply {
+            text = "◆  ${timeFormat.format(Date())}  ◆"
+            setTextColor(COL_TEXT)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = monoFont ?: Typeface.MONOSPACE
+            setTypeface(typeface, Typeface.BOLD)
+            letterSpacing = 0.08f
+        }
+        topNotchBar.addView(clockTv)
+        wingInnerCol.addView(topNotchBar)
+
+        // Large movement lock placed directly above the function grid.
+        val menuLockButton = TextView(context).apply {
+            gravity = Gravity.CENTER
+            setTextColor(COL_TEXT)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            typeface = spaceFont ?: Typeface.DEFAULT_BOLD
+            setTypeface(typeface, Typeface.BOLD)
+            letterSpacing = 0.06f
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 12, strokeDp = 1.2f)
+            text = "🔒  TRAVADO"
+            setOnClickListener {
+                menuMovementLocked = !menuMovementLocked
+                if (menuMovementLocked) {
+                    wingFrame.onHudDragDelta = null
+                    wingFrame.onHudDragEnd = null
+                } else {
+                    wingFrame.onHudDragDelta = { dx: Int, dy: Int -> onDragMenu(dx, dy) }
+                    wingFrame.onHudDragEnd = { onDragMenuEnd() }
+                }
+                text = if (menuMovementLocked) "🔒  TRAVADO" else "🔓  DESTRAVADO"
+                background = roundedRect(COL_CARD, COL_CYAN, radiusDp = 12, strokeDp = 1.2f)
+            }
+        }
+        wingInnerCol.addView(menuLockButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(44)
+        ).apply {
+            bottomMargin = dp(8)
+            leftMargin = dp(6)
+            rightMargin = dp(6)
+        })
+
+        if (isLandscape) {
+            buildLandscapeHudBody(wingInnerCol)
+        } else {
+            buildPortraitHudBody(wingInnerCol)
+        }
+
+        // Subtle status toast inside bottom of wing
+        quickBannerTv = TextView(context).apply {
+            text = "Zayon Game Space • Toque nos hexágonos"
+            gravity = Gravity.CENTER
+            setTextColor(COL_CYAN)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+            typeface = monoFont ?: Typeface.MONOSPACE
+            setPadding(0, dp(2), 0, 0)
+        }
+        wingInnerCol.addView(quickBannerTv)
+
+        escaleQuickPill = TextView(context).apply {
+            text = "📐 Escala de Resolução"
+            gravity = Gravity.CENTER
+            setTextColor(COL_CYAN)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            typeface = spaceFont ?: Typeface.DEFAULT_BOLD
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 12, strokeDp = 1f)
+            setOnClickListener {
+                toggleDrawer(null)
+                resolutionController?.revertToSaved()
+                onOpenResolutionPanel()
+            }
+        }
+        wingInnerCol.addView(escaleQuickPill, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(4) })
+
+        wingFrame.addView(wingInnerCol)
+        mainCol.addView(wingFrame, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+
+        // Bottom Diamond Grip Handle (drag or tap to toggle drawer / minimize)
+        val diamondRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(2), dp(12), dp(2))
+        }
+
+        brightnessSlider = ZayonSciFiSlider(
+            context = context,
+            isBrightnessIcon = true,
+            monoFont = monoFont,
+            initialProgress = (initialBrightnessRatio * 100f).roundToInt(),
+            onProgressChanged = { pct -> onChangeBrightness(pct / 100f) }
+        )
+        volumeSlider = ZayonSciFiSlider(
+            context = context,
+            isBrightnessIcon = false,
+            monoFont = monoFont,
+            initialProgress = (initialVolumeRatio * 100f).roundToInt(),
+            onProgressChanged = { pct -> onChangeMediaVolume(pct / 100f) }
+        )
+
+        val diamondGrip = TextView(context).apply {
+            text = "❖"
+            gravity = Gravity.CENTER
+            setTextColor(COL_CYAN)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            background = roundedRect(0xFF0A192D.toInt(), COL_CYAN, radiusDp = 8, strokeDp = 1.2f)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+        }
+        attachDragListener(diamondGrip) {
+            if (activeDrawer != null) {
+                toggleDrawer(null)
+            } else {
+                onMinimize()
+            }
+        }
+
+        diamondRow.addView(brightnessSlider, LinearLayout.LayoutParams(0, dp(26), 1f))
+        diamondRow.addView(diamondGrip, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = dp(10); marginEnd = dp(10) })
+        diamondRow.addView(volumeSlider, LinearLayout.LayoutParams(0, dp(26), 1f))
+
+        mainCol.addView(diamondRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+
+        // Expandable Sci-Fi Sub-Drawer (opens when clicking Sensi / Gráficos / Crosshair / Ajustes / Monitor / Áudio)
+        drawerContainer = buildSubDrawer(isLandscape)
+        drawerContainer.visibility = View.GONE
+        mainCol.addView(drawerContainer, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(4) })
+
+        rootFrame.addView(mainCol)
+        mainMenuRoot = mainCol
+
+        val sensiOverlay = FrameLayout(context).apply {
+            setBackgroundColor(0x99000000.toInt())
+            visibility = View.GONE
+        }
+        val sensiPanel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(16), dp(12), dp(16), dp(14))
             background = roundedRect(COL_BG, COL_BORDER, radiusDp = 18, strokeDp = 1.4f)
         }
-        val header = LinearLayout(context).apply {
+        val sensiHeader = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(2), dp(2), dp(10))
         }
-        val titleBlock = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        titleBlock.addView(TextView(context).apply {
-            text = "RECURSO"
-            setTextColor(COL_CYAN)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
-            letterSpacing = 0.22f
-            typeface = monoFont ?: Typeface.MONOSPACE
-        })
-        titleBlock.addView(TextView(context).apply {
+        val sensiTitle = TextView(context).apply {
             text = "SENSIBILIDADE"
             setTextColor(COL_TEXT)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             setTypeface(typeface, Typeface.BOLD)
-            letterSpacing = 0.08f
-        })
-        header.addView(titleBlock, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-
-        val lockButton = TextView(context).apply {
-            gravity = Gravity.CENTER
-            text = if (menuMovementLocked) "🔒  TRAVADO" else "🔓  DESTRAVADO"
-            setTextColor(COL_TEXT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            typeface = monoFont ?: Typeface.MONOSPACE
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 9, strokeDp = 1f)
-            setOnClickListener {
-                menuMovementLocked = !menuMovementLocked
-                text = if (menuMovementLocked) "🔒  TRAVADO" else "🔓  DESTRAVADO"
-                background = roundedRect(COL_CARD, if (menuMovementLocked) COL_BORDER else COL_CYAN, radiusDp = 9, strokeDp = 1f)
-            }
         }
-        header.addView(lockButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
-        header.addView(TextView(context).apply {
-            text = "✕"
+        sensiHeader.addView(sensiTitle, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        sensiHeader.addView(TextView(context).apply {
+            text = "‹ VOLTAR"
             gravity = Gravity.CENTER
-            setTextColor(COL_CORAL)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            typeface = Typeface.DEFAULT_BOLD
-            background = roundedRect(COL_CARD, COL_CORAL, radiusDp = 9, strokeDp = 1.2f)
-            setOnClickListener { onCloseService() }
-        }, LinearLayout.LayoutParams(dp(36), dp(36)))
-        panel.addView(header)
-        panel.addView(View(context).apply { setBackgroundColor(COL_BORDER) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)).apply { bottomMargin = dp(10) })
-
-        val scroll = ScrollView(context).apply {
+            setTextColor(COL_CYAN)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = roundedRect(COL_CARD, COL_CYAN, radiusDp = 9, strokeDp = 1f)
+            setOnClickListener {
+                sensiOverlay.visibility = View.GONE
+                mainCol.visibility = View.VISIBLE
+            }
+        })
+        sensiPanel.addView(sensiHeader)
+        sensiPanel.addView(View(context).apply { setBackgroundColor(COL_BORDER) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)).apply { bottomMargin = dp(10) })
+        val sensiScroll = ScrollView(context).apply {
             isFillViewport = false
             clipToPadding = false
             setPadding(0, dp(2), 0, dp(2))
             overScrollMode = View.OVER_SCROLL_NEVER
         }
-        scroll.addView(buildSensiSection(isLandscape), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
-        panel.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        rootFrame.addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
+        sensiScroll.addView(buildSensiSection(isLandscape), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        sensiPanel.addView(sensiScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        sensiOverlay.addView(sensiPanel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
             gravity = Gravity.CENTER
             setMargins(dp(18), dp(18), dp(18), dp(18))
         })
+        rootFrame.addView(sensiOverlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        sensiScreenRoot = sensiOverlay
 
-        var lastRawX = 0f
-        var lastRawY = 0f
-        header.setOnTouchListener { _, event ->
-            if (menuMovementLocked) return@setOnTouchListener false
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { lastRawX = event.rawX; lastRawY = event.rawY; true }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = (event.rawX - lastRawX).roundToInt()
-                    val dy = (event.rawY - lastRawY).roundToInt()
-                    if (dx != 0 || dy != 0) { onDragMenu(dx, dy); lastRawX = event.rawX; lastRawY = event.rawY }
-                    true
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { onDragMenuEnd(); true }
-                else -> true
-            }
+        // Floating Top-Left Minimize Pill ("—") & Top-Right Coral Close Button ("✕") matching screenshot
+        val minBtn = TextView(context).apply {
+            text = "—"
+            gravity = Gravity.CENTER
+            setTextColor(COL_TEXT)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            background = roundedRect(0xEE102036.toInt(), COL_CYAN, radiusDp = 14, strokeDp = 1.2f)
+            setOnClickListener { onMinimize() }
         }
+        rootFrame.addView(minBtn, FrameLayout.LayoutParams(dp(28), dp(28)).apply {
+            gravity = Gravity.TOP or Gravity.START
+            marginStart = dp(10)
+            topMargin = dp(2)
+        })
+
+        val closeBtn = TextView(context).apply {
+            text = "✕"
+            gravity = Gravity.CENTER
+            setTextColor(COL_CORAL)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.DEFAULT_BOLD
+            background = roundedRect(0xEE2B1018.toInt(), COL_CORAL, radiusDp = 14, strokeDp = 1.4f)
+            setOnClickListener { onCloseService() }
+        }
+        rootFrame.addView(closeBtn, FrameLayout.LayoutParams(dp(28), dp(28)).apply {
+            gravity = Gravity.TOP or Gravity.END
+            marginEnd = dp(10)
+            topMargin = dp(2)
+        })
+
         return rootFrame
     }
 
@@ -1164,6 +1333,12 @@ class FloatingModMenuViewBuilder(
         }
         col.addView(testBtn)
         return col
+    }
+
+    private fun showSensiScreen() {
+        toggleDrawer(null)
+        mainMenuRoot?.visibility = View.GONE
+        sensiScreenRoot?.visibility = View.VISIBLE
     }
 
     private fun toggleDrawer(target: HudDrawerSection?) {

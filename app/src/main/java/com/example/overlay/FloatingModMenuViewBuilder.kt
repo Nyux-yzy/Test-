@@ -367,8 +367,13 @@ class FloatingModMenuViewBuilder(
             text = "🔒  MENU TRAVADO  •  TOQUE PARA MOVER"
             setOnClickListener {
                 menuMovementLocked = !menuMovementLocked
-                wingFrame.onHudDragDelta = if (menuMovementLocked) null else { dx, dy -> onDragMenu(dx, dy) }
-                wingFrame.onHudDragEnd = if (menuMovementLocked) null else { onDragMenuEnd() }
+                if (menuMovementLocked) {
+                    wingFrame.onHudDragDelta = null
+                    wingFrame.onHudDragEnd = null
+                } else {
+                    wingFrame.onHudDragDelta = { dx: Int, dy: Int -> onDragMenu(dx, dy) }
+                    wingFrame.onHudDragEnd = { onDragMenuEnd() }
+                }
                 text = if (menuMovementLocked) {
                     "🔒  MENU TRAVADO  •  TOQUE PARA MOVER"
                 } else {

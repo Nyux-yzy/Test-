@@ -1647,17 +1647,18 @@ class FloatingModMenuViewBuilder(
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(5), 0, dp(2))
         }
         val titleTv = TextView(context).apply {
             text = title
             setTextColor(COL_TEXT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             typeface = bodyFont ?: Typeface.DEFAULT
         }
         val valueTv = TextView(context).apply {
             text = String.format("%.2fx", initialValue)
             setTextColor(accentColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             typeface = monoFont ?: Typeface.MONOSPACE
             setTypeface(typeface, Typeface.BOLD)
         }
@@ -1670,6 +1671,8 @@ class FloatingModMenuViewBuilder(
         val seekBar = SeekBar(context).apply {
             max = maxProg
             progress = ((clampedInit - 1.0f) * 100f).roundToInt().coerceIn(0, maxProg)
+            progressTintList = android.content.res.ColorStateList.valueOf(accentColor)
+            thumbTintList = android.content.res.ColorStateList.valueOf(COL_TEXT)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser) {
@@ -1682,10 +1685,31 @@ class FloatingModMenuViewBuilder(
                 override fun onStopTrackingTouch(sb: SeekBar?) {}
             })
         }
-        parent.addView(seekBar, LinearLayout.LayoutParams(
+
+        val sliderRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fun stepButton(label: String, delta: Float): TextView = TextView(context).apply {
+            text = label
+            gravity = Gravity.CENTER
+            setTextColor(accentColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            typeface = bodyFont ?: Typeface.DEFAULT_BOLD
+            setTypeface(typeface, Typeface.BOLD)
+            background = roundedRect(COL_BG, COL_BORDER, radiusDp = 8, strokeDp = 1f)
+            setOnClickListener {
+                val current = 1.0f + seekBar.progress / 100f
+                onChanged((current + delta).coerceIn(1.0f, maxScale))
+            }
+        }
+        sliderRow.addView(stepButton("−", -0.1f), LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(6) })
+        sliderRow.addView(seekBar, LinearLayout.LayoutParams(0, dp(38), 1f))
+        sliderRow.addView(stepButton("+", 0.1f), LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(6) })
+        parent.addView(sliderRow, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(4) })
+        ).apply { bottomMargin = dp(8) })
         return valueTv to seekBar
     }
 

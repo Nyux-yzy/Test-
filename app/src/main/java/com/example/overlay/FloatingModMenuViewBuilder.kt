@@ -23,6 +23,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 private const val COL_BG = 0xEE070C12.toInt()
@@ -36,6 +37,13 @@ private const val COL_TEXT = 0xFFF1F5F9.toInt()
 private const val COL_TEXT_DIM = 0xFF94A3B8.toInt()
 private const val COL_BORDER = 0xFF26476A.toInt()
 
+enum class BubbleDockEdge {
+    LEFT,
+    RIGHT,
+    TOP,
+    FLOATING
+}
+
 private enum class HudDrawerSection(val title: String) {
     SENSI("Sensibilidade X / Y"),
     GRAFICOS("Gráficos Reduzidos (Shizuku)"),
@@ -47,9 +55,12 @@ private enum class HudDrawerSection(val title: String) {
 
 class FloatingModMenuViewBuilder(
     private val context: Context,
+    private val onDragBubbleStart: () -> Unit,
     private val onDragBubble: (dx: Int, dy: Int) -> Unit,
+    private val onDragBubbleEnd: () -> Unit,
     private val onTapBubble: () -> Unit,
     private val onDragMenu: (dx: Int, dy: Int) -> Unit,
+    private val onDragMenuEnd: () -> Unit,
     private val onMinimize: () -> Unit,
     private val onCloseService: () -> Unit,
     private val onBoostRequested: () -> Unit,
@@ -62,6 +73,8 @@ class FloatingModMenuViewBuilder(
     private val onSelectCrosshairColor: (CrosshairColorOption) -> Unit,
     private val onChangeCrosshairSize: (Float) -> Unit,
     private val onChangeSensiXY: (Float, Float) -> Unit,
+    private val onToggleDragBoost: (Boolean) -> Unit,
+    private val onChangeDragIntensity: (Float) -> Unit,
     private val onApplyShizukuSensi: () -> Unit,
     private val onResetShizukuSensi: () -> Unit,
     private val onSelectReducedGraphics: (Float) -> Unit,
@@ -91,7 +104,11 @@ class FloatingModMenuViewBuilder(
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
     // Bubble view refs
+    private lateinit var bubbleRootFrame: FrameLayout
+    private lateinit var bubbleContentRow: LinearLayout
+    private lateinit var bubbleEdgeBar: View
     private lateinit var bubbleFpsTv: TextView
+    private var currentDockEdge: BubbleDockEdge = BubbleDockEdge.LEFT
 
     // Wing HUD refs
     private lateinit var clockTv: TextView
@@ -125,6 +142,9 @@ class FloatingModMenuViewBuilder(
     private lateinit var forceGpuPill: TextView
     private lateinit var shizukuAuthBtn: TextView
     private lateinit var crosshairPill: TextView
+    private lateinit var dragBoostPill: TextView
+    private lateinit var dragIntensityValueTv: TextView
+    private lateinit var dragIntensitySeekBar: SeekBar
     private lateinit var sensiXValueTv: TextView
     private lateinit var sensiYValueTv: TextView
     private lateinit var sensiXSeekBar: SeekBar
@@ -137,82 +157,185 @@ class FloatingModMenuViewBuilder(
 
     @SuppressLint("ClickableViewAccessibility")
     fun createBubbleView(): View {
-        val root = LinearLayout(context).apply {
+        bubbleRootFrame = FrameLayout(context).apply {
+            elevation = dp(8).toFloat()
+        }
+
+        bubbleContentRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(6), dp(10), dp(6))
-            background = roundedRect(COL_BG, COL_CYAN, radiusDp = 28, strokeDp = 1.5f)
-            elevation = dp(8).toFloat()
+            setPadding(dp(8), dp(5), dp(10), dp(5))
         }
 
         val iconView = ImageView(context).apply {
             setImageResource(R.drawable.ic_zayon_fg_1796507991511)
             scaleType = ImageView.ScaleType.CENTER_CROP
             clipToOutline = true
-            background = roundedRect(0xFF080B12.toInt(), COL_CYAN, radiusDp = 18, strokeDp = 1f)
+            background = roundedRect(0xFF080B12.toInt(), COL_CYAN, radiusDp = 16, strokeDp = 1f)
         }
-        root.addView(iconView, LinearLayout.LayoutParams(dp(34), dp(34)))
+        bubbleContentRow.addView(iconView, LinearLayout.LayoutParams(dp(30), dp(30)))
 
         val textCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), 0, dp(2), 0)
+            setPadding(dp(7), 0, dp(2), 0)
         }
         val titleTv = TextView(context).apply {
             text = "ZAYON"
             setTextColor(COL_CYAN)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             setTypeface(typeface, Typeface.BOLD)
+            letterSpacing = 0.06f
         }
         bubbleFpsTv = TextView(context).apply {
             text = "60 FPS"
             setTextColor(COL_MINT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             typeface = monoFont ?: Typeface.MONOSPACE
             setTypeface(typeface, Typeface.BOLD)
         }
         textCol.addView(titleTv)
         textCol.addView(bubbleFpsTv)
-        root.addView(textCol)
+        bubbleContentRow.addView(textCol)
+
+        bubbleRootFrame.addView(
+            bubbleContentRow,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        bubbleEdgeBar = View(context).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 2f * density
+                setColor(COL_CYAN)
+            }
+        }
+        bubbleRootFrame.addView(
+            bubbleEdgeBar,
+            FrameLayout.LayoutParams(dp(3), dp(22)).apply {
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            }
+        )
+
+        setBubbleDockState(BubbleDockEdge.LEFT, isDragging = false)
 
         val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
         var downRawX = 0f
         var downRawY = 0f
-        var lastRawX = 0f
-        var lastRawY = 0f
+        var lastUsedRawX = 0f
+        var lastUsedRawY = 0f
         var moved = false
 
-        root.setOnTouchListener { _, event ->
+        bubbleRootFrame.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downRawX = event.rawX
                     downRawY = event.rawY
-                    lastRawX = event.rawX
-                    lastRawY = event.rawY
+                    lastUsedRawX = event.rawX
+                    lastUsedRawY = event.rawY
                     moved = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val totalDx = event.rawX - downRawX
-                    val totalDy = event.rawY - downRawY
-                    if (abs(totalDx) > touchSlop || abs(totalDy) > touchSlop) {
+                    if (!moved && hypot(event.rawX - downRawX, event.rawY - downRawY) > touchSlop) {
                         moved = true
+                        lastUsedRawX = event.rawX
+                        lastUsedRawY = event.rawY
+                        setBubbleDockState(BubbleDockEdge.FLOATING, isDragging = true)
+                        onDragBubbleStart()
                     }
-                    val stepDx = (event.rawX - lastRawX).roundToInt()
-                    val stepDy = (event.rawY - lastRawY).roundToInt()
-                    lastRawX = event.rawX
-                    lastRawY = event.rawY
-                    if (moved) onDragBubble(stepDx, stepDy)
+                    if (moved) {
+                        val stepDx = (event.rawX - lastUsedRawX).roundToInt()
+                        val stepDy = (event.rawY - lastUsedRawY).roundToInt()
+                        if (stepDx != 0 || stepDy != 0) {
+                            lastUsedRawX += stepDx
+                            lastUsedRawY += stepDy
+                            onDragBubble(stepDx, stepDy)
+                        }
+                    }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) onTapBubble()
+                    if (!moved) {
+                        onTapBubble()
+                    } else {
+                        onDragBubbleEnd()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    if (moved) {
+                        onDragBubbleEnd()
+                    }
                     true
                 }
                 else -> false
             }
         }
-        return root
+        return bubbleRootFrame
+    }
+
+    fun setBubbleDockState(edge: BubbleDockEdge, isDragging: Boolean) {
+        if (!::bubbleRootFrame.isInitialized) return
+        currentDockEdge = edge
+        val r = 24f * density
+        val rSmall = 6f * density
+        val radii = when (edge) {
+            BubbleDockEdge.LEFT -> floatArrayOf(rSmall, rSmall, r, r, r, r, rSmall, rSmall)
+            BubbleDockEdge.RIGHT -> floatArrayOf(r, r, rSmall, rSmall, rSmall, rSmall, r, r)
+            BubbleDockEdge.TOP -> floatArrayOf(rSmall, rSmall, rSmall, rSmall, r, r, r, r)
+            BubbleDockEdge.FLOATING -> floatArrayOf(r, r, r, r, r, r, r, r)
+        }
+        val bg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadii = radii
+            setColor(if (isDragging) 0xF50B1420.toInt() else 0xDD070C12.toInt())
+            setStroke((1.3f * density).roundToInt().coerceAtLeast(1), if (isDragging) 0xFF38BDF8.toInt() else COL_CYAN)
+        }
+        bubbleContentRow.background = bg
+
+        when (edge) {
+            BubbleDockEdge.LEFT -> {
+                bubbleContentRow.setPadding(dp(10), dp(5), dp(10), dp(5))
+                bubbleEdgeBar.visibility = View.VISIBLE
+                bubbleEdgeBar.layoutParams = FrameLayout.LayoutParams(dp(3), dp(22)).apply {
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    marginStart = dp(2)
+                }
+            }
+            BubbleDockEdge.RIGHT -> {
+                bubbleContentRow.setPadding(dp(10), dp(5), dp(10), dp(5))
+                bubbleEdgeBar.visibility = View.VISIBLE
+                bubbleEdgeBar.layoutParams = FrameLayout.LayoutParams(dp(3), dp(22)).apply {
+                    gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                    marginEnd = dp(2)
+                }
+            }
+            BubbleDockEdge.TOP -> {
+                bubbleContentRow.setPadding(dp(10), dp(6), dp(10), dp(5))
+                bubbleEdgeBar.visibility = View.VISIBLE
+                bubbleEdgeBar.layoutParams = FrameLayout.LayoutParams(dp(28), dp(3)).apply {
+                    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    topMargin = dp(2)
+                }
+            }
+            BubbleDockEdge.FLOATING -> {
+                bubbleContentRow.setPadding(dp(9), dp(6), dp(11), dp(6))
+                bubbleEdgeBar.visibility = View.GONE
+            }
+        }
+
+        val targetScale = if (isDragging) 1.06f else 1.0f
+        val targetAlpha = if (isDragging) 1.0f else 0.90f
+        bubbleRootFrame.animate()
+            .scaleX(targetScale)
+            .scaleY(targetScale)
+            .alpha(targetAlpha)
+            .setDuration(110L)
+            .start()
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -233,9 +356,11 @@ class FloatingModMenuViewBuilder(
             setPadding(dp(4), dp(8), dp(4), dp(4))
         }
 
-        // Main Chamfered Wing HUD
+        // Main Chamfered Wing HUD (draggable from anywhere on the HUD while keeping hex taps active)
         val wingFrame = ZayonHudWingFrameLayout(context).apply {
             setPadding(dp(14), dp(4), dp(14), dp(14))
+            onHudDragDelta = { dx, dy -> onDragMenu(dx, dy) }
+            onHudDragEnd = { onDragMenuEnd() }
         }
 
         val wingInnerCol = LinearLayout(context).apply {
@@ -243,11 +368,11 @@ class FloatingModMenuViewBuilder(
             gravity = Gravity.CENTER_HORIZONTAL
         }
 
-        // Top Clock Notch (draggable to reposition HUD)
+        // Top Clock Notch (visual drag anchor)
         val topNotchBar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(2), dp(8), dp(4))
+            setPadding(dp(10), dp(2), dp(10), dp(4))
         }
         clockTv = TextView(context).apply {
             text = "◆  ${timeFormat.format(Date())}  ◆"
@@ -258,7 +383,6 @@ class FloatingModMenuViewBuilder(
             letterSpacing = 0.08f
         }
         topNotchBar.addView(clockTv)
-        attachDragListener(topNotchBar)
         wingInnerCol.addView(topNotchBar)
 
         if (isLandscape) {
@@ -313,15 +437,14 @@ class FloatingModMenuViewBuilder(
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             background = roundedRect(0xFF0A192D.toInt(), COL_CYAN, radiusDp = 8, strokeDp = 1.2f)
             setPadding(dp(10), dp(4), dp(10), dp(4))
-            setOnClickListener {
-                if (activeDrawer != null) {
-                    toggleDrawer(null)
-                } else {
-                    onMinimize()
-                }
+        }
+        attachDragListener(diamondGrip) {
+            if (activeDrawer != null) {
+                toggleDrawer(null)
+            } else {
+                onMinimize()
             }
         }
-        attachDragListener(diamondGrip)
 
         diamondRow.addView(brightnessSlider, LinearLayout.LayoutParams(0, dp(26), 1f))
         diamondRow.addView(diamondGrip, LinearLayout.LayoutParams(
@@ -435,7 +558,6 @@ class FloatingModMenuViewBuilder(
         barsRow.addView(ramBarView, LinearLayout.LayoutParams(dp(64), dp(24)).apply { marginEnd = dp(8) })
         barsRow.addView(cpuBarView, LinearLayout.LayoutParams(dp(64), dp(24)))
         centerCol.addView(barsRow)
-        attachDragListener(centerCol)
 
         row.addView(centerCol, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -502,7 +624,6 @@ class FloatingModMenuViewBuilder(
         barsCol.addView(ramBarView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(26)).apply { bottomMargin = dp(8) })
         barsCol.addView(cpuBarView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(26)))
         topRow.addView(barsCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        attachDragListener(topRow)
         parent.addView(topRow)
 
         // Compact 4x3 Hex Grid for portrait width
@@ -673,6 +794,15 @@ class FloatingModMenuViewBuilder(
         }
         sensiYValueTv = yTv
         sensiYSeekBar = yBar
+
+        dragBoostPill = addToggleRow(col, "Modo Drag (Puxar Capa)", true) {
+            onToggleDragBoost(!FloatingOverlayBus.state.value.dragBoostEnabled)
+        }
+        val (dTv, dBar) = addSensiSliderRow(col, "Força do Drag (Curva Y)", COL_AMBER, 1.65f, maxScale = 3.0f) { newDrag ->
+            onChangeDragIntensity(newDrag)
+        }
+        dragIntensityValueTv = dTv
+        dragIntensitySeekBar = dBar
 
         val actionsRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val applyBtn = TextView(context).apply {
@@ -1108,6 +1238,14 @@ class FloatingModMenuViewBuilder(
             if (sensiXSeekBar.progress != targetXProg) sensiXSeekBar.progress = targetXProg
             if (sensiYSeekBar.progress != targetYProg) sensiYSeekBar.progress = targetYProg
         }
+
+        if (::dragBoostPill.isInitialized && ::dragIntensitySeekBar.isInitialized) {
+            updateTogglePill(dragBoostPill, state.dragBoostEnabled)
+            val clampedDrag = Math.max(1.0f, Math.min(3.0f, state.dragBoostIntensity))
+            dragIntensityValueTv.text = String.format("%.2fx", clampedDrag)
+            val targetDragProg = ((clampedDrag - 1.0f) * 100f).roundToInt().coerceIn(0, 200)
+            if (dragIntensitySeekBar.progress != targetDragProg) dragIntensitySeekBar.progress = targetDragProg
+        }
     }
 
     private fun refreshHexActiveStates(state: FloatingOverlayState) {
@@ -1138,22 +1276,53 @@ class FloatingModMenuViewBuilder(
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun attachDragListener(target: View) {
-        var lastRawX = 0f
-        var lastRawY = 0f
+    private fun attachDragListener(target: View, onClick: (() -> Unit)? = null) {
+        val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+        var downRawX = 0f
+        var downRawY = 0f
+        var lastUsedRawX = 0f
+        var lastUsedRawY = 0f
+        var moved = false
+
         target.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    lastRawX = event.rawX
-                    lastRawY = event.rawY
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    lastUsedRawX = event.rawX
+                    lastUsedRawY = event.rawY
+                    moved = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = (event.rawX - lastRawX).roundToInt()
-                    val dy = (event.rawY - lastRawY).roundToInt()
-                    lastRawX = event.rawX
-                    lastRawY = event.rawY
-                    onDragMenu(dx, dy)
+                    if (!moved && hypot(event.rawX - downRawX, event.rawY - downRawY) > touchSlop) {
+                        moved = true
+                        lastUsedRawX = event.rawX
+                        lastUsedRawY = event.rawY
+                    }
+                    if (moved) {
+                        val dx = (event.rawX - lastUsedRawX).roundToInt()
+                        val dy = (event.rawY - lastUsedRawY).roundToInt()
+                        if (dx != 0 || dy != 0) {
+                            lastUsedRawX += dx
+                            lastUsedRawY += dy
+                            onDragMenu(dx, dy)
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) {
+                        onClick?.invoke()
+                    } else {
+                        onDragMenuEnd()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    if (moved) {
+                        onDragMenuEnd()
+                    }
                     true
                 }
                 else -> false
@@ -1166,6 +1335,7 @@ class FloatingModMenuViewBuilder(
         title: String,
         accentColor: Int,
         initialValue: Float,
+        maxScale: Float = 5.0f,
         onChanged: (Float) -> Unit
     ): Pair<TextView, SeekBar> {
         val header = LinearLayout(context).apply {
@@ -1189,14 +1359,15 @@ class FloatingModMenuViewBuilder(
         header.addView(valueTv)
         parent.addView(header)
 
-        val clampedInit = Math.max(1.0f, Math.min(5.0f, initialValue))
+        val clampedInit = Math.max(1.0f, Math.min(maxScale, initialValue))
+        val maxProg = ((maxScale - 1.0f) * 100f).roundToInt().coerceAtLeast(100)
         val seekBar = SeekBar(context).apply {
-            max = 400
-            progress = ((clampedInit - 1.0f) * 100f).roundToInt().coerceIn(0, 400)
+            max = maxProg
+            progress = ((clampedInit - 1.0f) * 100f).roundToInt().coerceIn(0, maxProg)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser) {
-                        val value = Math.max(1.0f, Math.min(5.0f, 1.0f + (progress / 100f)))
+                        val value = Math.max(1.0f, Math.min(maxScale, 1.0f + (progress / 100f)))
                         valueTv.text = String.format("%.2fx", value)
                         onChanged(value)
                     }

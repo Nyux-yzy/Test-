@@ -36,6 +36,8 @@ class PreferencesRepository(private val context: Context) {
         val BOOST_COUNT = intPreferencesKey("boost_count")
         val SENSI_X = floatPreferencesKey("sensi_x")
         val SENSI_Y = floatPreferencesKey("sensi_y")
+        val DRAG_BOOST_ENABLED = booleanPreferencesKey("drag_boost_enabled")
+        val DRAG_BOOST_INTENSITY = floatPreferencesKey("drag_boost_intensity")
         val REDUCED_GRAPHICS_SCALE = floatPreferencesKey("reduced_graphics_scale")
         val AUTO_GAME_SPACE_MODE = booleanPreferencesKey("auto_game_space_mode")
         val AUTO_EXPAND_ON_GAME_OPEN = booleanPreferencesKey("auto_expand_on_game_open")
@@ -94,6 +96,14 @@ class PreferencesRepository(private val context: Context) {
 
     val sensiY: Flow<Float> = context.zayonDataStore.data.map { prefs ->
         prefs[Keys.SENSI_Y] ?: 1.45f
+    }
+
+    val dragBoostEnabled: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.DRAG_BOOST_ENABLED] ?: true
+    }
+
+    val dragBoostIntensity: Flow<Float> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.DRAG_BOOST_INTENSITY] ?: 1.65f
     }
 
     val reducedGraphicsScale: Flow<Float> = context.zayonDataStore.data.map { prefs ->
@@ -168,6 +178,13 @@ class PreferencesRepository(private val context: Context) {
         context.zayonDataStore.edit {
             it[Keys.SENSI_X] = Math.max(1.0f, Math.min(5.0f, x))
             it[Keys.SENSI_Y] = Math.max(1.0f, Math.min(5.0f, y))
+        }
+    }
+
+    suspend fun setDragBoostConfig(enabled: Boolean, intensity: Float) {
+        context.zayonDataStore.edit {
+            it[Keys.DRAG_BOOST_ENABLED] = enabled
+            it[Keys.DRAG_BOOST_INTENSITY] = Math.max(1.0f, Math.min(3.0f, intensity))
         }
     }
 

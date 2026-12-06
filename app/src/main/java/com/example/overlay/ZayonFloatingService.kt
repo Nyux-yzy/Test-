@@ -1,5 +1,6 @@
 package com.example.overlay
 
+import android.animation.ValueAnimator
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -18,6 +19,7 @@ import android.view.Choreographer
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import androidx.core.app.NotificationCompat
 import com.example.MainActivity
 import com.example.R
@@ -120,6 +122,9 @@ class ZayonFloatingService : Service() {
     private var lastDetectedGamePackage: String? = null
     private var currentIsLandscape: Boolean = false
     private var brightnessPromptShown: Boolean = false
+    private var bubbleSnapAnimator: ValueAnimator? = null
+    private var menuSnapAnimator: ValueAnimator? = null
+    private var lastDockedEdge: BubbleDockEdge = BubbleDockEdge.LEFT
 
     private val frameCallback = object : Choreographer.FrameCallback {
         private var lastFrameNs = 0L
@@ -163,6 +168,8 @@ class ZayonFloatingService : Service() {
         serviceScope.launch {
             val savedX = preferencesRepository.sensiX.first()
             val savedY = preferencesRepository.sensiY.first()
+            val savedDragEnabled = preferencesRepository.dragBoostEnabled.first()
+            val savedDragIntensity = preferencesRepository.dragBoostIntensity.first()
             val savedScale = preferencesRepository.reducedGraphicsScale.first()
             val texConfig = preferencesRepository.texturaLeveConfig.first()
             val autoMode = preferencesRepository.autoGameSpaceMode.first()
@@ -178,6 +185,8 @@ class ZayonFloatingService : Service() {
                 cur.copy(
                     sensiX = savedX,
                     sensiY = savedY,
+                    dragBoostEnabled = savedDragEnabled,
+                    dragBoostIntensity = savedDragIntensity,
                     reducedGraphicsScale = savedScale,
                     texturaCrispPixels = texConfig.crispPixels,
                     texturaSteppedDistance = texConfig.steppedDistance,
@@ -428,22 +437,38 @@ class ZayonFloatingService : Service() {
         val density = resources.displayMetrics.density
         viewBuilder = FloatingModMenuViewBuilder(
             context = this,
+            onDragBubbleStart = {
+                bubbleSnapAnimator?.cancel()
+            },
             onDragBubble = { dx, dy ->
                 val params = bubbleParams ?: return@FloatingModMenuViewBuilder
                 val view = bubbleView ?: return@FloatingModMenuViewBuilder
-                params.x += dx
-                params.y += dy
+                val dm = resources.displayMetrics
+                val viewW = view.width.takeIf { it > 0 } ?: (110 * density).roundToInt()
+                val viewH = view.height.takeIf { it > 0 } ?: (42 * density).roundToInt()
+                val maxX = (dm.widthPixels - viewW).coerceAtLeast(0)
+                val maxY = (dm.heightPixels - viewH).coerceAtLeast(0)
+                params.x = (params.x + dx).coerceIn(0, maxX)
+                params.y = (params.y + dy).coerceIn(0, maxY)
                 runCatching { windowManager.updateViewLayout(view, params) }
+            },
+            onDragBubbleEnd = {
+                snapBubbleToNearestEdge()
             },
             onTapBubble = {
                 FloatingOverlayBus.update { it.copy(isMenuExpanded = true) }
             },
             onDragMenu = { dx, dy ->
+                menuSnapAnimator?.cancel()
                 val params = menuParams ?: return@FloatingModMenuViewBuilder
                 val view = menuView ?: return@FloatingModMenuViewBuilder
-                params.x += dx
-                params.y += dy
+                val (minX, maxX, minY, maxY) = computeMenuDragBounds(view, extraAllowancePx = (24 * density).roundToInt())
+                params.x = (params.x + dx).coerceIn(minX, maxX)
+                params.y = (params.y + dy).coerceIn(minY, maxY)
                 runCatching { windowManager.updateViewLayout(view, params) }
+            },
+            onDragMenuEnd = {
+                settleMenuIntoSafeBounds()
             },
             onMinimize = {
                 FloatingOverlayBus.update { it.copy(isMenuExpanded = false) }
@@ -516,10 +541,31 @@ class ZayonFloatingService : Service() {
                     preferencesRepository.setSensiXY(clampedX, clampedY)
                 }
             },
+            onToggleDragBoost = { enabled ->
+                val curIntensity = FloatingOverlayBus.state.value.dragBoostIntensity
+                FloatingOverlayBus.update { it.copy(dragBoostEnabled = enabled) }
+                serviceScope.launch {
+                    preferencesRepository.setDragBoostConfig(enabled, curIntensity)
+                }
+            },
+            onChangeDragIntensity = { intensity ->
+                val clamped = Math.max(1.0f, Math.min(3.0f, intensity))
+                val curEnabled = FloatingOverlayBus.state.value.dragBoostEnabled
+                FloatingOverlayBus.update { it.copy(dragBoostIntensity = clamped) }
+                serviceScope.launch {
+                    preferencesRepository.setDragBoostConfig(curEnabled, clamped)
+                }
+            },
             onApplyShizukuSensi = {
                 serviceScope.launch {
                     val cur = FloatingOverlayBus.state.value
-                    val msg = ShizukuBridge.applyHighSensitivity(cur.sensiX, cur.sensiY, cur.touchBoostEnabled)
+                    val msg = ShizukuBridge.applyDragCurve(
+                        sensiX = cur.sensiX,
+                        sensiY = cur.sensiY,
+                        dragEnabled = cur.dragBoostEnabled,
+                        dragIntensity = cur.dragBoostIntensity,
+                        touchBoost = cur.touchBoostEnabled
+                    )
                     lastBoostBanner = msg
                     viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
                 }
@@ -535,6 +581,8 @@ class ZayonFloatingService : Service() {
                         it.copy(
                             sensiX = 1.0f,
                             sensiY = 1.0f,
+                            dragBoostEnabled = false,
+                            dragBoostIntensity = 1.0f,
                             reducedGraphicsScale = 1.0f,
                             texturaCrispPixels = false,
                             texturaSteppedDistance = false,
@@ -543,6 +591,7 @@ class ZayonFloatingService : Service() {
                         )
                     }
                     preferencesRepository.setSensiXY(1.0f, 1.0f)
+                    preferencesRepository.setDragBoostConfig(false, 1.0f)
                     preferencesRepository.setTexturaLeveConfig(
                         TexturaLeveConfig(
                             enabled = false,
@@ -825,19 +874,136 @@ class ZayonFloatingService : Service() {
             ?: AudioPresetType.FOOTSTEPS.bandLevels
     }
 
+    private fun snapBubbleToNearestEdge() {
+        val params = bubbleParams ?: return
+        val view = bubbleView ?: return
+        val dm = resources.displayMetrics
+        val density = dm.density
+        val viewW = view.width.takeIf { it > 0 } ?: (110 * density).roundToInt()
+        val viewH = view.height.takeIf { it > 0 } ?: (42 * density).roundToInt()
+        val maxX = (dm.widthPixels - viewW).coerceAtLeast(0)
+        val safeMarginY = (12 * density).roundToInt()
+        val maxY = (dm.heightPixels - viewH - safeMarginY).coerceAtLeast(safeMarginY)
+
+        val centerX = params.x + viewW / 2f
+        val topSnapZoneY = (44 * density)
+        val isTopCenter = params.y <= topSnapZoneY &&
+            centerX >= dm.widthPixels * 0.25f &&
+            centerX <= dm.widthPixels * 0.75f
+
+        val targetEdge: BubbleDockEdge
+        val targetX: Int
+        val targetY: Int
+        if (isTopCenter) {
+            targetEdge = BubbleDockEdge.TOP
+            targetX = ((dm.widthPixels - viewW) / 2).coerceIn(0, maxX)
+            targetY = 0
+        } else if (centerX < dm.widthPixels / 2f) {
+            targetEdge = BubbleDockEdge.LEFT
+            targetX = 0
+            targetY = params.y.coerceIn(safeMarginY, maxY)
+        } else {
+            targetEdge = BubbleDockEdge.RIGHT
+            targetX = maxX
+            targetY = params.y.coerceIn(safeMarginY, maxY)
+        }
+
+        lastDockedEdge = targetEdge
+        val startX = params.x
+        val startY = params.y
+        bubbleSnapAnimator?.cancel()
+        bubbleSnapAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 220L
+            interpolator = DecelerateInterpolator(1.6f)
+            addUpdateListener { anim ->
+                val f = anim.animatedValue as Float
+                params.x = (startX + (targetX - startX) * f).roundToInt()
+                params.y = (startY + (targetY - startY) * f).roundToInt()
+                runCatching { windowManager.updateViewLayout(view, params) }
+            }
+            start()
+        }
+        viewBuilder.setBubbleDockState(targetEdge, isDragging = false)
+    }
+
+    private fun reDockBubbleAfterRotation() {
+        val params = bubbleParams ?: return
+        val view = bubbleView ?: return
+        val dm = resources.displayMetrics
+        val density = dm.density
+        val viewW = view.width.takeIf { it > 0 } ?: (110 * density).roundToInt()
+        val viewH = view.height.takeIf { it > 0 } ?: (42 * density).roundToInt()
+        val maxX = (dm.widthPixels - viewW).coerceAtLeast(0)
+        val safeMarginY = (12 * density).roundToInt()
+        val maxY = (dm.heightPixels - viewH - safeMarginY).coerceAtLeast(safeMarginY)
+
+        when (lastDockedEdge) {
+            BubbleDockEdge.TOP -> {
+                params.x = ((dm.widthPixels - viewW) / 2).coerceIn(0, maxX)
+                params.y = 0
+            }
+            BubbleDockEdge.RIGHT -> {
+                params.x = maxX
+                params.y = params.y.coerceIn(safeMarginY, maxY)
+            }
+            else -> {
+                params.x = 0
+                params.y = params.y.coerceIn(safeMarginY, maxY)
+            }
+        }
+        runCatching { windowManager.updateViewLayout(view, params) }
+        viewBuilder.setBubbleDockState(lastDockedEdge, isDragging = false)
+    }
+
+    private fun computeMenuDragBounds(view: View, extraAllowancePx: Int = 0): IntArray {
+        val dm = resources.displayMetrics
+        val density = dm.density
+        val viewW = view.width.takeIf { it > 0 } ?: computeMenuWidthPx(currentIsLandscape)
+        val viewH = view.height.takeIf { it > 0 } ?: (260 * density).roundToInt()
+        val halfSpareX = ((dm.widthPixels - viewW) / 2).coerceAtLeast(0) + extraAllowancePx
+        val halfSpareY = ((dm.heightPixels - viewH) / 2).coerceAtLeast(0) + extraAllowancePx
+        return intArrayOf(-halfSpareX, halfSpareX, -halfSpareY, halfSpareY)
+    }
+
+    private fun settleMenuIntoSafeBounds() {
+        val params = menuParams ?: return
+        val view = menuView ?: return
+        val bounds = computeMenuDragBounds(view, extraAllowancePx = 0)
+        val targetX = params.x.coerceIn(bounds[0], bounds[1])
+        val targetY = params.y.coerceIn(bounds[2], bounds[3])
+        if (targetX == params.x && targetY == params.y) return
+
+        val startX = params.x
+        val startY = params.y
+        menuSnapAnimator?.cancel()
+        menuSnapAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 180L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                val f = anim.animatedValue as Float
+                params.x = (startX + (targetX - startX) * f).roundToInt()
+                params.y = (startY + (targetY - startY) * f).roundToInt()
+                runCatching { windowManager.updateViewLayout(view, params) }
+            }
+            start()
+        }
+    }
+
     private fun ensureWindowsCreated() {
         val density = resources.displayMetrics.density
         if (bubbleView == null) {
             bubbleView = viewBuilder.createBubbleView()
+            lastDockedEdge = BubbleDockEdge.LEFT
             bubbleParams = createOverlayLayoutParams(
                 width = WindowManager.LayoutParams.WRAP_CONTENT,
                 height = WindowManager.LayoutParams.WRAP_CONTENT,
                 gravity = Gravity.TOP or Gravity.START,
-                x = (16 * density).roundToInt(),
+                x = 0,
                 y = (140 * density).roundToInt(),
                 touchable = true
             )
             runCatching { windowManager.addView(bubbleView, bubbleParams) }
+            viewBuilder.setBubbleDockState(BubbleDockEdge.LEFT, isDragging = false)
         }
         if (menuView == null) {
             currentIsLandscape = isCurrentlyLandscape()
@@ -869,9 +1035,11 @@ class ZayonFloatingService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        reDockBubbleAfterRotation()
         val nowLandscape = isCurrentlyLandscape()
         if (nowLandscape != currentIsLandscape && menuView != null) {
             currentIsLandscape = nowLandscape
+            menuSnapAnimator?.cancel()
             runCatching { windowManager.removeView(menuView) }
             menuParams = createOverlayLayoutParams(
                 width = computeMenuWidthPx(nowLandscape),
@@ -989,6 +1157,8 @@ class ZayonFloatingService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        bubbleSnapAnimator?.cancel()
+        menuSnapAnimator?.cancel()
         choreographerRunning = false
         Choreographer.getInstance().removeFrameCallback(frameCallback)
         FloatingOverlayBus.update {

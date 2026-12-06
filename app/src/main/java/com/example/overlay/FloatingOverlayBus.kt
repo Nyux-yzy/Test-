@@ -15,6 +15,8 @@ data class FloatingOverlayState(
     val performanceMode: String = "Turbo Pro",
     val focusModeEnabled: Boolean = true,
     val touchBoostEnabled: Boolean = true,
+    val dragBoostEnabled: Boolean = true,
+    val dragBoostIntensity: Float = 1.65f,
     val sensiX: Float = 1.25f,
     val sensiY: Float = 1.45f,
     val reducedGraphicsScale: Float = 1.0f,

@@ -256,6 +256,30 @@ object ShizukuBridge {
         result
     }
 
+    suspend fun applyDragCurve(
+        sensiX: Float,
+        sensiY: Float,
+        dragEnabled: Boolean,
+        dragIntensity: Float,
+        touchBoost: Boolean
+    ): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound()
+        if (service == null) {
+            val msg = "Autorize e conecte o Shizuku-Next primeiro."
+            _status.update { it.copy(lastCommandResult = msg) }
+            return@withContext msg
+        }
+
+        val result = runCatching {
+            service.applyDragCurve(sensiX, sensiY, dragEnabled, dragIntensity, touchBoost)
+        }.getOrElse { "Erro Shizuku-Next: ${it.message}" }
+
+        _status.update {
+            it.copy(lastCommandResult = result)
+        }
+        result
+    }
+
     suspend fun resetSensitivity(): String = withContext(Dispatchers.IO) {
         val service = ensureServiceBound() ?: return@withContext "Shizuku-Next não conectado."
         val result = runCatching { service.resetTouchSensitivity() }

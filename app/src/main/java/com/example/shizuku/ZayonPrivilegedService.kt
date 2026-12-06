@@ -34,6 +34,46 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         return "Sensi X:${xFmt}x Y:${yFmt}x • Ponteiro $pointerSpeed/7 + Resposta Tátil ($outSpeed)"
     }
 
+    override fun applyDragCurve(
+        sensiX: Float,
+        sensiY: Float,
+        dragEnabled: Boolean,
+        dragIntensity: Float,
+        touchBoost: Boolean
+    ): String {
+        val clampedX = Math.max(1.0f, Math.min(5.0f, sensiX))
+        val clampedY = Math.max(1.0f, Math.min(5.0f, sensiY))
+        val safeDrag = Math.max(1.0f, Math.min(3.0f, dragIntensity))
+        val effectiveY = if (dragEnabled) {
+            Math.max(1.0f, Math.min(5.0f, clampedY * (1.0f + (safeDrag - 1.0f) * 0.45f)))
+        } else {
+            clampedY
+        }
+
+        val (pointerSpeed, outSpeed) = applyTouchBoostInternal(
+            sensiX = clampedX,
+            sensiY = effectiveY,
+            touchBoost = touchBoost || dragEnabled,
+            downscaleCompensation = if (dragEnabled && safeDrag >= 1.85f) 1 else 0
+        )
+
+        if (dragEnabled) {
+            val dragTapTimeout = (64f / (1f + (safeDrag - 1.0f) * 0.65f)).roundToInt().coerceIn(22, 64)
+            execCommand(listOf("settings", "put", "system", "tap_timeout", dragTapTimeout.toString()))
+            execCommand(listOf("setprop", "debug.input.touch_resampling", "1"))
+            execCommand(listOf("setprop", "view.scroll_friction", "0"))
+        }
+
+        val xFmt = String.format(Locale.US, "%.2f", clampedX)
+        val yFmt = String.format(Locale.US, "%.2f", clampedY)
+        val dFmt = String.format(Locale.US, "%.2f", safeDrag)
+        return if (dragEnabled) {
+            "Drag ${dFmt}x ativo • X:${xFmt}x Y:${yFmt}x • Ponteiro $pointerSpeed/7 ($outSpeed)"
+        } else {
+            "Drag OFF • Sensi X:${xFmt}x Y:${yFmt}x • Ponteiro $pointerSpeed/7 ($outSpeed)"
+        }
+    }
+
     override fun resetTouchSensitivity(): String {
         val outSpeed = execCommand(listOf("settings", "put", "system", "pointer_speed", "0"))
         execCommand(listOf("settings", "put", "system", "tap_timeout", "100"))

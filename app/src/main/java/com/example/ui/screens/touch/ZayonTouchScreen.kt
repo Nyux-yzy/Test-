@@ -36,6 +36,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -82,12 +83,19 @@ fun ZayonTouchScreen(
 
     val clampedX = Math.max(1.0f, Math.min(5.0f, overlayState.sensiX))
     val clampedY = Math.max(1.0f, Math.min(5.0f, overlayState.sensiY))
+    val clampedDrag = Math.max(1.0f, Math.min(3.0f, overlayState.dragBoostIntensity))
 
     fun updateSensi(newX: Float, newY: Float) {
         val sx = Math.max(1.0f, Math.min(5.0f, newX))
         val sy = Math.max(1.0f, Math.min(5.0f, newY))
         FloatingOverlayBus.update { it.copy(sensiX = sx, sensiY = sy) }
         scope.launch { prefs.setSensiXY(sx, sy) }
+    }
+
+    fun updateDrag(enabled: Boolean, intensity: Float) {
+        val safeDrag = Math.max(1.0f, Math.min(3.0f, intensity))
+        FloatingOverlayBus.update { it.copy(dragBoostEnabled = enabled, dragBoostIntensity = safeDrag) }
+        scope.launch { prefs.setDragBoostConfig(enabled, safeDrag) }
     }
 
     Box(
@@ -233,8 +241,91 @@ fun ZayonTouchScreen(
                             modifier = Modifier.testTag("touch_sensi_y_slider")
                         )
 
-                        // Interactive Sensi X / Y Test Pad
-                        SensiLiveTestPad(sensiX = clampedX, sensiY = clampedY)
+                        // Modo Drag (Puxar Capa)
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color(0xFF0A121C),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(
+                                    1.dp,
+                                    if (overlayState.dragBoostEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                    else Color(0xFF1E2D3D),
+                                    RoundedCornerShape(16.dp)
+                                )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Modo Drag (Puxada de Capa)",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                        Text(
+                                            text = "Acelera o arraste vertical para subir a mira mais rápido.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = overlayState.dragBoostEnabled,
+                                        onCheckedChange = { updateDrag(it, clampedDrag) },
+                                        modifier = Modifier.testTag("touch_drag_boost_switch")
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Força do Drag (Curva Y)", style = MaterialTheme.typography.bodySmall, color = Color.White)
+                                    Text(
+                                        text = if (overlayState.dragBoostEnabled) String.format("%.2fx", clampedDrag) else "OFF",
+                                        style = ZayonMonoStyles.metricSmall,
+                                        color = if (overlayState.dragBoostEnabled) ZayonEmerald else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Slider(
+                                    value = clampedDrag,
+                                    onValueChange = { updateDrag(true, it) },
+                                    valueRange = 1.0f..3.0f,
+                                    enabled = overlayState.dragBoostEnabled,
+                                    modifier = Modifier.testTag("touch_drag_intensity_slider")
+                                )
+
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(
+                                        "Suave 1.35x" to 1.35f,
+                                        "Capa 1.80x" to 1.80f,
+                                        "Rápido 2.40x" to 2.40f,
+                                        "Máx 3.00x" to 3.00f
+                                    ).forEach { (label, presetVal) ->
+                                        FilterChip(
+                                            selected = overlayState.dragBoostEnabled && abs(clampedDrag - presetVal) < 0.08f,
+                                            onClick = { updateDrag(true, presetVal) },
+                                            label = { Text(label) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Interactive Sensi X / Y + Drag Test Pad
+                        SensiLiveTestPad(
+                            sensiX = clampedX,
+                            sensiY = clampedY,
+                            dragBoostEnabled = overlayState.dragBoostEnabled,
+                            dragBoostIntensity = clampedDrag
+                        )
 
                         // Apply / Reset buttons
                         Row(
@@ -244,10 +335,12 @@ fun ZayonTouchScreen(
                             Button(
                                 onClick = {
                                     scope.launch {
-                                        val msg = ShizukuBridge.applyHighSensitivity(
-                                            clampedX,
-                                            clampedY,
-                                            overlayState.touchBoostEnabled
+                                        val msg = ShizukuBridge.applyDragCurve(
+                                            sensiX = clampedX,
+                                            sensiY = clampedY,
+                                            dragEnabled = overlayState.dragBoostEnabled,
+                                            dragIntensity = clampedDrag,
+                                            touchBoost = overlayState.touchBoostEnabled
                                         )
                                         snackbarHostState.showSnackbar(msg)
                                     }
@@ -260,11 +353,12 @@ fun ZayonTouchScreen(
                             ) {
                                 Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Aplicar no Sistema", fontWeight = FontWeight.Bold)
+                                Text("Aplicar Drag & Sensi", fontWeight = FontWeight.Bold)
                             }
                             OutlinedButton(
                                 onClick = {
                                     updateSensi(1.0f, 1.0f)
+                                    updateDrag(false, 1.0f)
                                     scope.launch {
                                         val msg = ShizukuBridge.resetSensitivity()
                                         snackbarHostState.showSnackbar(msg)
@@ -361,7 +455,9 @@ fun ZayonTouchScreen(
 @Composable
 private fun SensiLiveTestPad(
     sensiX: Float,
-    sensiY: Float
+    sensiY: Float,
+    dragBoostEnabled: Boolean,
+    dragBoostIntensity: Float
 ) {
     var cursorOffsetX by remember { mutableFloatStateOf(0f) }
     var cursorOffsetY by remember { mutableFloatStateOf(0f) }
@@ -369,8 +465,10 @@ private fun SensiLiveTestPad(
     var lastRawDy by remember { mutableFloatStateOf(0f) }
 
     val primary = MaterialTheme.colorScheme.primary
+    val isUpwardDrag = dragBoostEnabled && lastRawDy < 0f
+    val activeDragMult = if (isUpwardDrag) dragBoostIntensity else 1.0f
     val boostedDx = lastRawDx * sensiX
-    val boostedDy = lastRawDy * sensiY
+    val boostedDy = lastRawDy * sensiY * activeDragMult
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
@@ -378,14 +476,18 @@ private fun SensiLiveTestPad(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "Área de Teste ao Vivo (Deslize o dedo)",
+                text = if (dragBoostEnabled) "Teste ao Vivo (Arraste p/ cima = Drag)" else "Área de Teste ao Vivo (Deslize o dedo)",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = String.format("ΔX %.0f • ΔY %.0f", boostedDx, boostedDy),
+                text = if (isUpwardDrag) {
+                    String.format("DRAG %.1fx • ΔY %.0f", dragBoostIntensity, boostedDy)
+                } else {
+                    String.format("ΔX %.0f • ΔY %.0f", boostedDx, boostedDy)
+                },
                 style = ZayonMonoStyles.metricSmall,
-                color = primary
+                color = if (isUpwardDrag) ZayonEmerald else primary
             )
         }
 
@@ -395,8 +497,12 @@ private fun SensiLiveTestPad(
                 .height(118.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(Color(0xFF06090D))
-                .border(1.dp, Color(0xFF223346), RoundedCornerShape(16.dp))
-                .pointerInput(sensiX, sensiY) {
+                .border(
+                    1.dp,
+                    if (isUpwardDrag) ZayonEmerald.copy(alpha = 0.65f) else Color(0xFF223346),
+                    RoundedCornerShape(16.dp)
+                )
+                .pointerInput(sensiX, sensiY, dragBoostEnabled, dragBoostIntensity) {
                     detectDragGestures(
                         onDragEnd = {
                             cursorOffsetX = 0f
@@ -410,10 +516,11 @@ private fun SensiLiveTestPad(
                         change.consume()
                         lastRawDx = dragAmount.x
                         lastRawDy = dragAmount.y
+                        val yBoost = if (dragBoostEnabled && dragAmount.y < 0f) dragBoostIntensity else 1.0f
                         val halfW = (size.width / 2f) - 18f
                         val halfH = (size.height / 2f) - 18f
                         cursorOffsetX = (cursorOffsetX + dragAmount.x * sensiX).coerceIn(-halfW, halfW)
-                        cursorOffsetY = (cursorOffsetY + dragAmount.y * sensiY).coerceIn(-halfH, halfH)
+                        cursorOffsetY = (cursorOffsetY + dragAmount.y * sensiY * yBoost).coerceIn(-halfH, halfH)
                     }
                 }
         ) {
@@ -424,9 +531,10 @@ private fun SensiLiveTestPad(
                 drawLine(Color(0xFF172330), Offset(0f, cy), Offset(size.width, cy), strokeWidth = 1.dp.toPx())
 
                 val pos = Offset(cx + cursorOffsetX, cy + cursorOffsetY)
-                drawLine(primary.copy(alpha = 0.45f), Offset(cx, cy), pos, strokeWidth = 2.dp.toPx())
-                drawCircle(primary.copy(alpha = 0.25f), radius = 16.dp.toPx(), center = pos)
-                drawCircle(primary, radius = 6.dp.toPx(), center = pos)
+                val dotColor = if (isUpwardDrag) ZayonEmerald else primary
+                drawLine(dotColor.copy(alpha = 0.55f), Offset(cx, cy), pos, strokeWidth = 2.2.dp.toPx())
+                drawCircle(dotColor.copy(alpha = 0.25f), radius = 16.dp.toPx(), center = pos)
+                drawCircle(dotColor, radius = 6.dp.toPx(), center = pos)
             }
         }
     }

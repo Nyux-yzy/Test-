@@ -12,11 +12,13 @@ import android.graphics.Typeface
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -35,13 +37,25 @@ internal const val HUD_HEX_ACTIVE = 0xAA0C4A6E.toInt()
 
 /**
  * Chamfered futuristic Zayon-style translucent HUD panel with raised top clock notch
- * and angled sci-fi wings.
+ * and angled sci-fi wings. Supports dragging from anywhere on the panel while keeping
+ * child hexagon taps responsive.
  */
 class ZayonHudWingFrameLayout(context: Context) : FrameLayout(context) {
 
     private val density = context.resources.displayMetrics.density
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val path = Path()
     private val innerTickPath = Path()
+
+    var onHudDragStart: (() -> Unit)? = null
+    var onHudDragDelta: ((dx: Int, dy: Int) -> Unit)? = null
+    var onHudDragEnd: (() -> Unit)? = null
+
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var lastUsedRawX = 0f
+    private var lastUsedRawY = 0f
+    private var isDragging = false
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -58,6 +72,73 @@ class ZayonHudWingFrameLayout(context: Context) : FrameLayout(context) {
 
     init {
         setWillNotDraw(false)
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (onHudDragDelta == null) return super.onInterceptTouchEvent(ev)
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downRawX = ev.rawX
+                downRawY = ev.rawY
+                lastUsedRawX = ev.rawX
+                lastUsedRawY = ev.rawY
+                isDragging = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!isDragging && hypot(ev.rawX - downRawX, ev.rawY - downRawY) > touchSlop) {
+                    isDragging = true
+                    lastUsedRawX = ev.rawX
+                    lastUsedRawY = ev.rawY
+                    onHudDragStart?.invoke()
+                    return true
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                isDragging = false
+            }
+        }
+        return super.onInterceptTouchEvent(ev)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (onHudDragDelta == null) return super.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downRawX = event.rawX
+                downRawY = event.rawY
+                lastUsedRawX = event.rawX
+                lastUsedRawY = event.rawY
+                isDragging = false
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!isDragging && hypot(event.rawX - downRawX, event.rawY - downRawY) > touchSlop) {
+                    isDragging = true
+                    lastUsedRawX = event.rawX
+                    lastUsedRawY = event.rawY
+                    onHudDragStart?.invoke()
+                }
+                if (isDragging) {
+                    val dx = (event.rawX - lastUsedRawX).roundToInt()
+                    val dy = (event.rawY - lastUsedRawY).roundToInt()
+                    if (dx != 0 || dy != 0) {
+                        lastUsedRawX += dx
+                        lastUsedRawY += dy
+                        onHudDragDelta?.invoke(dx, dy)
+                    }
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (isDragging) {
+                    isDragging = false
+                    onHudDragEnd?.invoke()
+                }
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

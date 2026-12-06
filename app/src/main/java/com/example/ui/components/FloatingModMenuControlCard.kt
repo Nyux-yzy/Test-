@@ -84,7 +84,16 @@ fun FloatingModMenuControlCard(
     LaunchedEffect(Unit) {
         val sx = prefs.sensiX.first()
         val sy = prefs.sensiY.first()
-        FloatingOverlayBus.update { it.copy(sensiX = sx, sensiY = sy) }
+        val dragOn = prefs.dragBoostEnabled.first()
+        val dragVal = prefs.dragBoostIntensity.first()
+        FloatingOverlayBus.update {
+            it.copy(
+                sensiX = sx,
+                sensiY = sy,
+                dragBoostEnabled = dragOn,
+                dragBoostIntensity = dragVal
+            )
+        }
     }
 
     var canDrawOverlays by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
@@ -384,18 +393,19 @@ fun FloatingModMenuControlCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = String.format("%.2fx", overlayState.sensiX),
+                        text = String.format("%.2fx", Math.max(1.0f, Math.min(5.0f, overlayState.sensiX))),
                         style = ZayonMonoStyles.metricSmall,
                         color = primaryColor
                     )
                 }
                 Slider(
-                    value = overlayState.sensiX,
-                    onValueChange = { newX ->
+                    value = Math.max(1.0f, Math.min(5.0f, overlayState.sensiX)),
+                    onValueChange = { rawX ->
+                        val newX = Math.max(1.0f, Math.min(5.0f, rawX))
                         FloatingOverlayBus.update { it.copy(sensiX = newX) }
                         scope.launch { prefs.setSensiXY(newX, overlayState.sensiY) }
                     },
-                    valueRange = 0.5f..3.0f,
+                    valueRange = 1.0f..5.0f,
                     modifier = Modifier.testTag("card_sensi_x_slider")
                 )
 
@@ -410,19 +420,59 @@ fun FloatingModMenuControlCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = String.format("%.2fx", overlayState.sensiY),
+                        text = String.format("%.2fx", Math.max(1.0f, Math.min(5.0f, overlayState.sensiY))),
                         style = ZayonMonoStyles.metricSmall,
                         color = secondaryColor
                     )
                 }
                 Slider(
-                    value = overlayState.sensiY,
-                    onValueChange = { newY ->
+                    value = Math.max(1.0f, Math.min(5.0f, overlayState.sensiY)),
+                    onValueChange = { rawY ->
+                        val newY = Math.max(1.0f, Math.min(5.0f, rawY))
                         FloatingOverlayBus.update { it.copy(sensiY = newY) }
                         scope.launch { prefs.setSensiXY(overlayState.sensiX, newY) }
                     },
-                    valueRange = 0.5f..3.0f,
+                    valueRange = 1.0f..5.0f,
                     modifier = Modifier.testTag("card_sensi_y_slider")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Modo Drag (Puxar Capa)",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = String.format("Força: %.2fx na subida de mira", Math.max(1.0f, Math.min(3.0f, overlayState.dragBoostIntensity))),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = overlayState.dragBoostEnabled,
+                        onCheckedChange = { enabled ->
+                            val curDrag = Math.max(1.0f, Math.min(3.0f, overlayState.dragBoostIntensity))
+                            FloatingOverlayBus.update { it.copy(dragBoostEnabled = enabled) }
+                            scope.launch { prefs.setDragBoostConfig(enabled, curDrag) }
+                        },
+                        modifier = Modifier.testTag("card_drag_boost_switch")
+                    )
+                }
+                Slider(
+                    value = Math.max(1.0f, Math.min(3.0f, overlayState.dragBoostIntensity)),
+                    onValueChange = { rawDrag ->
+                        val safeDrag = Math.max(1.0f, Math.min(3.0f, rawDrag))
+                        FloatingOverlayBus.update { it.copy(dragBoostEnabled = true, dragBoostIntensity = safeDrag) }
+                        scope.launch { prefs.setDragBoostConfig(true, safeDrag) }
+                    },
+                    valueRange = 1.0f..3.0f,
+                    enabled = overlayState.dragBoostEnabled,
+                    modifier = Modifier.testTag("card_drag_intensity_slider")
                 )
 
                 Row(

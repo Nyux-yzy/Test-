@@ -10,4 +10,5 @@ interface IZayonPrivilegedService {
     String getForegroundPackage() = 6;
     String applyTexturaLeve(String packageName, float downscaleFactor, boolean crispPixels, boolean steppedDistance, boolean performanceMode, float sensiX, float sensiY, boolean touchBoost, boolean preserveSensiAndHud, boolean forceGpu) = 7;
     String forceGpuGraphics(String packageName, float lodScale, boolean forceAngleVulkan, boolean performanceMode) = 8;
+    String applyDragCurve(float sensiX, float sensiY, boolean dragEnabled, float dragIntensity, boolean touchBoost) = 9;
 }

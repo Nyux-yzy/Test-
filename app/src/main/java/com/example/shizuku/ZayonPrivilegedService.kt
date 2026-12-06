@@ -123,7 +123,9 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         val modeArg = if (performanceMode) "performance" else "standard"
         val modeCode = if (performanceMode) 2 else 1
 
-        // Graphics scaling must not silently alter pointer speed or touch timeouts.
+        // Preserve the game's own camera/aim sensitivity: this graphics path must
+        // never write pointer_speed, touch timeouts, or the game's X/Y profile values.
+        // sensiX, sensiY and touchBoost remain in the Binder signature for compatibility.
         val modeRes = execCommand(listOf("cmd", "game", "mode", modeArg, pkg))
 
         if (requestedScale >= 0.99f && !forceGpu) {
@@ -134,7 +136,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
             execCommand(listOf("setprop", "debug.egl.force_msaa", "0"))
             execCommand(listOf("setprop", "debug.egl.lod_bias", "0"))
             execCommand(listOf("setprop", "persist.vendor.qti.debug.lod_bias", "0"))
-            return "Escala gráfica original solicitada em $pkg ($downRes)"
+            return "Escala gráfica original solicitada em $pkg. Sensibilidade X/Y do perfil preservada (não alterada). ($downRes)"
         }
 
         // 2. Force GPU Driver / ANGLE / Vulkan / Adreno pipeline for the target game
@@ -161,7 +163,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
                 )
             )
             execCommand(listOf("cmd", "game", "set", "--mode", modeCode.toString(), "--fps", "120", pkg))
-            "${gpuTag}Textura ($crispTag$stepTag); escala nativa solicitada em $pkg ($modeRes)"
+            "${gpuTag}Textura ($crispTag$stepTag); escala nativa solicitada em $pkg. Sensibilidade X/Y do perfil preservada (não alterada). ($modeRes)"
         } else {
             // Window downscale affects the complete game image, including HUD.
             // It does not modify individual texture assets or guarantee a texture filter.
@@ -180,7 +182,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
                 )
             )
             val appliedPct = (safeScale * 100f).roundToInt()
-            "${gpuTag}$appliedPct% ($crispTag) solicitado para $pkg. HUD e imagem também podem ser redimensionados; reinicie o jogo. ($modeRes / $downRes)"
+            "${gpuTag}$appliedPct% ($crispTag) solicitado para $pkg. Sensibilidade X/Y do perfil preservada (não alterada). HUD e imagem também podem ser redimensionados; reinicie o jogo. ($modeRes / $downRes)"
         }
     }
 

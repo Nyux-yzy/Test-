@@ -1258,16 +1258,40 @@ class FloatingModMenuViewBuilder(
             tv.setTextColor(if (selected) COL_CYAN else COL_TEXT_DIM)
         }
 
+        // The centered Sensi-only menu does not create every control from the
+        // legacy drawer. Guard each lateinit independently so the first bus
+        // emission cannot crash before those legacy views are constructed.
         if (::touchBoostPill.isInitialized) {
             updateTogglePill(touchBoostPill, state.touchBoostEnabled)
+        }
+        if (::focusModePill.isInitialized) {
             updateTogglePill(focusModePill, state.focusModeEnabled)
+        }
+        if (::crosshairPill.isInitialized) {
             updateTogglePill(crosshairPill, state.crosshairEnabled)
         }
         if (::crispPixelsPill.isInitialized) {
             updateTogglePill(crispPixelsPill, state.texturaCrispPixels)
+        }
+        if (::steppedDistPill.isInitialized) {
             updateTogglePill(steppedDistPill, state.texturaSteppedDistance)
+        }
+        if (::preserveSensiPill.isInitialized) {
             updateTogglePill(preserveSensiPill, state.texturaPreserveSensiAndHud)
+        }
+        if (::forceGpuPill.isInitialized) {
             updateTogglePill(forceGpuPill, state.texturaForceGpu)
+        }
+        if (::sensiFocusAreaBtn.isInitialized) {
+            val focused = state.focusModeEnabled
+            sensiFocusAreaBtn.text = if (focused) "◎  FOCO ATIVO" else "◎  FOCO"
+            sensiFocusAreaBtn.background = roundedRect(
+                if (focused) COL_CARD_ACTIVE else COL_BG,
+                if (focused) COL_CYAN else COL_BORDER,
+                radiusDp = 8,
+                strokeDp = 1f
+            )
+            sensiFocusAreaBtn.setTextColor(if (focused) COL_CYAN else COL_TEXT_DIM)
         }
 
         styleButtons.forEach { (style, tv) ->

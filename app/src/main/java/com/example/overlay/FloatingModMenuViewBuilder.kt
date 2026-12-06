@@ -327,8 +327,9 @@ class FloatingModMenuViewBuilder(
         // Main Chamfered Wing HUD (draggable from anywhere on the HUD while keeping hex taps active)
         val wingFrame = ZayonHudWingFrameLayout(context).apply {
             setPadding(dp(14), dp(4), dp(14), dp(14))
-            onHudDragDelta = { dx, dy -> if (!menuMovementLocked) onDragMenu(dx, dy) }
-            onHudDragEnd = { if (!menuMovementLocked) onDragMenuEnd() }
+            // Locked by default: null disables drag interception so child controls remain clickable.
+            onHudDragDelta = null
+            onHudDragEnd = null
         }
 
         val wingInnerCol = LinearLayout(context).apply {
@@ -363,13 +364,15 @@ class FloatingModMenuViewBuilder(
             letterSpacing = 0.06f
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = roundedRect(0xFF35152D.toInt(), COL_CYAN, radiusDp = 12, strokeDp = 1.4f)
-            text = "🔒  MENU TRAVADO  •  TOQUE PARA DESTRAVAR"
+            text = "🔒  MENU TRAVADO  •  TOQUE PARA MOVER"
             setOnClickListener {
                 menuMovementLocked = !menuMovementLocked
+                wingFrame.onHudDragDelta = if (menuMovementLocked) null else { dx, dy -> onDragMenu(dx, dy) }
+                wingFrame.onHudDragEnd = if (menuMovementLocked) null else { onDragMenuEnd() }
                 text = if (menuMovementLocked) {
-                    "🔒  MENU TRAVADO  •  TOQUE PARA DESTRAVAR"
+                    "🔒  MENU TRAVADO  •  TOQUE PARA MOVER"
                 } else {
-                    "🔓  MENU DESTRAVADO  •  TOQUE PARA TRAVAR"
+                    "🔓  MENU LIVRE  •  TOQUE PARA TRAVAR"
                 }
                 background = roundedRect(
                     if (menuMovementLocked) 0xFF35152D.toInt() else 0xFF4A1740.toInt(),

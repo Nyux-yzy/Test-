@@ -181,6 +181,7 @@ class ZayonFloatingService : Service() {
                     reducedGraphicsScale = savedScale,
                     texturaCrispPixels = texConfig.crispPixels,
                     texturaSteppedDistance = texConfig.steppedDistance,
+                    texturaPreserveSensiAndHud = texConfig.preserveSensiAndHud,
                     autoGameSpaceMode = autoMode,
                     autoExpandOnGameOpen = autoExpand,
                     activeGamePackage = cur.activeGamePackage.ifBlank { firstPinned?.packageName.orEmpty() },
@@ -335,12 +336,11 @@ class ZayonFloatingService : Service() {
                                 scaleFactor = scaleFactor,
                                 crispPixels = state.texturaCrispPixels,
                                 steppedDistance = state.texturaSteppedDistance,
-                                performanceMode = matchedProfile.performanceMode != "ECO"
-                            )
-                            ShizukuBridge.applyHighSensitivity(
+                                performanceMode = matchedProfile.performanceMode != "ECO",
                                 sensiX = matchedProfile.sensiX,
                                 sensiY = matchedProfile.sensiY,
-                                touchBoost = state.touchBoostEnabled
+                                touchBoost = state.touchBoostEnabled,
+                                preserveSensiAndHud = state.texturaPreserveSensiAndHud
                             )
                         }
                     }
@@ -536,7 +536,8 @@ class ZayonFloatingService : Service() {
                             sensiY = 1.0f,
                             reducedGraphicsScale = 1.0f,
                             texturaCrispPixels = false,
-                            texturaSteppedDistance = false
+                            texturaSteppedDistance = false,
+                            texturaPreserveSensiAndHud = true
                         )
                     }
                     preferencesRepository.setSensiXY(1.0f, 1.0f)
@@ -545,7 +546,8 @@ class ZayonFloatingService : Service() {
                             enabled = false,
                             detailLevel = TextureDetailLevel.ORIGINAL,
                             crispPixels = false,
-                            steppedDistance = false
+                            steppedDistance = false,
+                            preserveSensiAndHud = true
                         )
                     )
                     lastBoostBanner = msg
@@ -562,7 +564,8 @@ class ZayonFloatingService : Service() {
                             enabled = detailLevel != TextureDetailLevel.ORIGINAL,
                             detailLevel = detailLevel,
                             crispPixels = cur.texturaCrispPixels,
-                            steppedDistance = cur.texturaSteppedDistance
+                            steppedDistance = cur.texturaSteppedDistance,
+                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud
                         )
                     )
                     val msg = ShizukuBridge.applyTexturaLeve(
@@ -570,7 +573,11 @@ class ZayonFloatingService : Service() {
                         scaleFactor = scaleFactor,
                         crispPixels = cur.texturaCrispPixels,
                         steppedDistance = cur.texturaSteppedDistance,
-                        performanceMode = cur.performanceMode != "Economia"
+                        performanceMode = cur.performanceMode != "Economia",
+                        sensiX = cur.sensiX,
+                        sensiY = cur.sensiY,
+                        touchBoost = cur.touchBoostEnabled,
+                        preserveSensiAndHud = cur.texturaPreserveSensiAndHud
                     )
                     lastBoostBanner = msg
                     viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
@@ -586,7 +593,8 @@ class ZayonFloatingService : Service() {
                             enabled = detailLevel != TextureDetailLevel.ORIGINAL || enabled || cur.texturaSteppedDistance,
                             detailLevel = detailLevel,
                             crispPixels = enabled,
-                            steppedDistance = cur.texturaSteppedDistance
+                            steppedDistance = cur.texturaSteppedDistance,
+                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud
                         )
                     )
                     if (ShizukuBridge.status.value.isReady) {
@@ -595,7 +603,11 @@ class ZayonFloatingService : Service() {
                             scaleFactor = cur.reducedGraphicsScale,
                             crispPixels = enabled,
                             steppedDistance = cur.texturaSteppedDistance,
-                            performanceMode = cur.performanceMode != "Economia"
+                            performanceMode = cur.performanceMode != "Economia",
+                            sensiX = cur.sensiX,
+                            sensiY = cur.sensiY,
+                            touchBoost = cur.touchBoostEnabled,
+                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud
                         )
                         lastBoostBanner = msg
                         viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
@@ -612,7 +624,8 @@ class ZayonFloatingService : Service() {
                             enabled = detailLevel != TextureDetailLevel.ORIGINAL || cur.texturaCrispPixels || enabled,
                             detailLevel = detailLevel,
                             crispPixels = cur.texturaCrispPixels,
-                            steppedDistance = enabled
+                            steppedDistance = enabled,
+                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud
                         )
                     )
                     if (ShizukuBridge.status.value.isReady) {
@@ -621,7 +634,42 @@ class ZayonFloatingService : Service() {
                             scaleFactor = cur.reducedGraphicsScale,
                             crispPixels = cur.texturaCrispPixels,
                             steppedDistance = enabled,
-                            performanceMode = cur.performanceMode != "Economia"
+                            performanceMode = cur.performanceMode != "Economia",
+                            sensiX = cur.sensiX,
+                            sensiY = cur.sensiY,
+                            touchBoost = cur.touchBoostEnabled,
+                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud
+                        )
+                        lastBoostBanner = msg
+                        viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
+                    }
+                }
+            },
+            onTogglePreserveSensiHud = { preserve ->
+                FloatingOverlayBus.update { it.copy(texturaPreserveSensiAndHud = preserve) }
+                serviceScope.launch {
+                    val cur = FloatingOverlayBus.state.value
+                    val detailLevel = TextureDetailLevel.fromScalePct((cur.reducedGraphicsScale * 100f).roundToInt())
+                    preferencesRepository.setTexturaLeveConfig(
+                        TexturaLeveConfig(
+                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || cur.texturaCrispPixels || cur.texturaSteppedDistance,
+                            detailLevel = detailLevel,
+                            crispPixels = cur.texturaCrispPixels,
+                            steppedDistance = cur.texturaSteppedDistance,
+                            preserveSensiAndHud = preserve
+                        )
+                    )
+                    if (ShizukuBridge.status.value.isReady) {
+                        val msg = ShizukuBridge.applyTexturaLeve(
+                            packageName = cur.activeGamePackage,
+                            scaleFactor = cur.reducedGraphicsScale,
+                            crispPixels = cur.texturaCrispPixels,
+                            steppedDistance = cur.texturaSteppedDistance,
+                            performanceMode = cur.performanceMode != "Economia",
+                            sensiX = cur.sensiX,
+                            sensiY = cur.sensiY,
+                            touchBoost = cur.touchBoostEnabled,
+                            preserveSensiAndHud = preserve
                         )
                         lastBoostBanner = msg
                         viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
@@ -640,8 +688,14 @@ class ZayonFloatingService : Service() {
                 )
             },
             onRequestShizukuPermission = {
-                ShizukuBridge.requestPermission()
-                val msg = ShizukuBridge.status.value.lastCommandResult ?: "Solicitação Shizuku enviada"
+                ShizukuBridge.refreshStatus()
+                val st = ShizukuBridge.status.value
+                when {
+                    st.isBinderAlive -> ShizukuBridge.requestPermission()
+                    st.isShizukuInstalled -> ShizukuBridge.openShizukuApp(this)
+                    else -> ShizukuBridge.openShizukuNextDownload(this)
+                }
+                val msg = ShizukuBridge.status.value.lastCommandResult ?: "Solicitação Shizuku-Next enviada"
                 lastBoostBanner = msg
                 viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
             },

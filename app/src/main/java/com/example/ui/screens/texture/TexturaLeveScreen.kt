@@ -144,11 +144,13 @@ fun TexturaLeveScreen(
             if (activeGame != null) {
                 gameRepository.saveProfile(activeGame.copy(resolutionScale = targetScale))
             }
+            val overlay = FloatingOverlayBus.state.value
             FloatingOverlayBus.update {
                 it.copy(
                     reducedGraphicsScale = targetScale / 100f,
                     texturaCrispPixels = newConfig.crispPixels,
                     texturaSteppedDistance = newConfig.steppedDistance,
+                    texturaPreserveSensiAndHud = newConfig.preserveSensiAndHud,
                     activeGamePackage = targetPkg.ifBlank { it.activeGamePackage }
                 )
             }
@@ -158,10 +160,14 @@ fun TexturaLeveScreen(
                     scaleFactor = targetScale / 100f,
                     crispPixels = newConfig.crispPixels,
                     steppedDistance = newConfig.steppedDistance,
-                    performanceMode = true
+                    performanceMode = true,
+                    sensiX = overlay.sensiX,
+                    sensiY = overlay.sensiY,
+                    touchBoost = overlay.touchBoostEnabled,
+                    preserveSensiAndHud = newConfig.preserveSensiAndHud
                 )
             } else {
-                "Textura ${newConfig.detailLevel.label} salva (${targetScale}%). Autorize o Shizuku para aplicar no sistema."
+                "Textura ${newConfig.detailLevel.label} salva (${targetScale}%). Autorize o Shizuku-Next para aplicar no sistema."
             }
             snackbarHostState.showSnackbar(msg)
         }
@@ -233,11 +239,22 @@ fun TexturaLeveScreen(
 
                 if (!shizukuStatus.isReady) {
                     OutlinedButton(
-                        onClick = { ShizukuBridge.requestPermission() },
+                        onClick = {
+                            if (shizukuStatus.isBinderAlive) {
+                                ShizukuBridge.requestPermission()
+                            } else if (shizukuStatus.isShizukuInstalled) {
+                                ShizukuBridge.openShizukuApp(context)
+                            } else {
+                                ShizukuBridge.openShizukuNextDownload(context)
+                            }
+                        },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.height(40.dp)
                     ) {
-                        Text("Shizuku", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = if (shizukuStatus.isShizukuInstalled) "Shizuku-Next" else "Baixar Shizuku-Next",
+                            style = MaterialTheme.typography.labelLarge
+                        )
                     }
                 }
             }
@@ -288,7 +305,8 @@ fun TexturaLeveScreen(
                                         enabled = false,
                                         detailLevel = TextureDetailLevel.ORIGINAL,
                                         crispPixels = false,
-                                        steppedDistance = false
+                                        steppedDistance = false,
+                                        preserveSensiAndHud = true
                                     )
                                     config = reset
                                     saveAndApply(reset)
@@ -321,7 +339,8 @@ fun TexturaLeveScreen(
                                     enabled = false,
                                     detailLevel = TextureDetailLevel.ORIGINAL,
                                     crispPixels = false,
-                                    steppedDistance = false
+                                    steppedDistance = false,
+                                    preserveSensiAndHud = true
                                 )
                                 config = reset
                                 saveAndApply(reset)
@@ -776,6 +795,15 @@ private fun TexturaControlsPanel(
             modifier = Modifier.weight(1f)
         )
     }
+
+    ToggleFeatureBox(
+        title = "Preservar Sensi e HUD Nítido",
+        subtitle = "Impede o downscale de encolher a janela e derrubar a Sensi X/Y no Free Fire. Desative só para forçar downscale na tela.",
+        checked = config.preserveSensiAndHud,
+        onCheckedChange = { onChangeConfig(config.copy(preserveSensiAndHud = it)) },
+        testTag = "textura_preserve_sensi_switch",
+        modifier = Modifier.fillMaxWidth()
+    )
 
     // Helpful Tips matching screenshot
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

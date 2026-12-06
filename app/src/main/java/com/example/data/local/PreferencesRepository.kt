@@ -44,6 +44,7 @@ class PreferencesRepository(private val context: Context) {
         val TEXTURA_DETAIL = stringPreferencesKey("textura_detail")
         val TEXTURA_CRISP_PIXELS = booleanPreferencesKey("textura_crisp_pixels")
         val TEXTURA_STEPPED_DISTANCE = booleanPreferencesKey("textura_stepped_distance")
+        val TEXTURA_PRESERVE_SENSI_HUD = booleanPreferencesKey("textura_preserve_sensi_hud")
     }
 
     val themeMode: Flow<ThemeMode> = context.zayonDataStore.data.map { prefs ->
@@ -117,7 +118,8 @@ class PreferencesRepository(private val context: Context) {
             enabled = prefs[Keys.TEXTURA_ENABLED] ?: false,
             detailLevel = detail,
             crispPixels = prefs[Keys.TEXTURA_CRISP_PIXELS] ?: true,
-            steppedDistance = prefs[Keys.TEXTURA_STEPPED_DISTANCE] ?: false
+            steppedDistance = prefs[Keys.TEXTURA_STEPPED_DISTANCE] ?: false,
+            preserveSensiAndHud = prefs[Keys.TEXTURA_PRESERVE_SENSI_HUD] ?: true
         )
     }
 
@@ -187,6 +189,7 @@ class PreferencesRepository(private val context: Context) {
             it[Keys.TEXTURA_DETAIL] = config.detailLevel.name
             it[Keys.TEXTURA_CRISP_PIXELS] = config.crispPixels
             it[Keys.TEXTURA_STEPPED_DISTANCE] = config.steppedDistance
+            it[Keys.TEXTURA_PRESERVE_SENSI_HUD] = config.preserveSensiAndHud
             it[Keys.REDUCED_GRAPHICS_SCALE] = if (config.enabled) config.detailLevel.scaleFactor else 1.0f
         }
     }

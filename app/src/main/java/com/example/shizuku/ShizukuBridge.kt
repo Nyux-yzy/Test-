@@ -5,9 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.IBinder
 import com.example.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +23,7 @@ data class ShizukuStatus(
     val hasPermission: Boolean = false,
     val isServiceBound: Boolean = false,
     val uidLabel: String = "Não conectado",
+    val installedPackageName: String? = null,
     val reducedGraphicsScale: Float = 1.0f,
     val lastCommandResult: String? = null
 ) {
@@ -30,11 +33,15 @@ data class ShizukuStatus(
 
 object ShizukuBridge {
     private const val REQUEST_CODE_SHIZUKU = 2026
-    private const val SHIZUKU_MANAGER_PKG = "moe.shizuku.manager"
+    private const val SHIZUKU_NEXT_PKG = "moe.shizuku.privileged.api"
+    private const val SHIZUKU_LEGACY_PKG = "moe.shizuku.manager"
+    private val SHIZUKU_PACKAGES = listOf(SHIZUKU_NEXT_PKG, SHIZUKU_LEGACY_PKG)
+    const val SHIZUKU_NEXT_RELEASES_URL = "https://github.com/rushiranpise/Shizuku-Next/releases"
 
     private val _status = MutableStateFlow(ShizukuStatus())
     val status: StateFlow<ShizukuStatus> = _status.asStateFlow()
 
+    @Volatile
     private var privilegedService: IZayonPrivilegedService? = null
     private var listenersRegistered = false
     private var appContext: Context? = null
@@ -57,7 +64,7 @@ object ShizukuBridge {
                 _status.update {
                     it.copy(
                         isServiceBound = true,
-                        lastCommandResult = "Serviço Shizuku conectado (${it.uidLabel})"
+                        lastCommandResult = "Shizuku-Next conectado (${it.uidLabel})"
                     )
                 }
             }
@@ -80,7 +87,7 @@ object ShizukuBridge {
             it.copy(
                 isBinderAlive = false,
                 isServiceBound = false,
-                uidLabel = "Shizuku parado"
+                uidLabel = "Shizuku-Next parado"
             )
         }
     }
@@ -112,14 +119,17 @@ object ShizukuBridge {
 
     fun refreshStatus() {
         val ctx = appContext
-        val installed = if (ctx != null) {
-            runCatching {
-                ctx.packageManager.getPackageInfo(SHIZUKU_MANAGER_PKG, 0)
-                true
-            }.getOrDefault(false)
+        val detectedPkg = if (ctx != null) {
+            SHIZUKU_PACKAGES.firstOrNull { pkg ->
+                runCatching {
+                    ctx.packageManager.getPackageInfo(pkg, 0)
+                    true
+                }.getOrDefault(false)
+            }
         } else {
-            false
+            null
         }
+        val installed = detectedPkg != null
 
         val alive = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
         val granted = if (alive) {
@@ -138,7 +148,7 @@ object ShizukuBridge {
                 else -> if (uid >= 0) "UID $uid" else "Ativo"
             }
         } else {
-            "Shizuku inativo"
+            "Shizuku-Next inativo"
         }
 
         _status.update {
@@ -146,7 +156,8 @@ object ShizukuBridge {
                 isShizukuInstalled = installed,
                 isBinderAlive = alive,
                 hasPermission = granted,
-                uidLabel = uidLabel
+                uidLabel = uidLabel,
+                installedPackageName = detectedPkg
             )
         }
     }
@@ -156,7 +167,7 @@ object ShizukuBridge {
         val alive = _status.value.isBinderAlive
         if (!alive) {
             _status.update {
-                it.copy(lastCommandResult = "Abra o app Shizuku e inicie o serviço primeiro.")
+                it.copy(lastCommandResult = "Abra o Shizuku-Next e inicie o serviço primeiro.")
             }
             return
         }
@@ -168,19 +179,36 @@ object ShizukuBridge {
             Shizuku.requestPermission(REQUEST_CODE_SHIZUKU)
         }.onFailure { err ->
             _status.update {
-                it.copy(lastCommandResult = "Falha ao pedir permissão Shizuku: ${err.message}")
+                it.copy(lastCommandResult = "Falha ao pedir permissão Shizuku-Next: ${err.message}")
             }
         }
     }
 
     fun openShizukuApp(context: Context): Boolean {
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(SHIZUKU_MANAGER_PKG)
-            ?: return false
-        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return runCatching {
-            context.startActivity(launchIntent)
-            true
-        }.getOrDefault(false)
+        val targetOrder = listOfNotNull(_status.value.installedPackageName) + SHIZUKU_PACKAGES
+        for (pkg in targetOrder.distinct()) {
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)
+            if (launchIntent != null) {
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val opened = runCatching {
+                    context.startActivity(launchIntent)
+                    true
+                }.getOrDefault(false)
+                if (opened) return true
+            }
+        }
+        return false
+    }
+
+    fun openShizukuNextDownload(context: Context) {
+        runCatching {
+            context.startActivity(
+                Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse(SHIZUKU_NEXT_RELEASES_URL)
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
     }
 
     fun bindIfAuthorized() {
@@ -196,22 +224,31 @@ object ShizukuBridge {
         }
     }
 
+    private suspend fun ensureServiceBound(): IZayonPrivilegedService? {
+        privilegedService?.let { return it }
+        bindIfAuthorized()
+        repeat(15) {
+            delay(100L)
+            privilegedService?.let { return it }
+        }
+        return privilegedService
+    }
+
     suspend fun applyHighSensitivity(
         sensiX: Float,
         sensiY: Float,
         touchBoost: Boolean
     ): String = withContext(Dispatchers.IO) {
-        bindIfAuthorized()
-        val service = privilegedService
+        val service = ensureServiceBound()
         if (service == null) {
-            val msg = "Autorize e conecte o Shizuku primeiro."
+            val msg = "Autorize e conecte o Shizuku-Next primeiro."
             _status.update { it.copy(lastCommandResult = msg) }
             return@withContext msg
         }
 
         val result = runCatching {
             service.applyTouchSensitivity(sensiX, sensiY, touchBoost)
-        }.getOrElse { "Erro Shizuku: ${it.message}" }
+        }.getOrElse { "Erro Shizuku-Next: ${it.message}" }
 
         _status.update {
             it.copy(lastCommandResult = result)
@@ -220,10 +257,9 @@ object ShizukuBridge {
     }
 
     suspend fun resetSensitivity(): String = withContext(Dispatchers.IO) {
-        bindIfAuthorized()
-        val service = privilegedService ?: return@withContext "Shizuku não conectado."
+        val service = ensureServiceBound() ?: return@withContext "Shizuku-Next não conectado."
         val result = runCatching { service.resetTouchSensitivity() }
-            .getOrElse { "Erro Shizuku: ${it.message}" }
+            .getOrElse { "Erro Shizuku-Next: ${it.message}" }
         _status.update {
             it.copy(lastCommandResult = result)
         }
@@ -235,17 +271,16 @@ object ShizukuBridge {
         scaleFactor: Float,
         performanceMode: Boolean = true
     ): String = withContext(Dispatchers.IO) {
-        bindIfAuthorized()
-        val service = privilegedService
+        val service = ensureServiceBound()
         if (service == null) {
-            val msg = "Autorize e conecte o Shizuku primeiro."
+            val msg = "Autorize e conecte o Shizuku-Next primeiro."
             _status.update { it.copy(lastCommandResult = msg) }
             return@withContext msg
         }
 
         val result = runCatching {
             service.applyReducedGraphics(packageName, scaleFactor, performanceMode)
-        }.getOrElse { "Erro Shizuku: ${it.message}" }
+        }.getOrElse { "Erro Shizuku-Next: ${it.message}" }
 
         _status.update {
             it.copy(
@@ -257,10 +292,9 @@ object ShizukuBridge {
     }
 
     suspend fun resetReducedGraphics(packageName: String): String = withContext(Dispatchers.IO) {
-        bindIfAuthorized()
-        val service = privilegedService ?: return@withContext "Shizuku não conectado."
+        val service = ensureServiceBound() ?: return@withContext "Shizuku-Next não conectado."
         val result = runCatching { service.resetReducedGraphics(packageName) }
-            .getOrElse { "Erro Shizuku: ${it.message}" }
+            .getOrElse { "Erro Shizuku-Next: ${it.message}" }
         _status.update {
             it.copy(reducedGraphicsScale = 1.0f, lastCommandResult = result)
         }
@@ -268,8 +302,7 @@ object ShizukuBridge {
     }
 
     suspend fun getForegroundPackage(): String? = withContext(Dispatchers.IO) {
-        bindIfAuthorized()
-        val service = privilegedService ?: return@withContext null
+        val service = ensureServiceBound() ?: return@withContext null
         runCatching { service.foregroundPackage }
             .getOrNull()
             ?.takeIf { it.isNotBlank() }
@@ -280,23 +313,36 @@ object ShizukuBridge {
         scaleFactor: Float,
         crispPixels: Boolean,
         steppedDistance: Boolean,
-        performanceMode: Boolean = true
+        performanceMode: Boolean = true,
+        sensiX: Float = 1.8f,
+        sensiY: Float = 2.6f,
+        touchBoost: Boolean = true,
+        preserveSensiAndHud: Boolean = true
     ): String = withContext(Dispatchers.IO) {
-        bindIfAuthorized()
-        val service = privilegedService
+        val service = ensureServiceBound()
         if (service == null) {
-            val msg = "Autorize e conecte o Shizuku para aplicar Textura Leve no sistema."
+            val msg = "Autorize e conecte o Shizuku-Next para aplicar no sistema."
             _status.update { it.copy(lastCommandResult = msg) }
             return@withContext msg
         }
 
         val result = runCatching {
-            service.applyTexturaLeve(packageName, scaleFactor, crispPixels, steppedDistance, performanceMode)
-        }.getOrElse { "Erro Shizuku: ${it.message}" }
+            service.applyTexturaLeve(
+                packageName,
+                scaleFactor,
+                crispPixels,
+                steppedDistance,
+                performanceMode,
+                sensiX,
+                sensiY,
+                touchBoost,
+                preserveSensiAndHud
+            )
+        }.getOrElse { "Erro Shizuku-Next: ${it.message}" }
 
         _status.update {
             it.copy(
-                reducedGraphicsScale = scaleFactor,
+                reducedGraphicsScale = if (preserveSensiAndHud) 1.0f else scaleFactor,
                 lastCommandResult = result
             )
         }

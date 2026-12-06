@@ -141,22 +141,22 @@ fun ShizukuControlCard(
                         )
                         Text(
                             text = when {
-                                shizukuStatus.isReady -> "SHIZUKU AUTORIZADO (${shizukuStatus.uidLabel})"
-                                shizukuStatus.isBinderAlive -> "SHIZUKU ATIVO • AGUARDANDO PERMISSÃO"
-                                shizukuStatus.isShizukuInstalled -> "SHIZUKU PARADO • INICIE O SERVIÇO"
-                                else -> "SHIZUKU NÃO INSTALADO"
+                                shizukuStatus.isReady -> "SHIZUKU-NEXT AUTORIZADO (${shizukuStatus.uidLabel})"
+                                shizukuStatus.isBinderAlive -> "SHIZUKU-NEXT ATIVO • AGUARDANDO PERMISSÃO"
+                                shizukuStatus.isShizukuInstalled -> "SHIZUKU-NEXT PARADO • INICIE O SERVIÇO"
+                                else -> "SHIZUKU-NEXT NÃO INSTALADO"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = if (shizukuStatus.isReady) secondaryColor else tertiaryColor
                         )
                     }
                     Text(
-                        text = "Modo Shizuku (Sensi 5x & Gráficos)",
+                        text = "Modo Shizuku-Next (Sensi 5x & Gráficos)",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Libera Sensi X/Y até 5.00x e Gráficos Reduzidos por jogo — sem alterar a DPI nem a resolução da tela.",
+                        text = "Libera Sensi X/Y até 5.00x e Textura Leve preservando a sensibilidade — sem alterar DPI nem resolução da tela.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -175,14 +175,7 @@ fun ShizukuControlCard(
                             } else if (shizukuStatus.isShizukuInstalled) {
                                 ShizukuBridge.openShizukuApp(context)
                             } else {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(
-                                            Intent.ACTION_VIEW,
-                                            Uri.parse("https://shizuku.rikka.app/")
-                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
+                                ShizukuBridge.openShizukuNextDownload(context)
                             }
                         },
                         shape = RoundedCornerShape(12.dp),
@@ -199,9 +192,9 @@ fun ShizukuControlCard(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             when {
-                                shizukuStatus.isBinderAlive -> "Autorizar Shizuku"
-                                shizukuStatus.isShizukuInstalled -> "Abrir Shizuku"
-                                else -> "Baixar Shizuku"
+                                shizukuStatus.isBinderAlive -> "Autorizar Shizuku-Next"
+                                shizukuStatus.isShizukuInstalled -> "Abrir Shizuku-Next"
+                                else -> "Baixar Shizuku-Next"
                             }
                         )
                     }
@@ -273,7 +266,11 @@ fun ShizukuControlCard(
                                         scaleFactor = factor,
                                         crispPixels = overlayState.texturaCrispPixels,
                                         steppedDistance = overlayState.texturaSteppedDistance,
-                                        performanceMode = true
+                                        performanceMode = true,
+                                        sensiX = overlayState.sensiX,
+                                        sensiY = overlayState.sensiY,
+                                        touchBoost = overlayState.touchBoostEnabled,
+                                        preserveSensiAndHud = overlayState.texturaPreserveSensiAndHud
                                     )
                                 }
                             },

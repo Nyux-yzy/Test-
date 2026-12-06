@@ -8,5 +8,5 @@ interface IZayonPrivilegedService {
     String resetReducedGraphics(String packageName) = 4;
     String getGameGraphicsStatus(String packageName) = 5;
     String getForegroundPackage() = 6;
-    String applyTexturaLeve(String packageName, float downscaleFactor, boolean crispPixels, boolean steppedDistance, boolean performanceMode) = 7;
+    String applyTexturaLeve(String packageName, float downscaleFactor, boolean crispPixels, boolean steppedDistance, boolean performanceMode, float sensiX, float sensiY, boolean touchBoost, boolean preserveSensiAndHud) = 7;
 }

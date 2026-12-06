@@ -20,25 +20,22 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         sensiY: Float,
         touchBoost: Boolean
     ): String {
-        val safeX = sensiX.coerceIn(0.5f, 5.0f)
-        val safeY = sensiY.coerceIn(0.5f, 5.0f)
-        val avg = ((safeX + safeY) / 2f).coerceIn(0.5f, 5.0f)
-        val pointerSpeed = (((avg - 0.5f) / 4.5f) * 7f).roundToInt().coerceIn(0, 7)
-
-        val outSpeed = execCommand(
-            listOf("settings", "put", "system", "pointer_speed", pointerSpeed.toString())
+        val (pointerSpeed, outSpeed) = applyTouchBoostInternal(
+            sensiX = sensiX,
+            sensiY = sensiY,
+            touchBoost = touchBoost,
+            downscaleCompensation = 0
         )
-        if (touchBoost) {
-            execCommand(listOf("settings", "put", "system", "touch_exploration_enabled", "0"))
-        }
 
-        val xFmt = String.format(Locale.US, "%.2f", safeX)
-        val yFmt = String.format(Locale.US, "%.2f", safeY)
-        return "Sensi X:${xFmt}x Y:${yFmt}x • Ponteiro $pointerSpeed/7 (DPI mantido • $outSpeed)"
+        val xFmt = String.format(Locale.US, "%.2f", sensiX.coerceIn(0.5f, 5.0f))
+        val yFmt = String.format(Locale.US, "%.2f", sensiY.coerceIn(0.5f, 5.0f))
+        return "Sensi X:${xFmt}x Y:${yFmt}x • Ponteiro $pointerSpeed/7 + Toque rápido ($outSpeed)"
     }
 
     override fun resetTouchSensitivity(): String {
         val outSpeed = execCommand(listOf("settings", "put", "system", "pointer_speed", "0"))
+        execCommand(listOf("settings", "put", "system", "tap_timeout", "100"))
+        execCommand(listOf("settings", "put", "system", "long_press_timeout", "400"))
         return "Sensi restaurada ao padrão (Ponteiro 0 • $outSpeed)"
     }
 
@@ -47,7 +44,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         downscaleFactor: Float,
         performanceMode: Boolean
     ): String {
-        val safeScale = downscaleFactor.coerceIn(0.35f, 1.0f)
+        val safeScale = downscaleFactor.coerceIn(0.50f, 1.0f)
         val pkg = resolveTargetPackage(packageName)
             ?: return "Abra um jogo ou selecione-o no Espaço (resolução da tela intacta)."
 
@@ -58,7 +55,6 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         val modeRes = execCommand(listOf("cmd", "game", "mode", modeArg, pkg))
         val downRes = execCommand(listOf("cmd", "game", "downscale", scaleArg, pkg))
 
-        // Persist per-game overlay intervention without touching global wm size or wm density
         if (safeScale >= 0.99f) {
             execCommand(listOf("cmd", "device_config", "delete", "game_overlay", pkg))
         } else {
@@ -69,9 +65,11 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
                     "put",
                     "game_overlay",
                     pkg,
-                    "mode=$modeCode,downscaleFactor=$scaleArg"
+                    "mode=$modeCode,downscaleFactor=$scaleArg,fps=120"
                 )
             )
+            // Automatically boost touch sensitivity so downscaling never slows aim speed
+            applyTouchBoostInternal(sensiX = 2.5f, sensiY = 3.0f, touchBoost = true, downscaleCompensation = 2)
         }
 
         val pct = (safeScale * 100f).roundToInt()
@@ -86,6 +84,8 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         val r1 = execCommand(listOf("cmd", "game", "downscale", "disable", pkg))
         val r2 = execCommand(listOf("cmd", "game", "mode", "standard", pkg))
         execCommand(listOf("cmd", "device_config", "delete", "game_overlay", pkg))
+        execCommand(listOf("setprop", "debug.egl.lod_bias", "0"))
+        execCommand(listOf("setprop", "persist.vendor.qti.debug.lod_bias", "0"))
         return "Gráficos nativos restaurados em $pkg ($r1 / $r2)"
     }
 
@@ -103,45 +103,134 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         downscaleFactor: Float,
         crispPixels: Boolean,
         steppedDistance: Boolean,
-        performanceMode: Boolean
+        performanceMode: Boolean,
+        sensiX: Float,
+        sensiY: Float,
+        touchBoost: Boolean,
+        preserveSensiAndHud: Boolean
     ): String {
-        val safeScale = downscaleFactor.coerceIn(0.35f, 1.0f)
+        val requestedScale = downscaleFactor.coerceIn(0.35f, 1.0f)
         val pkg = resolveTargetPackage(packageName)
             ?: return "Selecione um jogo no Espaço ou abra o jogo antes de aplicar Textura Leve."
 
         val modeArg = if (performanceMode) "performance" else "standard"
         val modeCode = if (performanceMode) 2 else 1
-        val scaleArg = if (safeScale >= 0.99f) "disable" else String.format(Locale.US, "%.2f", safeScale)
+
+        // 1. Always restore or preserve high touch sensitivity first (fixes Sensi dropping on Free Fire)
+        val extraComp = if (!preserveSensiAndHud && requestedScale < 0.99f) 2 else 0
+        val (pointerSpeed, _) = applyTouchBoostInternal(
+            sensiX = sensiX,
+            sensiY = sensiY,
+            touchBoost = touchBoost,
+            downscaleCompensation = extraComp
+        )
 
         val modeRes = execCommand(listOf("cmd", "game", "mode", modeArg, pkg))
-        val downRes = execCommand(listOf("cmd", "game", "downscale", scaleArg, pkg))
 
-        if (safeScale >= 0.99f) {
+        if (requestedScale >= 0.99f) {
+            val downRes = execCommand(listOf("cmd", "game", "downscale", "disable", pkg))
             execCommand(listOf("cmd", "device_config", "delete", "game_overlay", pkg))
             execCommand(listOf("setprop", "debug.egl.force_msaa", "0"))
-            execCommand(listOf("setprop", "debug.hwui.disable_vsync", "false"))
-            return "Textura original restaurada em $pkg ($downRes)"
+            execCommand(listOf("setprop", "debug.egl.lod_bias", "0"))
+            execCommand(listOf("setprop", "persist.vendor.qti.debug.lod_bias", "0"))
+            return "Textura original + Sensi $pointerSpeed/7 restaurada em $pkg ($downRes)"
         }
 
-        execCommand(
-            listOf(
-                "cmd",
-                "device_config",
-                "put",
-                "game_overlay",
-                pkg,
-                "mode=$modeCode,downscaleFactor=$scaleArg"
-            )
-        )
-        // Best-effort lightweight GL/Surface hints via shell permissions (never touches wm size / wm density)
+        // 2. Opt target game into updated GPU driver & performance mode without touching DPI/wm size
+        execCommand(listOf("settings", "put", "global", "game_driver_opt_in_apps", pkg))
+        execCommand(listOf("settings", "put", "global", "updatable_driver_production_opt_in_apps", pkg))
+
+        // 3. Apply GPU/HWUI/Adreno lightweight texture & FPS properties (effective on Root/supported drivers)
+        val lodBias = when {
+            requestedScale <= 0.40f -> "4.0"
+            requestedScale <= 0.55f -> "3.0"
+            requestedScale <= 0.70f -> "2.0"
+            else -> "1.0"
+        }
         execCommand(listOf("setprop", "debug.egl.force_msaa", "0"))
+        execCommand(listOf("setprop", "debug.performance.tuning", "1"))
+        execCommand(listOf("setprop", "debug.hwui.disable_vsync", "true"))
+        execCommand(listOf("setprop", "debug.sf.latch_unsignaled", "1"))
+        execCommand(listOf("setprop", "debug.egl.swapinterval", "0"))
+        execCommand(listOf("setprop", "vendor.debug.egl.swapinterval", "0"))
+        execCommand(listOf("setprop", "debug.egl.lod_bias", lodBias))
+        execCommand(listOf("setprop", "persist.vendor.qti.debug.lod_bias", lodBias))
         if (crispPixels) {
             execCommand(listOf("setprop", "debug.hwui.filter_test_overhead", "false"))
         }
-        val pct = (safeScale * 100f).roundToInt()
+
+        val pct = (requestedScale * 100f).roundToInt()
         val crispTag = if (crispPixels) "Pixels Nítidos" else "Suave"
         val stepTag = if (steppedDistance) " • Degraus" else ""
-        return "Textura Leve ($pct% • $crispTag$stepTag) em $pkg ($modeRes / $downRes)"
+
+        return if (preserveSensiAndHud) {
+            // Clear any window downscale so HUD stays 100% sharp and Free Fire swipe sensitivity does not drop
+            execCommand(listOf("cmd", "game", "downscale", "disable", pkg))
+            execCommand(
+                listOf(
+                    "cmd",
+                    "device_config",
+                    "put",
+                    "game_overlay",
+                    pkg,
+                    "mode=$modeCode,fps=120"
+                )
+            )
+            "Modo GPU Leve ($crispTag$stepTag) + Sensi $pointerSpeed/7 (HUD & Toque preservados) em $pkg ($modeRes)"
+        } else {
+            // Safe downscale floor 0.55 so touch matrix stays usable + compensated pointer speed
+            val safeScale = requestedScale.coerceAtLeast(0.55f)
+            val scaleArg = String.format(Locale.US, "%.2f", safeScale)
+            val downRes = execCommand(listOf("cmd", "game", "downscale", scaleArg, pkg))
+            execCommand(
+                listOf(
+                    "cmd",
+                    "device_config",
+                    "put",
+                    "game_overlay",
+                    pkg,
+                    "mode=$modeCode,downscaleFactor=$scaleArg,fps=120"
+                )
+            )
+            val appliedPct = (safeScale * 100f).roundToInt()
+            "Textura $appliedPct% ($crispTag) + Sensi compensada $pointerSpeed/7 em $pkg ($downRes)"
+        }
+    }
+
+    private fun applyTouchBoostInternal(
+        sensiX: Float,
+        sensiY: Float,
+        touchBoost: Boolean,
+        downscaleCompensation: Int
+    ): Pair<Int, String> {
+        val safeX = sensiX.coerceIn(0.5f, 5.0f)
+        val safeY = sensiY.coerceIn(0.5f, 5.0f)
+        val peak = maxOf(safeX, safeY)
+        val avg = ((safeX + safeY) / 2f)
+        val weighted = (avg * 0.6f + peak * 0.4f)
+        // Aggressive responsive curve: 1.0x -> 2, 1.5x -> 4, 2.2x -> 6, 3.0x+ -> 7
+        val basePointerSpeed = when {
+            weighted <= 0.75f -> 0
+            weighted <= 1.05f -> 2
+            weighted <= 1.35f -> 3
+            weighted <= 1.75f -> 4
+            weighted <= 2.25f -> 5
+            weighted <= 2.85f -> 6
+            else -> 7
+        }
+        val pointerSpeed = (basePointerSpeed + downscaleCompensation).coerceIn(0, 7)
+
+        val outSpeed = execCommand(
+            listOf("settings", "put", "system", "pointer_speed", pointerSpeed.toString())
+        )
+        if (touchBoost) {
+            execCommand(listOf("settings", "put", "system", "tap_timeout", "75"))
+            execCommand(listOf("settings", "put", "system", "long_press_timeout", "220"))
+            execCommand(listOf("settings", "put", "system", "touch_exploration_enabled", "0"))
+            execCommand(listOf("settings", "put", "secure", "touch_sensitivity_mode", "1"))
+            execCommand(listOf("settings", "put", "system", "touch_sensitivity", "1"))
+        }
+        return pointerSpeed to outSpeed
     }
 
     private fun resolveTargetPackage(requestedPkg: String?): String? {
@@ -166,7 +255,6 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         ) {
             return found
         }
-        // Fallback check via resumed activity if window focus didn't capture it
         val actOut = execCommand(listOf("dumpsys", "activity", "activities"))
         val resRegex = Regex("(?:topResumedActivity|mResumedActivity).*?([a-zA-Z0-9._]+)/")
         val actMatch = resRegex.find(actOut)?.groupValues?.getOrNull(1)

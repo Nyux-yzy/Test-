@@ -20,6 +20,7 @@ data class FloatingOverlayState(
     val reducedGraphicsScale: Float = 1.0f,
     val texturaCrispPixels: Boolean = true,
     val texturaSteppedDistance: Boolean = false,
+    val texturaPreserveSensiAndHud: Boolean = true,
     val activeGamePackage: String = "",
     val activeGameName: String = "",
     val crosshairEnabled: Boolean = false,

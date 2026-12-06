@@ -67,6 +67,7 @@ class FloatingModMenuViewBuilder(
     private val onSelectReducedGraphics: (Float) -> Unit,
     private val onToggleCrispPixels: (Boolean) -> Unit,
     private val onToggleSteppedDistance: (Boolean) -> Unit,
+    private val onTogglePreserveSensiHud: (Boolean) -> Unit,
     private val onOpenTexturaEditor: () -> Unit,
     private val onRequestShizukuPermission: () -> Unit,
     private val onChangeBrightness: (Float) -> Unit,
@@ -119,6 +120,7 @@ class FloatingModMenuViewBuilder(
     private lateinit var focusModePill: TextView
     private lateinit var crispPixelsPill: TextView
     private lateinit var steppedDistPill: TextView
+    private lateinit var preserveSensiPill: TextView
     private lateinit var shizukuAuthBtn: TextView
     private lateinit var crosshairPill: TextView
     private lateinit var sensiXValueTv: TextView
@@ -459,7 +461,7 @@ class FloatingModMenuViewBuilder(
         rightRow2.addView(createHexTile(ZayonHexIcon.HZ_RATE, "Taxa de Hz") {
             toggleDrawer(HudDrawerSection.MONITOR)
         }, hexCellLp())
-        rightRow2.addView(createHexTile(ZayonHexIcon.SHIZUKU, "Shizuku") {
+        rightRow2.addView(createHexTile(ZayonHexIcon.SHIZUKU, "Shizuku-Next") {
             if (com.example.shizuku.ShizukuBridge.status.value.isReady) {
                 toggleDrawer(HudDrawerSection.GRAFICOS)
             } else {
@@ -518,7 +520,7 @@ class FloatingModMenuViewBuilder(
             setPadding(0, dp(4), 0, 0)
         }
         gridRow2.addView(createHexTile(ZayonHexIcon.AJUSTES, "Ajustes") { toggleDrawer(HudDrawerSection.AJUSTES) }, hexCellLp())
-        gridRow2.addView(createHexTile(ZayonHexIcon.SHIZUKU, "Shizuku") {
+        gridRow2.addView(createHexTile(ZayonHexIcon.SHIZUKU, "Shizuku-Next") {
             if (com.example.shizuku.ShizukuBridge.status.value.isReady) {
                 toggleDrawer(HudDrawerSection.GRAFICOS)
             } else {
@@ -736,13 +738,16 @@ class FloatingModMenuViewBuilder(
         steppedDistPill = addToggleRow(col, "Distância em Degraus", false) {
             onToggleSteppedDistance(!FloatingOverlayBus.state.value.texturaSteppedDistance)
         }
+        preserveSensiPill = addToggleRow(col, "Preservar Sensi & HUD", true) {
+            onTogglePreserveSensiHud(!FloatingOverlayBus.state.value.texturaPreserveSensiAndHud)
+        }
 
         val btnRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(4), 0, 0)
         }
         shizukuAuthBtn = TextView(context).apply {
-            text = "🔓 SHIZUKU"
+            text = "🔓 SHIZUKU-NEXT"
             gravity = Gravity.CENTER
             setTextColor(COL_AMBER)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
@@ -1011,6 +1016,7 @@ class FloatingModMenuViewBuilder(
         if (::crispPixelsPill.isInitialized) {
             updateTogglePill(crispPixelsPill, state.texturaCrispPixels)
             updateTogglePill(steppedDistPill, state.texturaSteppedDistance)
+            updateTogglePill(preserveSensiPill, state.texturaPreserveSensiAndHud)
         }
 
         styleButtons.forEach { (style, tv) ->
@@ -1052,11 +1058,11 @@ class FloatingModMenuViewBuilder(
 
         if (::shizukuAuthBtn.isInitialized) {
             if (shizukuReady) {
-                shizukuAuthBtn.text = "✓ SHIZUKU CONECTADO (${shizukuStatus.uidLabel})"
+                shizukuAuthBtn.text = "✓ SHIZUKU-NEXT (${shizukuStatus.uidLabel})"
                 shizukuAuthBtn.setTextColor(COL_MINT)
                 shizukuAuthBtn.background = roundedRect(0x2200FF9D, COL_MINT, radiusDp = 10, strokeDp = 1f)
             } else {
-                shizukuAuthBtn.text = "🔓 AUTORIZAR SHIZUKU (SENSI 5X + GRÁFICOS)"
+                shizukuAuthBtn.text = "🔓 SHIZUKU-NEXT (SENSI 5X + GRÁFICOS)"
                 shizukuAuthBtn.setTextColor(COL_AMBER)
                 shizukuAuthBtn.background = roundedRect(0x22FFB020, COL_AMBER, radiusDp = 10, strokeDp = 1f)
             }
@@ -1076,10 +1082,10 @@ class FloatingModMenuViewBuilder(
 
         if (::sensiLimitHintTv.isInitialized) {
             if (shizukuReady) {
-                sensiLimitHintTv.text = "Shizuku 5.00x ativo (sem alterar DPI/tela)"
+                sensiLimitHintTv.text = "Shizuku-Next 5.00x ativo (sem alterar DPI/tela)"
                 sensiLimitHintTv.setTextColor(COL_MINT)
             } else {
-                sensiLimitHintTv.text = "Máx 3.00x (autorize Shizuku para 5.00x)"
+                sensiLimitHintTv.text = "Máx 3.00x (autorize Shizuku-Next para 5.00x)"
                 sensiLimitHintTv.setTextColor(COL_AMBER)
             }
         }

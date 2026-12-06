@@ -141,7 +141,8 @@ class MainActivity : ComponentActivity() {
                     autoGameSpaceMode = autoMode,
                     autoExpandOnGameOpen = autoExpand,
                     texturaCrispPixels = texConfig.crispPixels,
-                    texturaSteppedDistance = texConfig.steppedDistance
+                    texturaSteppedDistance = texConfig.steppedDistance,
+                    texturaPreserveSensiAndHud = texConfig.preserveSensiAndHud
                 )
             }
             val canDetect = UsageAccessHelper.hasUsageStatsPermission(applicationContext) ||

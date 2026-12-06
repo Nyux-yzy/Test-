@@ -668,7 +668,12 @@ private fun GraphicsEffectsGuidanceCard(
             GraphicsGuidanceRow("Qualidade das texturas", "Baixa ou média, conforme a memória disponível")
             GraphicsGuidanceRow("Filtragem pixelada", "GL_NEAREST é controle do renderizador do jogo; a prévia do Zayon usa amostragem sem suavização.")
             Text(
-                text = "Limitação: um aplicativo externo não consegue impor essas opções em qualquer jogo. Shaders personalizados também exigem suporte do próprio jogo ou do motor gráfico.",
+                text = "Massinha (experimental): solicita escala de renderização de 70% pelo Game Mode. Em aparelhos compatíveis, a imagem inteira pode ficar mais suave, inclusive o HUD. Isso não troca os arquivos de textura do jogo e pode não ser aceito pelo dispositivo.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.tertiary
+            )
+            Text(
+                text = "Limitação: um aplicativo externo não consegue impor sombras, partículas ou shaders em qualquer jogo. O efeito depende do suporte do Android e do jogo.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.tertiary
             )
@@ -768,7 +773,7 @@ private fun TexturaControlsPanel(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "Detalhe da Textura",
+            text = "Escala visual do jogo",
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
@@ -874,7 +879,7 @@ private fun TexturaControlsPanel(
 
     ToggleFeatureBox(
         title = "Preservar Sensi e HUD Nítido",
-        subtitle = "Impede o downscale de encolher a janela e derrubar a Sensi X/Y no Free Fire. Desative só para forçar downscale na tela.",
+        subtitle = "Mantém a escala nativa e o HUD mais nítido. Desative para solicitar redução da imagem inteira; o HUD também pode perder nitidez.",
         checked = config.preserveSensiAndHud,
         onCheckedChange = { onChangeConfig(config.copy(preserveSensiAndHud = it)) },
         testTag = "textura_preserve_sensi_switch",
@@ -1017,6 +1022,7 @@ private fun MiniTextureTileSwatch(
     val cells = when (level) {
         TextureDetailLevel.ORIGINAL -> 5
         TextureDetailLevel.LEVE -> 4
+        TextureDetailLevel.MASSINHA -> 4
         TextureDetailLevel.RETRO -> 3
         TextureDetailLevel.BLOCOS -> 2
         TextureDetailLevel.EXTREMO -> 2

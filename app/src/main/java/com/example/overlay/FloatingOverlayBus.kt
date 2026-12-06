@@ -32,6 +32,7 @@ data class FloatingOverlayState(
     val dragCirclePosY: Int = Int.MIN_VALUE,
     val touchAreaMode: TouchAreaMode = TouchAreaMode.FULL_SCREEN,
     val touchZoneApiEnabled: Boolean = false,
+    val showTouchZoneBorder: Boolean = true,
     val sensiX: Float = 1.25f,
     val sensiY: Float = 1.45f,
     val reducedGraphicsScale: Float = 1.0f,

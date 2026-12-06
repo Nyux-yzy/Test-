@@ -8,6 +8,7 @@ enum class TextureDetailLevel(
 ) {
     ORIGINAL("Original", 100, 1.00f, 1),
     LEVE("Leve", 80, 0.80f, 32),
+    MASSINHA("Massinha", 70, 0.70f, 26),
     RETRO("Retrô", 65, 0.65f, 20),
     BLOCOS("Blocos", 50, 0.50f, 14),
     EXTREMO("Extremo", 35, 0.35f, 9);
@@ -21,6 +22,7 @@ enum class TextureDetailLevel(
 
 enum class TextureQuickPreset(val label: String) {
     SUAVE("Suave"),
+    MASSINHA("Massinha"),
     RETRO("Retrô"),
     BLOCOS_TOTAL("Blocos Total"),
     PERSONALIZADO("Personalizado")
@@ -36,6 +38,9 @@ data class TexturaLeveConfig(
 ) {
     val activePreset: TextureQuickPreset
         get() = when {
+            detailLevel == TextureDetailLevel.MASSINHA && !crispPixels && !steppedDistance &&
+                !preserveSensiAndHud && !forceGpuDriver ->
+                TextureQuickPreset.MASSINHA
             detailLevel == TextureDetailLevel.LEVE && !crispPixels && !steppedDistance ->
                 TextureQuickPreset.SUAVE
             detailLevel == TextureDetailLevel.RETRO && crispPixels && !steppedDistance ->
@@ -52,6 +57,14 @@ data class TexturaLeveConfig(
                 detailLevel = TextureDetailLevel.LEVE,
                 crispPixels = false,
                 steppedDistance = false
+            )
+            TextureQuickPreset.MASSINHA -> copy(
+                enabled = true,
+                detailLevel = TextureDetailLevel.MASSINHA,
+                crispPixels = false,
+                steppedDistance = false,
+                preserveSensiAndHud = false,
+                forceGpuDriver = false
             )
             TextureQuickPreset.RETRO -> copy(
                 enabled = true,

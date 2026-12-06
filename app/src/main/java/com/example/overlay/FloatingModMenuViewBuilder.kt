@@ -238,18 +238,9 @@ class FloatingModMenuViewBuilder(
 
         setBubbleDockState(BubbleDockEdge.LEFT, isDragging = false)
 
-        // Bolha fixa: um toque abre o menu; gestos de arrastar não alteram sua posição.
-        bubbleRootFrame.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN,
-                MotionEvent.ACTION_MOVE -> true
-                MotionEvent.ACTION_UP -> {
-                    onTapBubble()
-                    true
-                }
-                MotionEvent.ACTION_CANCEL -> true
-                else -> false
-            }
+        // Bolha fixa: mantém o clique normal e não instala gesto de arraste.
+        bubbleRootFrame.setOnClickListener {
+            onTapBubble()
         }
         return bubbleRootFrame
     }

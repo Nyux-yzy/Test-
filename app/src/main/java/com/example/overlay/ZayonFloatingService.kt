@@ -33,6 +33,7 @@ import com.example.engine.AudioEqualizerEngine
 import com.example.engine.DeviceTelemetryEngine
 import com.example.engine.NetworkPingEngine
 import com.example.engine.UsageAccessHelper
+import com.example.engine.ZayonTouchEngineApi
 import com.example.shizuku.ShizukuBridge
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -116,12 +117,14 @@ class ZayonFloatingService : Service() {
     private lateinit var preferencesRepository: PreferencesRepository
     private lateinit var viewBuilder: FloatingModMenuViewBuilder
 
+    private var touchZoneView: ZayonTouchZoneOverlayView? = null
     private var bubbleView: View? = null
     private var menuView: View? = null
     private var crosshairView: CrosshairOverlayView? = null
     private var dragPanelView: View? = null
     private var dragCircleView: ZayonDragCircleView? = null
 
+    private var touchZoneParams: WindowManager.LayoutParams? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
     private var menuParams: WindowManager.LayoutParams? = null
     private var crosshairParams: WindowManager.LayoutParams? = null
@@ -191,6 +194,8 @@ class ZayonFloatingService : Service() {
             val savedDragPercent = preferencesRepository.dragPercent.first()
             val savedCircleSizeDp = preferencesRepository.dragCircleSizeDp.first()
             val savedCircleOpacity = preferencesRepository.dragCircleOpacity.first()
+            val savedTouchArea = preferencesRepository.touchAreaMode.first()
+            val savedTouchZoneApi = preferencesRepository.touchZoneApiEnabled.first()
             val savedScale = preferencesRepository.reducedGraphicsScale.first()
             val texConfig = preferencesRepository.texturaLeveConfig.first()
             val autoMode = preferencesRepository.autoGameSpaceMode.first()
@@ -211,6 +216,8 @@ class ZayonFloatingService : Service() {
                     dragPercent = savedDragPercent,
                     dragCircleSizeDp = savedCircleSizeDp,
                     dragCircleOpacity = savedCircleOpacity,
+                    touchAreaMode = savedTouchArea,
+                    touchZoneApiEnabled = savedTouchZoneApi,
                     reducedGraphicsScale = savedScale,
                     texturaCrispPixels = texConfig.crispPixels,
                     texturaSteppedDistance = texConfig.steppedDistance,
@@ -587,6 +594,12 @@ class ZayonFloatingService : Service() {
                 FloatingOverlayBus.update { it.copy(touchAreaMode = mode) }
                 serviceScope.launch {
                     preferencesRepository.setTouchAreaMode(mode)
+                }
+            },
+            onToggleTouchZoneApi = { enabled ->
+                FloatingOverlayBus.update { it.copy(touchZoneApiEnabled = enabled) }
+                serviceScope.launch {
+                    preferencesRepository.setTouchZoneApiEnabled(enabled)
                 }
             },
             onOpenDragAdjustPanel = {
@@ -1120,6 +1133,25 @@ class ZayonFloatingService : Service() {
     private fun ensureWindowsCreated() {
         val dm = resources.displayMetrics
         val density = dm.density
+        if (touchZoneView == null) {
+            val state = FloatingOverlayBus.state.value
+            touchZoneView = ZayonTouchZoneOverlayView(this) { startX, startY, rawDx, rawDy ->
+                handleZoneSwipeAssist(startX, startY, rawDx, rawDy)
+            }.apply {
+                visibility = View.GONE
+                areaMode = state.touchAreaMode
+            }
+            val (zoneX, zoneW) = computeTouchZoneBounds(state.touchAreaMode, dm.widthPixels)
+            touchZoneParams = createOverlayLayoutParams(
+                width = zoneW,
+                height = dm.heightPixels,
+                gravity = Gravity.TOP or Gravity.START,
+                x = zoneX,
+                y = 0,
+                touchable = false
+            )
+            runCatching { windowManager.addView(touchZoneView, touchZoneParams) }
+        }
         if (bubbleView == null) {
             bubbleView = viewBuilder.createBubbleView()
             lastDockedEdge = BubbleDockEdge.LEFT
@@ -1231,7 +1263,48 @@ class ZayonFloatingService : Service() {
     }
 
     private fun canInjectDrag(): Boolean {
-        return ShizukuBridge.status.value.isReady || ZayonDragAccessibilityService.isReady()
+        return ZayonTouchEngineApi.isAnyInjectionApiReady()
+    }
+
+    private fun computeTouchZoneBounds(mode: TouchAreaMode, screenW: Int): Pair<Int, Int> {
+        val safeW = screenW.coerceAtLeast(100)
+        val half = safeW / 2
+        return when (mode) {
+            TouchAreaMode.FULL_SCREEN -> 0 to safeW
+            TouchAreaMode.LEFT_SIDE -> 0 to half
+            TouchAreaMode.RIGHT_SIDE -> half to (safeW - half)
+        }
+    }
+
+    private fun updateTouchZoneLayoutAndFlags(state: FloatingOverlayState, overlayVisible: Boolean) {
+        val view = touchZoneView ?: return
+        val params = touchZoneParams ?: return
+        val active = overlayVisible &&
+            state.touchZoneApiEnabled &&
+            !state.isMenuExpanded &&
+            !state.isDragAdjustOpen &&
+            canInjectDrag()
+        view.areaMode = state.touchAreaMode
+        view.visibility = if (active) View.VISIBLE else View.GONE
+
+        val dm = resources.displayMetrics
+        val (zoneX, zoneW) = computeTouchZoneBounds(state.touchAreaMode, dm.widthPixels)
+        val touchable = active && !isInjectingDrag
+        val newFlags = if (touchable) {
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        } else {
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        }
+        if (params.x != zoneX || params.width != zoneW || params.height != dm.heightPixels || params.flags != newFlags) {
+            params.x = zoneX
+            params.width = zoneW
+            params.height = dm.heightPixels
+            params.flags = newFlags
+            runCatching { windowManager.updateViewLayout(view, params) }
+        }
     }
 
     private fun updateDragCircleTouchability(state: FloatingOverlayState) {
@@ -1258,6 +1331,68 @@ class ZayonFloatingService : Service() {
         }
         lastDragCircleEditable = state.isDragAdjustOpen
         lastDragCircleAssistActive = assistActive
+    }
+
+    private fun setOverlaysTemporarilyUntouchable() {
+        touchZoneParams?.let { params ->
+            touchZoneView?.let { view ->
+                params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                runCatching { windowManager.updateViewLayout(view, params) }
+            }
+        }
+        dragCircleParams?.let { params ->
+            dragCircleView?.let { circle ->
+                params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                runCatching { windowManager.updateViewLayout(circle, params) }
+            }
+        }
+    }
+
+    private fun handleZoneSwipeAssist(
+        startRawX: Float,
+        startRawY: Float,
+        rawDx: Float,
+        rawDy: Float
+    ) {
+        if (isInjectingDrag || !canInjectDrag()) return
+        val state = FloatingOverlayBus.state.value
+        val dm = resources.displayMetrics
+        if (!ZayonTouchEngineApi.isPointInTouchArea(startRawX, dm.widthPixels, state.touchAreaMode)) return
+
+        val swipe = ZayonTouchEngineApi.computeScaledSwipe(
+            startX = startRawX,
+            startY = startRawY,
+            rawDx = rawDx,
+            rawDy = rawDy,
+            sensiX = state.sensiX,
+            sensiY = state.sensiY,
+            dragBoostEnabled = state.dragBoostEnabled,
+            dragPercent = state.dragPercent,
+            screenWidthPx = dm.widthPixels,
+            screenHeightPx = dm.heightPixels,
+            density = dm.density
+        )
+
+        isInjectingDrag = true
+        setOverlaysTemporarilyUntouchable()
+
+        serviceScope.launch {
+            try {
+                delay(16L)
+                ZayonTouchEngineApi.dispatchScaledSwipe(swipe)
+                delay(22L)
+            } finally {
+                isInjectingDrag = false
+                val cur = FloatingOverlayBus.state.value
+                val overlayVisible = cur.isServiceRunning && (cur.isBubbleVisible || cur.alwaysShowBubble)
+                updateTouchZoneLayoutAndFlags(cur, overlayVisible)
+                updateDragCircleTouchability(cur)
+            }
+        }
     }
 
     private fun handleDragAssistTrigger(
@@ -1294,14 +1429,7 @@ class ZayonFloatingService : Service() {
         }
 
         isInjectingDrag = true
-        dragCircleParams?.let { params ->
-            dragCircleView?.let { circle ->
-                params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                runCatching { windowManager.updateViewLayout(circle, params) }
-            }
-        }
+        setOverlaysTemporarilyUntouchable()
 
         serviceScope.launch {
             try {
@@ -1328,7 +1456,10 @@ class ZayonFloatingService : Service() {
                 delay(24L)
             } finally {
                 isInjectingDrag = false
-                updateDragCircleTouchability(FloatingOverlayBus.state.value)
+                val cur = FloatingOverlayBus.state.value
+                val overlayVisible = cur.isServiceRunning && (cur.isBubbleVisible || cur.alwaysShowBubble)
+                updateTouchZoneLayoutAndFlags(cur, overlayVisible)
+                updateDragCircleTouchability(cur)
             }
         }
     }
@@ -1356,6 +1487,9 @@ class ZayonFloatingService : Service() {
                 runCatching { windowManager.updateViewLayout(v, p) }
             }
         }
+        val curState = FloatingOverlayBus.state.value
+        val curVisible = curState.isServiceRunning && (curState.isBubbleVisible || curState.alwaysShowBubble)
+        updateTouchZoneLayoutAndFlags(curState, curVisible)
         val nowLandscape = isCurrentlyLandscape()
         if (nowLandscape != currentIsLandscape && menuView != null) {
             currentIsLandscape = nowLandscape
@@ -1427,6 +1561,7 @@ class ZayonFloatingService : Service() {
                     }
                     updateDragCircleTouchability(state)
                 }
+                updateTouchZoneLayoutAndFlags(state, overlayVisible)
                 crosshairView?.let { reticle ->
                     reticle.visibility = if (overlayVisible && state.crosshairEnabled) {
                         View.VISIBLE
@@ -1443,6 +1578,8 @@ class ZayonFloatingService : Service() {
         serviceScope.launch {
             ShizukuBridge.status.collect {
                 val cur = FloatingOverlayBus.state.value
+                val overlayVisible = cur.isServiceRunning && (cur.isBubbleVisible || cur.alwaysShowBubble)
+                updateTouchZoneLayoutAndFlags(cur, overlayVisible)
                 updateDragCircleTouchability(cur)
                 viewBuilder.syncState(
                     cur,
@@ -1454,6 +1591,8 @@ class ZayonFloatingService : Service() {
         serviceScope.launch {
             ZayonDragAccessibilityService.isConnected.collect {
                 val cur = FloatingOverlayBus.state.value
+                val overlayVisible = cur.isServiceRunning && (cur.isBubbleVisible || cur.alwaysShowBubble)
+                updateTouchZoneLayoutAndFlags(cur, overlayVisible)
                 updateDragCircleTouchability(cur)
                 viewBuilder.syncState(
                     cur,
@@ -1533,6 +1672,7 @@ class ZayonFloatingService : Service() {
                 crosshairEnabled = false
             )
         }
+        touchZoneView?.let { runCatching { windowManager.removeView(it) } }
         bubbleView?.let { runCatching { windowManager.removeView(it) } }
         menuView?.let { runCatching { windowManager.removeView(it) } }
         crosshairView?.let { runCatching { windowManager.removeView(it) } }

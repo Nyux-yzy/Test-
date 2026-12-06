@@ -43,6 +43,7 @@ class PreferencesRepository(private val context: Context) {
         val DRAG_CIRCLE_SIZE_DP = intPreferencesKey("drag_circle_size_dp")
         val DRAG_CIRCLE_OPACITY = intPreferencesKey("drag_circle_opacity")
         val TOUCH_AREA_MODE = stringPreferencesKey("touch_area_mode")
+        val TOUCH_ZONE_API_ENABLED = booleanPreferencesKey("touch_zone_api_enabled")
         val REDUCED_GRAPHICS_SCALE = floatPreferencesKey("reduced_graphics_scale")
         val AUTO_GAME_SPACE_MODE = booleanPreferencesKey("auto_game_space_mode")
         val AUTO_EXPAND_ON_GAME_OPEN = booleanPreferencesKey("auto_expand_on_game_open")
@@ -126,6 +127,10 @@ class PreferencesRepository(private val context: Context) {
     val touchAreaMode: Flow<TouchAreaMode> = context.zayonDataStore.data.map { prefs ->
         val raw = prefs[Keys.TOUCH_AREA_MODE] ?: TouchAreaMode.FULL_SCREEN.name
         runCatching { TouchAreaMode.valueOf(raw) }.getOrDefault(TouchAreaMode.FULL_SCREEN)
+    }
+
+    val touchZoneApiEnabled: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.TOUCH_ZONE_API_ENABLED] ?: false
     }
 
     val reducedGraphicsScale: Flow<Float> = context.zayonDataStore.data.map { prefs ->
@@ -235,6 +240,12 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setTouchAreaMode(mode: TouchAreaMode) {
         context.zayonDataStore.edit {
             it[Keys.TOUCH_AREA_MODE] = mode.name
+        }
+    }
+
+    suspend fun setTouchZoneApiEnabled(enabled: Boolean) {
+        context.zayonDataStore.edit {
+            it[Keys.TOUCH_ZONE_API_ENABLED] = enabled
         }
     }
 

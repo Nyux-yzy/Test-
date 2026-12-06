@@ -74,6 +74,7 @@ class FloatingModMenuViewBuilder(
     private val onChangeCrosshairSize: (Float) -> Unit,
     private val onChangeSensiXY: (Float, Float) -> Unit,
     private val onSelectTouchArea: (TouchAreaMode) -> Unit,
+    private val onToggleTouchZoneApi: (Boolean) -> Unit,
     private val onOpenDragAdjustPanel: () -> Unit,
     private val onDragPanelMove: (dx: Int, dy: Int) -> Unit,
     private val onChangeDragCircleConfig: (dragPercent: Int, circleSizeDp: Int, circleOpacity: Int) -> Unit,
@@ -154,6 +155,7 @@ class FloatingModMenuViewBuilder(
     private lateinit var sensiXSeekBar: SeekBar
     private lateinit var sensiYSeekBar: SeekBar
     private lateinit var sensiLimitHintTv: TextView
+    private lateinit var touchZoneApiPill: TextView
     private lateinit var monitorReadoutTv: TextView
     private lateinit var statusBannerTv: TextView
 
@@ -824,6 +826,10 @@ class FloatingModMenuViewBuilder(
         }
         col.addView(areaRow)
 
+        touchZoneApiPill = addToggleRow(col, "Zona Sensi na Tela (API)", false) {
+            onToggleTouchZoneApi(!FloatingOverlayBus.state.value.touchZoneApiEnabled)
+        }
+
         val actionsRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val applyBtn = TextView(context).apply {
             text = "APLICAR SHIZUKU"
@@ -1268,6 +1274,10 @@ class FloatingModMenuViewBuilder(
                 strokeDp = 1f
             )
             tv.setTextColor(if (selected) COL_CYAN else COL_TEXT_DIM)
+        }
+
+        if (::touchZoneApiPill.isInitialized) {
+            updateTogglePill(touchZoneApiPill, state.touchZoneApiEnabled)
         }
 
         syncDragPanel(state)

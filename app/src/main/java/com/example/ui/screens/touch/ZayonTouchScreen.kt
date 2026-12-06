@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.PreferencesRepository
+import com.example.engine.ZayonTouchEngineApi
 import com.example.overlay.FloatingOverlayBus
 import com.example.overlay.TouchAreaMode
 import com.example.overlay.ZayonDragAccessibilityService
@@ -87,6 +88,9 @@ fun ZayonTouchScreen(
     val overlayState by FloatingOverlayBus.state.collectAsStateWithLifecycle()
     val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
     val accessibilityReady by ZayonDragAccessibilityService.isConnected.collectAsStateWithLifecycle()
+    val touchApiInfo = remember(shizukuStatus.isReady, accessibilityReady) {
+        ZayonTouchEngineApi.inspectTouchscreenApi(context)
+    }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -289,6 +293,92 @@ fun ZayonTouchScreen(
                                         label = { Text(mode.label) },
                                         modifier = Modifier.testTag("touch_area_${mode.name.lowercase()}")
                                     )
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(0xFF09131F),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(
+                                        1.dp,
+                                        if (overlayState.touchZoneApiEnabled && (shizukuStatus.isReady || accessibilityReady)) {
+                                            ZayonEmerald.copy(alpha = 0.5f)
+                                        } else {
+                                            Color(0xFF1D2D3F)
+                                        },
+                                        RoundedCornerShape(14.dp)
+                                    )
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Zona Sensi X/Y na Tela (API)",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White
+                                            )
+                                            Text(
+                                                text = "${touchApiInfo.deviceName} (${touchApiInfo.maxXRange}x${touchApiInfo.maxYRange})",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = touchApiInfo.activeBackendLabel,
+                                                style = ZayonMonoStyles.metricSmall,
+                                                color = if (shizukuStatus.isReady || accessibilityReady) {
+                                                    ZayonEmerald
+                                                } else {
+                                                    MaterialTheme.colorScheme.primary
+                                                }
+                                            )
+                                        }
+                                        Switch(
+                                            checked = overlayState.touchZoneApiEnabled,
+                                            onCheckedChange = { enabled ->
+                                                FloatingOverlayBus.update { it.copy(touchZoneApiEnabled = enabled) }
+                                                scope.launch { prefs.setTouchZoneApiEnabled(enabled) }
+                                                if (enabled) {
+                                                    if (!Settings.canDrawOverlays(context)) {
+                                                        val intent = Intent(
+                                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                            Uri.parse("package:${context.packageName}")
+                                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                        runCatching { context.startActivity(intent) }
+                                                    } else if (!overlayState.isServiceRunning) {
+                                                        ZayonFloatingService.start(context, startExpanded = false)
+                                                    }
+                                                    if (!shizukuStatus.isReady && !accessibilityReady) {
+                                                        scope.launch {
+                                                            snackbarHostState.showSnackbar("Ative Shizuku-Next ou Acessibilidade para aplicar na tela do jogo.")
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.testTag("touch_zone_api_switch")
+                                        )
+                                    }
+                                    if (overlayState.touchZoneApiEnabled && !shizukuStatus.isReady && !accessibilityReady) {
+                                        OutlinedButton(
+                                            onClick = { ZayonDragAccessibilityService.openAccessibilitySettings(context) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(42.dp)
+                                                .testTag("touch_zone_enable_api_btn")
+                                        ) {
+                                            Text("Ativar API de Toque (Acessibilidade)")
+                                        }
+                                    }
                                 }
                             }
                         }

@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
             val autoExpand = container.preferencesRepository.autoExpandOnGameOpen.first()
             val texConfig = container.preferencesRepository.texturaLeveConfig.first()
             val savedTouchArea = container.preferencesRepository.touchAreaMode.first()
+            val savedTouchZoneApi = container.preferencesRepository.touchZoneApiEnabled.first()
             val savedX = Math.max(1.0f, Math.min(5.0f, container.preferencesRepository.sensiX.first()))
             val savedY = Math.max(1.0f, Math.min(5.0f, container.preferencesRepository.sensiY.first()))
             FloatingOverlayBus.update {
@@ -100,6 +101,7 @@ class MainActivity : ComponentActivity() {
                     sensiX = savedX,
                     sensiY = savedY,
                     touchAreaMode = savedTouchArea,
+                    touchZoneApiEnabled = savedTouchZoneApi,
                     autoGameSpaceMode = autoMode,
                     autoExpandOnGameOpen = autoExpand,
                     texturaCrispPixels = texConfig.crispPixels,

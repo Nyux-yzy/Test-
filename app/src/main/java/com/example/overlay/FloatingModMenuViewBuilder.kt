@@ -945,8 +945,8 @@ class FloatingModMenuViewBuilder(
             val btn = TextView(context).apply {
                 text = label
                 gravity = Gravity.CENTER
-                setPadding(dp(3), dp(7), dp(3), dp(7))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                setPadding(dp(6), dp(11), dp(6), dp(11))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
                 typeface = monoFont ?: Typeface.MONOSPACE
                 setTypeface(typeface, Typeface.BOLD)
                 setOnClickListener { onSelectReducedGraphics(pct / 100f) }
@@ -1580,7 +1580,8 @@ class FloatingModMenuViewBuilder(
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(3), 0, dp(6))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 10, strokeDp = 0.8f)
             setOnClickListener { onToggle() }
         }
         val label = TextView(context).apply {
@@ -1599,7 +1600,10 @@ class FloatingModMenuViewBuilder(
         updateTogglePill(pill, initialValue)
         row.addView(label, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(pill)
-        parent.addView(row)
+        parent.addView(row, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(7) })
         return pill
     }
 
@@ -1617,10 +1621,10 @@ class FloatingModMenuViewBuilder(
     private fun sectionLabel(text: String): TextView = TextView(context).apply {
         this.text = text
         setTextColor(COL_TEXT_DIM)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         typeface = bodyFont ?: Typeface.DEFAULT_BOLD
         setTypeface(typeface, Typeface.BOLD)
-        setPadding(0, dp(2), 0, dp(2))
+        setPadding(dp(2), dp(7), 0, dp(4))
     }
 
     private fun roundedRect(

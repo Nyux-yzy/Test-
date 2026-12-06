@@ -19,6 +19,7 @@ data class FloatingOverlayState(
     val autoExpandOnGameOpen: Boolean = false,
     val isMenuExpanded: Boolean = false,
     val isDragAdjustOpen: Boolean = false,
+    val isResolutionPanelOpen: Boolean = false,
     val performanceMode: String = "Turbo Pro",
     val focusModeEnabled: Boolean = true,
     val touchBoostEnabled: Boolean = true,

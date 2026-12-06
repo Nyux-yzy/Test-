@@ -125,6 +125,7 @@ class ZayonFloatingService : Service() {
     private var crosshairView: CrosshairOverlayView? = null
     private var dragPanelView: View? = null
     private var dragCircleView: ZayonDragCircleView? = null
+    private var resolutionPanelView: View? = null
 
     private var touchZoneParams: WindowManager.LayoutParams? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
@@ -132,6 +133,7 @@ class ZayonFloatingService : Service() {
     private var crosshairParams: WindowManager.LayoutParams? = null
     private var dragPanelParams: WindowManager.LayoutParams? = null
     private var dragCircleParams: WindowManager.LayoutParams? = null
+    private var resolutionPanelParams: WindowManager.LayoutParams? = null
 
     private var liveFps: Int = 60
     private var lastPingMs: Int? = null
@@ -237,13 +239,13 @@ class ZayonFloatingService : Service() {
                 val init = SavedResolutionState(
                     baselineWidthPx = dm.widthPixels.coerceIn(480, 4096),
                     baselineHeightPx = dm.heightPixels.coerceIn(480, 4096),
-                    baselineDensityDpi = dm.densityDpi.coerceIn(160, 720),
+                    baselineDensityDpi = dm.densityDpi.coerceIn(160, 800),
                     previousWidthPx = dm.widthPixels.coerceIn(480, 4096),
                     previousHeightPx = dm.heightPixels.coerceIn(480, 4096),
-                    previousDensityDpi = dm.densityDpi.coerceIn(160, 720),
+                    previousDensityDpi = dm.densityDpi.coerceIn(160, 800),
                     currentWidthPx = dm.widthPixels.coerceIn(480, 4096),
                     currentHeightPx = dm.heightPixels.coerceIn(480, 4096),
-                    currentDensityDpi = dm.densityDpi.coerceIn(160, 720),
+                    currentDensityDpi = dm.densityDpi.coerceIn(160, 800),
                     useRecommendedDpi = true,
                     presetKey = "NATIVA"
                 )
@@ -265,6 +267,8 @@ class ZayonFloatingService : Service() {
                         isBubbleVisible = false,
                         alwaysShowBubble = false,
                         isMenuExpanded = false,
+                        isDragAdjustOpen = false,
+                        isResolutionPanelOpen = false,
                         crosshairEnabled = false
                     )
                 }
@@ -328,7 +332,8 @@ class ZayonFloatingService : Service() {
                         isBubbleVisible = true,
                         alwaysShowBubble = true,
                         isMenuExpanded = true,
-                        isDragAdjustOpen = false
+                        isDragAdjustOpen = false,
+                        isResolutionPanelOpen = false
                     )
                 }
                 updateNotificationText("Toque na bolha flutuante para abrir o painel")
@@ -345,7 +350,8 @@ class ZayonFloatingService : Service() {
                         isBubbleVisible = true,
                         alwaysShowBubble = true,
                         isMenuExpanded = false,
-                        isDragAdjustOpen = true
+                        isDragAdjustOpen = true,
+                        isResolutionPanelOpen = false
                     )
                 }
                 updateNotificationText("Ajuste e arraste o círculo de Drag sobre o botão de tiro")
@@ -544,17 +550,24 @@ class ZayonFloatingService : Service() {
                 settleMenuIntoSafeBounds()
             },
             onMinimize = {
-                setMenuFocusable(false)
-                FloatingOverlayBus.update { it.copy(isMenuExpanded = false) }
+                setResolutionPanelFocusable(false)
+                FloatingOverlayBus.update {
+                    it.copy(
+                        isMenuExpanded = false,
+                        isResolutionPanelOpen = false
+                    )
+                }
             },
             onCloseService = {
-                setMenuFocusable(false)
+                setResolutionPanelFocusable(false)
                 FloatingOverlayBus.update {
                     it.copy(
                         isServiceRunning = false,
                         isBubbleVisible = false,
                         alwaysShowBubble = false,
                         isMenuExpanded = false,
+                        isDragAdjustOpen = false,
+                        isResolutionPanelOpen = false,
                         crosshairEnabled = false
                     )
                 }
@@ -979,23 +992,46 @@ class ZayonFloatingService : Service() {
                     audioEngine.playTestFootstepCue(preset)
                 }
             },
-            onSetMenuFocusable = { focusable ->
-                setMenuFocusable(focusable)
+            onSetResolutionPanelFocusable = { focusable ->
+                setResolutionPanelFocusable(focusable)
+            },
+            onOpenResolutionPanel = {
+                setResolutionPanelFocusable(false)
+                FloatingOverlayBus.update {
+                    it.copy(
+                        isMenuExpanded = false,
+                        isDragAdjustOpen = false,
+                        isResolutionPanelOpen = true
+                    )
+                }
+            },
+            onResolutionPanelMove = { dx, dy ->
+                val params = resolutionPanelParams ?: return@FloatingModMenuViewBuilder
+                val view = resolutionPanelView ?: return@FloatingModMenuViewBuilder
+                val dm = resources.displayMetrics
+                val viewW = view.width.takeIf { it > 0 } ?: computeResolutionPanelWidthPx()
+                val viewH = view.height.takeIf { it > 0 } ?: (310 * density).roundToInt()
+                val halfSpareX = ((dm.widthPixels - viewW) / 2).coerceAtLeast(0)
+                val maxY = (dm.heightPixels - viewH).coerceAtLeast(0)
+                params.x = (params.x + dx).coerceIn(-halfSpareX, halfSpareX)
+                params.y = (params.y + dy).coerceIn(0, maxY)
+                runCatching { windowManager.updateViewLayout(view, params) }
             },
             onApplyResolutionScale = { widthPx, heightPx, dpi, useRecommendedDpi, presetKey ->
-                setMenuFocusable(false)
+                setResolutionPanelFocusable(false)
+                FloatingOverlayBus.update { it.copy(isResolutionPanelOpen = false) }
                 serviceScope.launch {
                     val safeW = widthPx.coerceIn(480, 4096)
                     val safeH = heightPx.coerceIn(480, 4096)
-                    val safeDpi = dpi.coerceIn(160, 720)
+                    val safeDpi = dpi.coerceIn(160, 800)
                     val curSaved = preferencesRepository.savedResolutionState.first()
                     val dm = resources.displayMetrics
-                    val baseW = curSaved.baselineWidthPx.takeIf { it >= 480 } ?: dm.widthPixels.coerceIn(480, 4096)
-                    val baseH = curSaved.baselineHeightPx.takeIf { it >= 480 } ?: dm.heightPixels.coerceIn(480, 4096)
-                    val baseDpi = curSaved.baselineDensityDpi.takeIf { it in 160..720 } ?: dm.densityDpi.coerceIn(160, 720)
+                    val baseW = curSaved.baselineWidthPx.takeIf { it >= 480 } ?: minOf(dm.widthPixels, dm.heightPixels).coerceIn(480, 4096)
+                    val baseH = curSaved.baselineHeightPx.takeIf { it >= 480 } ?: maxOf(dm.widthPixels, dm.heightPixels).coerceIn(480, 4096)
+                    val baseDpi = curSaved.baselineDensityDpi.takeIf { it in 160..800 } ?: dm.densityDpi.coerceIn(160, 800)
                     val prevW = curSaved.currentWidthPx.takeIf { it >= 480 } ?: baseW
                     val prevH = curSaved.currentHeightPx.takeIf { it >= 480 } ?: baseH
-                    val prevDpi = curSaved.currentDensityDpi.takeIf { it in 160..720 } ?: baseDpi
+                    val prevDpi = curSaved.currentDensityDpi.takeIf { it in 160..800 } ?: baseDpi
 
                     val nextSaved = curSaved.copy(
                         baselineWidthPx = baseW,
@@ -1022,14 +1058,19 @@ class ZayonFloatingService : Service() {
                     viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
                 }
             },
+            onCancelResolutionScale = {
+                setResolutionPanelFocusable(false)
+                FloatingOverlayBus.update { it.copy(isResolutionPanelOpen = false) }
+            },
             onResetResolutionScale = {
-                setMenuFocusable(false)
+                setResolutionPanelFocusable(false)
+                FloatingOverlayBus.update { it.copy(isResolutionPanelOpen = false) }
                 serviceScope.launch {
                     val curSaved = preferencesRepository.savedResolutionState.first()
                     val dm = resources.displayMetrics
-                    val baseW = curSaved.baselineWidthPx.takeIf { it >= 480 } ?: dm.widthPixels.coerceIn(480, 4096)
-                    val baseH = curSaved.baselineHeightPx.takeIf { it >= 480 } ?: dm.heightPixels.coerceIn(480, 4096)
-                    val baseDpi = curSaved.baselineDensityDpi.takeIf { it in 160..720 } ?: dm.densityDpi.coerceIn(160, 720)
+                    val baseW = curSaved.baselineWidthPx.takeIf { it >= 480 } ?: minOf(dm.widthPixels, dm.heightPixels).coerceIn(480, 4096)
+                    val baseH = curSaved.baselineHeightPx.takeIf { it >= 480 } ?: maxOf(dm.widthPixels, dm.heightPixels).coerceIn(480, 4096)
+                    val baseDpi = curSaved.baselineDensityDpi.takeIf { it in 160..800 } ?: dm.densityDpi.coerceIn(160, 800)
                     val resultMsg = ShizukuBridge.resetResolutionAndDensity()
                     val resetState = SavedResolutionState(
                         baselineWidthPx = baseW,
@@ -1037,7 +1078,7 @@ class ZayonFloatingService : Service() {
                         baselineDensityDpi = baseDpi,
                         previousWidthPx = curSaved.currentWidthPx.takeIf { it >= 480 } ?: baseW,
                         previousHeightPx = curSaved.currentHeightPx.takeIf { it >= 480 } ?: baseH,
-                        previousDensityDpi = curSaved.currentDensityDpi.takeIf { it in 160..720 } ?: baseDpi,
+                        previousDensityDpi = curSaved.currentDensityDpi.takeIf { it in 160..800 } ?: baseDpi,
                         currentWidthPx = baseW,
                         currentHeightPx = baseH,
                         currentDensityDpi = baseDpi,
@@ -1055,9 +1096,9 @@ class ZayonFloatingService : Service() {
         menuParams = createOverlayLayoutParams(
             width = computeMenuWidthPx(currentIsLandscape),
             height = WindowManager.LayoutParams.WRAP_CONTENT,
-            gravity = Gravity.CENTER,
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL,
             x = 0,
-            y = 0,
+            y = (6 * density).roundToInt(),
             touchable = true
         )
     }
@@ -1201,8 +1242,9 @@ class ZayonFloatingService : Service() {
         val viewW = view.width.takeIf { it > 0 } ?: computeMenuWidthPx(currentIsLandscape)
         val viewH = view.height.takeIf { it > 0 } ?: (260 * density).roundToInt()
         val halfSpareX = ((dm.widthPixels - viewW) / 2).coerceAtLeast(0) + extraAllowancePx
-        val halfSpareY = ((dm.heightPixels - viewH) / 2).coerceAtLeast(0) + extraAllowancePx
-        return intArrayOf(-halfSpareX, halfSpareX, -halfSpareY, halfSpareY)
+        val maxY = (dm.heightPixels - viewH).coerceAtLeast(0) + extraAllowancePx
+        val minY = -extraAllowancePx
+        return intArrayOf(-halfSpareX, halfSpareX, minY, maxY)
     }
 
     private fun settleMenuIntoSafeBounds() {
@@ -1236,6 +1278,15 @@ class ZayonFloatingService : Service() {
         val targetMax = if (isLand) (310 * density).roundToInt() else (320 * density).roundToInt()
         val margin = (24 * density).roundToInt()
         return (dm.widthPixels - margin).coerceAtMost(targetMax).coerceAtLeast((250 * density).roundToInt())
+    }
+
+    private fun computeResolutionPanelWidthPx(): Int {
+        val dm = resources.displayMetrics
+        val density = dm.density
+        val isLand = dm.widthPixels > dm.heightPixels
+        val targetMax = if (isLand) (545 * density).roundToInt() else (380 * density).roundToInt()
+        val margin = (24 * density).roundToInt()
+        return (dm.widthPixels - margin).coerceAtMost(targetMax).coerceAtLeast((280 * density).roundToInt())
     }
 
     private fun ensureWindowsCreated() {
@@ -1318,6 +1369,21 @@ class ZayonFloatingService : Service() {
             )
             runCatching { windowManager.addView(dragPanelView, dragPanelParams) }
         }
+        if (resolutionPanelView == null) {
+            val panelW = computeResolutionPanelWidthPx()
+            resolutionPanelView = viewBuilder.createResolutionScalePanel().apply {
+                visibility = View.GONE
+            }
+            resolutionPanelParams = createOverlayLayoutParams(
+                width = panelW,
+                height = WindowManager.LayoutParams.WRAP_CONTENT,
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+                x = 0,
+                y = (10 * density).roundToInt(),
+                touchable = true
+            )
+            runCatching { windowManager.addView(resolutionPanelView, resolutionPanelParams) }
+        }
         if (dragCircleView == null) {
             val state = FloatingOverlayBus.state.value
             val canAssist = canInjectDrag()
@@ -1388,7 +1454,8 @@ class ZayonFloatingService : Service() {
         val active = overlayVisible &&
             state.touchZoneApiEnabled &&
             !state.isMenuExpanded &&
-            !state.isDragAdjustOpen
+            !state.isDragAdjustOpen &&
+            !state.isResolutionPanelOpen
         view.areaMode = state.touchAreaMode
         view.visibility = if (active) View.VISIBLE else View.GONE
 
@@ -1538,6 +1605,14 @@ class ZayonFloatingService : Service() {
                 runCatching { windowManager.updateViewLayout(v, p) }
             }
         }
+        resolutionPanelParams?.let { p ->
+            resolutionPanelView?.let { v ->
+                p.width = computeResolutionPanelWidthPx()
+                p.x = 0
+                p.y = (10 * dm.density).roundToInt()
+                runCatching { windowManager.updateViewLayout(v, p) }
+            }
+        }
         val curState = FloatingOverlayBus.state.value
         val curVisible = curState.isServiceRunning && (curState.isBubbleVisible || curState.alwaysShowBubble)
         updateTouchZoneLayoutAndFlags(curState, curVisible)
@@ -1549,9 +1624,9 @@ class ZayonFloatingService : Service() {
             menuParams = createOverlayLayoutParams(
                 width = computeMenuWidthPx(nowLandscape),
                 height = WindowManager.LayoutParams.WRAP_CONTENT,
-                gravity = Gravity.CENTER,
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL,
                 x = 0,
-                y = 0,
+                y = (6 * dm.density).roundToInt(),
                 touchable = true
             )
             val state = FloatingOverlayBus.state.value
@@ -1564,6 +1639,23 @@ class ZayonFloatingService : Service() {
                 visibility = if (overlayVisible && state.isMenuExpanded) View.VISIBLE else View.GONE
             }
             runCatching { windowManager.addView(menuView, menuParams) }
+
+            if (resolutionPanelView != null) {
+                runCatching { windowManager.removeView(resolutionPanelView) }
+                resolutionPanelParams = createOverlayLayoutParams(
+                    width = computeResolutionPanelWidthPx(),
+                    height = WindowManager.LayoutParams.WRAP_CONTENT,
+                    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+                    x = 0,
+                    y = (10 * dm.density).roundToInt(),
+                    touchable = true
+                )
+                resolutionPanelView = viewBuilder.createResolutionScalePanel().apply {
+                    visibility = if (overlayVisible && state.isResolutionPanelOpen) View.VISIBLE else View.GONE
+                }
+                runCatching { windowManager.addView(resolutionPanelView, resolutionPanelParams) }
+            }
+
             viewBuilder.syncState(state, readBrightnessRatio(), audioEngine.getMediaVolumeRatio())
             viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
         }
@@ -1573,7 +1665,12 @@ class ZayonFloatingService : Service() {
         serviceScope.launch {
             FloatingOverlayBus.state.collect { state ->
                 val overlayVisible = state.isServiceRunning && (state.isBubbleVisible || state.alwaysShowBubble)
-                bubbleView?.visibility = if (overlayVisible && !state.isMenuExpanded && !state.isDragAdjustOpen) {
+                bubbleView?.visibility = if (
+                    overlayVisible &&
+                    !state.isMenuExpanded &&
+                    !state.isDragAdjustOpen &&
+                    !state.isResolutionPanelOpen
+                ) {
                     View.VISIBLE
                 } else {
                     View.GONE
@@ -1587,6 +1684,11 @@ class ZayonFloatingService : Service() {
                     View.VISIBLE
                 } else {
                     View.GONE
+                }
+                val showRes = overlayVisible && state.isResolutionPanelOpen
+                resolutionPanelView?.visibility = if (showRes) View.VISIBLE else View.GONE
+                if (!showRes) {
+                    setResolutionPanelFocusable(false)
                 }
                 dragCircleView?.let { circle ->
                     val showCircle = overlayVisible && (state.isDragAdjustOpen || state.dragBoostEnabled)
@@ -1678,9 +1780,9 @@ class ZayonFloatingService : Service() {
         }
     }
 
-    private fun setMenuFocusable(focusable: Boolean) {
-        val params = menuParams ?: return
-        val view = menuView ?: return
+    private fun setResolutionPanelFocusable(focusable: Boolean) {
+        val params = resolutionPanelParams ?: return
+        val view = resolutionPanelView ?: return
         val nextFlags = if (focusable) {
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
@@ -1736,6 +1838,7 @@ class ZayonFloatingService : Service() {
                 alwaysShowBubble = false,
                 isMenuExpanded = false,
                 isDragAdjustOpen = false,
+                isResolutionPanelOpen = false,
                 crosshairEnabled = false
             )
         }
@@ -1744,6 +1847,7 @@ class ZayonFloatingService : Service() {
         menuView?.let { runCatching { windowManager.removeView(it) } }
         crosshairView?.let { runCatching { windowManager.removeView(it) } }
         dragPanelView?.let { runCatching { windowManager.removeView(it) } }
+        resolutionPanelView?.let { runCatching { windowManager.removeView(it) } }
         dragCircleView?.let { runCatching { windowManager.removeView(it) } }
         serviceScope.cancel()
     }

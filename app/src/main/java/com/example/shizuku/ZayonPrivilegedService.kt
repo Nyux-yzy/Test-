@@ -497,7 +497,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
     ): String {
         val safeW = widthPx.coerceIn(480, 4096)
         val safeH = heightPx.coerceIn(480, 4096)
-        val safeDpi = densityDpi.coerceIn(160, 720)
+        val safeDpi = densityDpi.coerceIn(160, 800)
         val sizeRes = execCommand(listOf("wm", "size", "${safeW}x${safeH}"))
         val densityRes = execCommand(listOf("wm", "density", safeDpi.toString()))
         return "Resolução ${safeW}×${safeH} • ${safeDpi} DPI aplicada ($sizeRes / $densityRes)"

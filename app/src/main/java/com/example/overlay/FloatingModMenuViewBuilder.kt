@@ -238,10 +238,6 @@ class FloatingModMenuViewBuilder(
 
         setBubbleDockState(BubbleDockEdge.LEFT, isDragging = false)
 
-        val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-        var downRawX = 0f
-        var downRawY = 0f
-        var lastUsedRawX = 0f
         // Bolha fixa: um toque abre o menu; gestos de arrastar não alteram sua posição.
         bubbleRootFrame.setOnTouchListener { _, event ->
             when (event.actionMasked) {

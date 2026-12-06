@@ -123,15 +123,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         val modeArg = if (performanceMode) "performance" else "standard"
         val modeCode = if (performanceMode) 2 else 1
 
-        // 1. Always apply and compensate touch sensitivity first
-        val extraComp = if (!preserveSensiAndHud && requestedScale < 0.99f) 2 else 0
-        val (pointerSpeed, _) = applyTouchBoostInternal(
-            sensiX = sensiX,
-            sensiY = sensiY,
-            touchBoost = touchBoost,
-            downscaleCompensation = extraComp
-        )
-
+        // Graphics scaling must not silently alter pointer speed or touch timeouts.
         val modeRes = execCommand(listOf("cmd", "game", "mode", modeArg, pkg))
 
         if (requestedScale >= 0.99f && !forceGpu) {
@@ -142,7 +134,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
             execCommand(listOf("setprop", "debug.egl.force_msaa", "0"))
             execCommand(listOf("setprop", "debug.egl.lod_bias", "0"))
             execCommand(listOf("setprop", "persist.vendor.qti.debug.lod_bias", "0"))
-            return "Textura original + Sensi $pointerSpeed/7 restaurada em $pkg ($downRes)"
+            return "Escala gráfica original solicitada em $pkg ($downRes)"
         }
 
         // 2. Force GPU Driver / ANGLE / Vulkan / Adreno pipeline for the target game
@@ -169,9 +161,10 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
                 )
             )
             execCommand(listOf("cmd", "game", "set", "--mode", modeCode.toString(), "--fps", "120", pkg))
-            "${gpuTag}Textura ($crispTag$stepTag) + Sensi $pointerSpeed/7 (HUD & Toque preservados) em $pkg ($modeRes)"
+            "${gpuTag}Textura ($crispTag$stepTag); escala nativa solicitada em $pkg ($modeRes)"
         } else {
-            // Window downscale mode with compensated pointer sensitivity
+            // Window downscale affects the complete game image, including HUD.
+            // It does not modify individual texture assets or guarantee a texture filter.
             val safeScale = requestedScale.coerceAtLeast(0.55f)
             val scaleArg = String.format(Locale.US, "%.2f", safeScale)
             val downRes = execCommand(listOf("cmd", "game", "downscale", scaleArg, pkg))
@@ -186,22 +179,8 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
                     "mode=$modeCode,downscaleFactor=$scaleArg$anglePart,fps=120,loadingBoost=5000"
                 )
             )
-            execCommand(
-                listOf(
-                    "cmd",
-                    "game",
-                    "set",
-                    "--mode",
-                    modeCode.toString(),
-                    "--downscale",
-                    scaleArg,
-                    "--fps",
-                    "120",
-                    pkg
-                )
-            )
             val appliedPct = (safeScale * 100f).roundToInt()
-            "${gpuTag}$appliedPct% ($crispTag) + Sensi compensada $pointerSpeed/7 em $pkg ($downRes)"
+            "${gpuTag}$appliedPct% ($crispTag) solicitado para $pkg. HUD e imagem também podem ser redimensionados; reinicie o jogo. ($modeRes / $downRes)"
         }
     }
 

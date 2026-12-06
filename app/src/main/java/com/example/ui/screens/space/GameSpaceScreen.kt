@@ -86,7 +86,7 @@ fun GameSpaceScreen(
 
     fun launchWithFloating(profile: GameProfile) {
         if (Settings.canDrawOverlays(context) &&
-            (overlayState.autoGameSpaceMode || overlayState.isServiceRunning)
+            (overlayState.autoGameSpaceMode || overlayState.isServiceRunning || overlayState.touchZoneApiEnabled)
         ) {
             ZayonFloatingService.startForGameLaunch(
                 context = context,

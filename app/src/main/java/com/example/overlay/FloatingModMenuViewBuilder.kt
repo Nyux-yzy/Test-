@@ -164,6 +164,8 @@ class FloatingModMenuViewBuilder(
     private lateinit var sensiYSeekBar: SeekBar
     private lateinit var sensiLimitHintTv: TextView
     private lateinit var sensiFocusAreaBtn: TextView
+    private lateinit var sensiPreviewLeftZone: TextView
+    private lateinit var sensiPreviewRightZone: TextView
     private lateinit var touchZoneApiPill: TextView
     private lateinit var monitorReadoutTv: TextView
     private lateinit var statusBannerTv: TextView
@@ -885,7 +887,7 @@ class FloatingModMenuViewBuilder(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        val leftZone = TextView(context).apply {
+        sensiPreviewLeftZone = TextView(context).apply {
             text = "ESQUERDA"
             gravity = Gravity.CENTER
             setTextColor(COL_TEXT)
@@ -893,7 +895,7 @@ class FloatingModMenuViewBuilder(
             typeface = monoFont ?: Typeface.MONOSPACE
             background = roundedRect(0xFF18324A.toInt(), COL_BORDER, radiusDp = 8, strokeDp = 1f)
         }
-        val rightZone = TextView(context).apply {
+        sensiPreviewRightZone = TextView(context).apply {
             text = "DIREITA"
             gravity = Gravity.CENTER
             setTextColor(COL_TEXT)
@@ -901,8 +903,8 @@ class FloatingModMenuViewBuilder(
             typeface = monoFont ?: Typeface.MONOSPACE
             background = roundedRect(0xFF18324A.toInt(), COL_BORDER, radiusDp = 8, strokeDp = 1f)
         }
-        previewRow.addView(leftZone, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginEnd = dp(4) })
-        previewRow.addView(rightZone, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginStart = dp(4) })
+        previewRow.addView(sensiPreviewLeftZone, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginEnd = dp(4) })
+        previewRow.addView(sensiPreviewRightZone, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginStart = dp(4) })
         preview.addView(previewRow, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
@@ -1474,6 +1476,22 @@ class FloatingModMenuViewBuilder(
                 strokeDp = 1f
             )
             tv.setTextColor(if (selected) COL_CYAN else COL_TEXT_DIM)
+        }
+        if (::sensiPreviewLeftZone.isInitialized && ::sensiPreviewRightZone.isInitialized) {
+            val leftSelected = state.touchAreaMode == TouchAreaMode.LEFT_SIDE || state.touchAreaMode == TouchAreaMode.FULL_SCREEN
+            val rightSelected = state.touchAreaMode == TouchAreaMode.RIGHT_SIDE || state.touchAreaMode == TouchAreaMode.FULL_SCREEN
+            sensiPreviewLeftZone.background = roundedRect(
+                if (leftSelected) 0xFF214D68.toInt() else COL_BG,
+                if (leftSelected) COL_CYAN else COL_BORDER,
+                radiusDp = 8,
+                strokeDp = 1f
+            )
+            sensiPreviewRightZone.background = roundedRect(
+                if (rightSelected) 0xFF214D68.toInt() else COL_BG,
+                if (rightSelected) COL_MINT else COL_BORDER,
+                radiusDp = 8,
+                strokeDp = 1f
+            )
         }
 
         if (::touchZoneApiPill.isInitialized) {

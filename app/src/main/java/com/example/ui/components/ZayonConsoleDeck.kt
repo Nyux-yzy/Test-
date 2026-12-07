@@ -80,7 +80,7 @@ fun ZayonConsoleDeck(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Quick Zayon Console Dock Selector (miniature game icons)
+        // Quick Nexora Console Dock Selector (miniature game icons)
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(horizontal = 2.dp)
@@ -149,7 +149,7 @@ fun ZayonConsoleDeck(
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Image(
-                        painter = painterResource(id = R.drawable.img_zayon_hero_1796507991541),
+                        painter = painterResource(id = R.drawable.nexora_hero),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -244,7 +244,7 @@ fun ZayonConsoleDeck(
                                 )
                                 Text(
                                     text = if (profile.totalSessions > 0) {
-                                        "${profile.totalSessions} partidas iniciadas pelo Zayon"
+                                        "${profile.totalSessions} partidas iniciadas pelo Nexora"
                                     } else {
                                         "Pronto para iniciar com Mod Menu"
                                     },

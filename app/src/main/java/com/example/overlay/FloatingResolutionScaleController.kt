@@ -38,15 +38,15 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private const val RES_PANEL_BG_TOP = 0xEE080D16.toInt()
-private const val RES_PANEL_BG_BOTTOM = 0xF5050810.toInt()
-private const val RES_PANEL_BORDER = 0xFFFF5FA2.toInt()
+private const val RES_PANEL_BG_TOP = 0xEE0B0A14.toInt()
+private const val RES_PANEL_BG_BOTTOM = 0xF50A0A14.toInt()
+private const val RES_PANEL_BORDER = 0xFFB49AFF.toInt()
 private const val RES_BOX_BG = 0xAA0A101B.toInt()
 private const val RES_BOX_ACTIVE_BG = 0xCC3B1328.toInt()
-private const val RES_BOX_BORDER = 0xFF5C3352.toInt()
-private const val RES_BOX_ACTIVE_BORDER = 0xFFFF5FA2.toInt()
-private const val RES_CYAN = 0xFFFF5FA2.toInt()
-private const val RES_CYAN_SOLID = 0xFFFF5FA2.toInt()
+private const val RES_BOX_BORDER = 0xFF51456B.toInt()
+private const val RES_BOX_ACTIVE_BORDER = 0xFFB49AFF.toInt()
+private const val RES_CYAN = 0xFFB49AFF.toInt()
+private const val RES_CYAN_SOLID = 0xFFB49AFF.toInt()
 private const val RES_GREEN = 0xFF34D399.toInt()
 private const val RES_AMBER = 0xFFFBBF24.toInt()
 private const val RES_WARN_CORAL = 0xFFE89A84.toInt()
@@ -67,7 +67,7 @@ private data class DevicePresetOption(
 )
 
 /**
- * Chamfered dark-navy translucent floating panel matching the Zayon "Escala de resolução" dialog.
+ * Chamfered dark-navy translucent floating panel matching the Nexora "Escala de resolução" dialog.
  */
 class ZayonResolutionPanelFrameLayout(context: Context) : FrameLayout(context) {
 
@@ -454,7 +454,7 @@ private class PhoneRatioGlyphView(context: Context) : View(context) {
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = 0x22FF5FA2
+        color = 0x22B49AFF
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -579,14 +579,14 @@ private class ZayonDpiSwitchView(
         val radius = (h - pad * 2f) / 2f
         val rect = RectF(pad, pad, w - pad, h - pad)
 
-        trackPaint.color = if (isChecked) 0xFF6D1B44.toInt() else 0xFF1A1423.toInt()
+        trackPaint.color = if (isChecked) 0xFF5745A4.toInt() else 0xFF1A1423.toInt()
         trackBorderPaint.color = if (isChecked) RES_CYAN else RES_BOX_BORDER
         canvas.drawRoundRect(rect, radius, radius, trackPaint)
         canvas.drawRoundRect(rect, radius, radius, trackBorderPaint)
 
         val thumbR = radius - 3.2f * density
         val thumbCx = if (isChecked) w - pad - radius else pad + radius
-        thumbPaint.color = if (isChecked) 0xFFFFE4F0.toInt() else RES_MUTED
+        thumbPaint.color = if (isChecked) 0xFFEDE7FF.toInt() else RES_MUTED
         canvas.drawCircle(thumbCx, h / 2f, thumbR, thumbPaint)
     }
 }
@@ -902,7 +902,7 @@ class FloatingResolutionScaleController(
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
                 setColor(0xCC240D1B.toInt())
-                setStroke(dp(1), 0xFF9C3665.toInt())
+                setStroke(dp(1), 0xFF6D5CC4.toInt())
             }
             setOnClickListener {
                 val oldW = draftW
@@ -1127,7 +1127,7 @@ class FloatingResolutionScaleController(
             setTypeface(typeface, Typeface.BOLD)
         }
         val keepSubTv = TextView(context).apply {
-            text = "Vale até Resetar ou desinstalar o ZAYON"
+            text = "Vale até Resetar ou desinstalar o NEXORA"
             setTextColor(RES_MUTED)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
             typeface = bodyFont ?: Typeface.DEFAULT
@@ -1409,7 +1409,7 @@ class FloatingResolutionScaleController(
             )
             refs.icon.active = selected
             refs.titleTv.setTextColor(if (selected) RES_CYAN else RES_TEXT)
-            refs.subTv.setTextColor(if (selected) 0xFFFBCFE8.toInt() else RES_MUTED)
+            refs.subTv.setTextColor(if (selected) 0xFFEDE7FF.toInt() else RES_MUTED)
         }
 
         val gcdVal = gcd(draftW.coerceAtLeast(1), draftH.coerceAtLeast(1))

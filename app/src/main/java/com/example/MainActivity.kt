@@ -71,7 +71,6 @@ import com.example.ui.screens.space.ZayonSpaceConsoleScreen
 import com.example.ui.screens.system.SystemScreen
 import com.example.ui.screens.system.SystemViewModel
 import com.example.ui.screens.texture.TexturaLeveScreen
-import com.example.ui.screens.touch.ZayonTouchScreen
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.ZayonSpaceTheme
 import kotlinx.coroutines.flow.first
@@ -265,14 +264,13 @@ private fun ZayonAppShell(
     val currentDestination = backStackEntry?.destination
     val isHome = currentDestination?.hasRoute(ZayonDestination.Home::class) == true
     val isProfile = currentDestination?.hasRoute(ZayonDestination.Profile::class) == true
-    val isTouch = currentDestination?.hasRoute(ZayonDestination.Touch::class) == true
     val isGameSpaceIntro = currentDestination?.hasRoute(ZayonDestination.GameSpaceIntro::class) == true
     val isGameSpace = currentDestination?.hasRoute(ZayonDestination.GameSpace::class) == true
     val isTexturaFromGameSpace = currentDestination?.hasRoute(ZayonDestination.TexturaLeve::class) == true &&
         runCatching { backStackEntry?.toRoute<ZayonDestination.TexturaLeve>()?.fromGameSpace == true }
             .getOrDefault(false)
     val enforceGameSpaceLandscape = isGameSpace || isGameSpaceIntro || isTexturaFromGameSpace
-    val showFloatingPillBar = isHome || isProfile || isTouch
+    val showFloatingPillBar = isHome || isProfile
 
     LaunchedEffect(enforceGameSpaceLandscape) {
         activityContext.requestedOrientation = if (enforceGameSpaceLandscape) {
@@ -284,7 +282,6 @@ private fun ZayonAppShell(
 
     val activeMainTab = when {
         isProfile -> ZayonMainTab.PROFILE
-        isTouch -> ZayonMainTab.TOUCH
         else -> ZayonMainTab.HOME
     }
 
@@ -323,13 +320,11 @@ private fun ZayonAppShell(
     val gameLabVm: GameLabViewModel = viewModel(factory = vmFactory)
     val audioHudVm: AudioHudViewModel = viewModel(factory = vmFactory)
     val systemVm: SystemViewModel = viewModel(factory = vmFactory)
-    val spaceState by gameSpaceVm.uiState.collectAsStateWithLifecycle()
 
     fun navigateToMainTab(tab: ZayonMainTab) {
         val target = when (tab) {
             ZayonMainTab.PROFILE -> ZayonDestination.Profile
             ZayonMainTab.HOME -> ZayonDestination.Home
-            ZayonMainTab.TOUCH -> ZayonDestination.Touch
         }
         navController.navigate(target) {
             popUpTo(navController.graph.findStartDestination().id) {
@@ -386,9 +381,6 @@ private fun ZayonAppShell(
                             onOpenProfile = {
                                 navigateToMainTab(ZayonMainTab.PROFILE)
                             },
-                            onOpenTouch = {
-                                navigateToMainTab(ZayonMainTab.TOUCH)
-                            }
                         )
                     }
                     composable<ZayonDestination.Profile> {
@@ -402,18 +394,6 @@ private fun ZayonAppShell(
                             },
                             onOpenAudioHud = {
                                 navController.navigate(ZayonDestination.AudioHud)
-                            }
-                        )
-                    }
-                    composable<ZayonDestination.Touch> {
-                        val activePkg = spaceState.pinnedGames.firstOrNull()?.packageName.orEmpty()
-                        ZayonTouchScreen(
-                            activePackageName = activePkg,
-                            onOpenGameLab = {
-                                navController.navigate(ZayonDestination.GameLab)
-                            },
-                            onOpenTexturaLeve = { pkg ->
-                                navController.navigate(ZayonDestination.TexturaLeve(pkg))
                             }
                         )
                     }

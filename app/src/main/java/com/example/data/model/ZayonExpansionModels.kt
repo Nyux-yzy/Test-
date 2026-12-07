@@ -123,5 +123,78 @@ data class GraphicsConsoleConfig(
     val fixedPerfMode: Boolean = false,
     val systemAnimScale: String = "NORMAL",
     val batterySaver: Boolean = false,
-    val fastChargingBoost: Boolean = false
-)
+    val fastChargingBoost: Boolean = false,
+    val graphicsPreset: String = "EQUILIBRADO",
+    val textureLodBias: Float = 0.0f,
+    val driverMode: String = "DEFAULT",
+    val disableVsync: Boolean = false
+) {
+    fun applyPreset(presetKey: String): GraphicsConsoleConfig {
+        return when (presetKey) {
+            "ULTRA_BAIXO" -> copy(
+                graphicsPreset = "ULTRA_BAIXO",
+                gameScalePct = 45,
+                textureLodBias = 4.0f,
+                msaa4x = false,
+                disableVsync = true,
+                driverMode = "ANGLE_VULKAN",
+                gameMode = "PERFORMANCE",
+                fpsLimit = 0,
+                fixedPerfMode = true,
+                systemAnimScale = "OFF"
+            )
+            "BAIXO" -> copy(
+                graphicsPreset = "BAIXO",
+                gameScalePct = 65,
+                textureLodBias = 2.0f,
+                msaa4x = false,
+                disableVsync = true,
+                driverMode = "GAME_DRIVER",
+                gameMode = "PERFORMANCE",
+                fpsLimit = 90,
+                fixedPerfMode = true,
+                systemAnimScale = "FAST"
+            )
+            "ALTO" -> copy(
+                graphicsPreset = "ALTO",
+                gameScalePct = 100,
+                textureLodBias = -1.0f,
+                msaa4x = false,
+                disableVsync = true,
+                driverMode = "SKIAVK",
+                gameMode = "PERFORMANCE",
+                fpsLimit = 120,
+                colorMode = "VIVID",
+                colorSaturation = 1.2f
+            )
+            "ULTRA_MAX" -> copy(
+                graphicsPreset = "ULTRA_MAX",
+                gameScalePct = 100,
+                textureLodBias = -2.0f,
+                msaa4x = true,
+                disableVsync = false,
+                driverMode = "ANGLE_VULKAN",
+                gameMode = "PERFORMANCE",
+                fpsLimit = 0,
+                colorMode = "HIGH_CONTRAST",
+                colorSaturation = 1.4f,
+                fixedPerfMode = true
+            )
+            else -> copy(
+                graphicsPreset = "EQUILIBRADO",
+                gameScalePct = 100,
+                textureLodBias = 0.0f,
+                msaa4x = false,
+                disableVsync = false,
+                driverMode = "DEFAULT",
+                gameMode = "STANDARD",
+                fpsLimit = 0,
+                colorMode = "NATURAL",
+                colorSaturation = 1.0f,
+                fixedPerfMode = false,
+                systemAnimScale = "NORMAL"
+            )
+        }
+    }
+}
+

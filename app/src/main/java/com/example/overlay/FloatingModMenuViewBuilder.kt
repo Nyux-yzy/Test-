@@ -110,7 +110,13 @@ class FloatingModMenuViewBuilder(
     private val onOpenStableAimPanel: () -> Unit = {},
     private val onOpenHzPanel: () -> Unit = {},
     private val onToggleScreenRecord: () -> Unit = {},
-    private val onCaptureScreenshot: () -> Unit = {}
+    private val onCaptureScreenshot: () -> Unit = {},
+    private val onSaveSensiConfig: (enabled: Boolean, accel: Boolean, areaMode: TouchAreaMode, sensiX: Float, sensiY: Float) -> Unit = { _, _, _, _, _ -> },
+    private val onOpenFocusAreaPanel: () -> Unit = {},
+    private val onSelectGraphicsPreset: (String) -> Unit = {},
+    private val onSelectGpuDriver: (String) -> Unit = {},
+    private val onToggleVsync: (Boolean) -> Unit = {},
+    private val onChangeLodBias: (Float) -> Unit = {}
 ) {
     private val density = context.resources.displayMetrics.density
     private val spaceFont: Typeface? = runCatching {
@@ -165,18 +171,30 @@ class FloatingModMenuViewBuilder(
     private lateinit var steppedDistPill: TextView
     private lateinit var preserveSensiPill: TextView
     private lateinit var forceGpuPill: TextView
+    private lateinit var disableVsyncPill: TextView
     private lateinit var shizukuAuthBtn: TextView
     private lateinit var crosshairPill: TextView
+    private val gfxPresetButtons = mutableMapOf<String, TextView>()
+    private val gpuDriverButtons = mutableMapOf<String, TextView>()
+    private val lodBiasButtons = mutableMapOf<Int, TextView>()
     private var dragPanelController: ZayonDragAdjustPanelController? = null
-    private lateinit var sensiXValueTv: TextView
-    private lateinit var sensiYValueTv: TextView
-    private lateinit var sensiXSeekBar: SeekBar
-    private lateinit var sensiYSeekBar: SeekBar
-    private lateinit var sensiLimitHintTv: TextView
-    private lateinit var sensiFocusAreaBtn: TextView
-    private lateinit var sensiPreviewLeftZone: TextView
-    private lateinit var sensiPreviewRightZone: TextView
-    private lateinit var touchZoneApiPill: TextView
+
+    // Draft state & view refs for the rebuilt "SENSIBILIDADE" screen
+    private var draftSensiEnabled: Boolean = true
+    private var draftSensiAccel: Boolean = true
+    private var draftTouchAreaMode: TouchAreaMode = TouchAreaMode.RIGHT_SIDE
+    private var draftSensiX: Float = 2.61f
+    private var draftSensiY: Float = 2.30f
+    private var sensiEnableSwitch: ZayonPinkDiamondSwitch? = null
+    private var sensiAccelSwitch: ZayonPinkDiamondSwitch? = null
+    private var sensiZonePreviewView: ZayonSensiZonePreviewView? = null
+    private var sensiReadoutTv: TextView? = null
+    private var sensiYReadoutTv: TextView? = null
+    private var sensiXReadoutTv: TextView? = null
+    private var sensiYStepperSlider: ZayonDragStepperSlider? = null
+    private var sensiXStepperSlider: ZayonDragStepperSlider? = null
+    private var sensiFocusCardView: LinearLayout? = null
+
     private lateinit var monitorReadoutTv: TextView
     private lateinit var statusBannerTv: TextView
     private var resolutionController: FloatingResolutionScaleController? = null
@@ -418,58 +436,90 @@ class FloatingModMenuViewBuilder(
         rootFrame.addView(mainCol)
         mainMenuRoot = mainCol
 
-        // Full-Screen Pink-Themed Sensibility Overlay (0.50x..20.00x)
+        // Full-Screen Pink-Themed "SENSIBILIDADE" Overlay matching reference screenshot
         val sensiOverlay = FrameLayout(context).apply {
-            setBackgroundColor(0x99000000.toInt())
+            setBackgroundColor(0x88000000.toInt())
             visibility = View.GONE
         }
-        val sensiPanel = LinearLayout(context).apply {
+        val sensiCard = ZayonSensiCardFrameLayout(context).apply {
+            setPadding(dp(18), dp(14), dp(18), dp(16))
+        }
+        val sensiOuterCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(16), dp(12), dp(16), dp(14))
-            background = roundedRect(COL_BG, COL_PINK, radiusDp = 18, strokeDp = 1.4f)
         }
-        val sensiHeader = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
+
+        // Top Bar: "< VOLTAR AO MENU" (left) + "◆ SENSIBILIDADE ◆" (center)
+        val topHeaderBox = FrameLayout(context).apply {
+            setPadding(dp(4), 0, dp(4), dp(10))
+        }
+        val backMenuBtn = TextView(context).apply {
+            text = "‹  VOLTAR AO MENU"
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(2), dp(2), dp(10))
-        }
-        val sensiTitle = TextView(context).apply {
-            text = "SENSIBILIDADE EXTREMA"
-            setTextColor(COL_TEXT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f)
+            setTextColor(COL_PINK)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             setTypeface(typeface, Typeface.BOLD)
-        }
-        sensiHeader.addView(sensiTitle, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        sensiHeader.addView(TextView(context).apply {
-            text = "‹ VOLTAR"
-            gravity = Gravity.CENTER
-            setTextColor(COL_PINK_GLOW)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = roundedRect(COL_CARD, COL_PINK, radiusDp = 9, strokeDp = 1f)
+            letterSpacing = 0.08f
+            setPadding(dp(4), dp(4), dp(10), dp(4))
             setOnClickListener {
                 performHapticIfEnabled(this)
                 sensiOverlay.visibility = View.GONE
                 mainCol.visibility = View.VISIBLE
             }
-        })
-        sensiPanel.addView(sensiHeader)
-        sensiPanel.addView(View(context).apply { setBackgroundColor(COL_BORDER) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)).apply { bottomMargin = dp(10) })
+        }
+        val headerTitleTv = TextView(context).apply {
+            text = "◆  SENSIBILIDADE  ◆"
+            gravity = Gravity.CENTER
+            setTextColor(COL_TEXT)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = spaceFont ?: Typeface.DEFAULT_BOLD
+            setTypeface(typeface, Typeface.BOLD)
+            letterSpacing = 0.14f
+        }
+        topHeaderBox.addView(backMenuBtn, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT
+        ).apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL })
+        topHeaderBox.addView(headerTitleTv, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT
+        ).apply { gravity = Gravity.CENTER })
+        sensiOuterCol.addView(topHeaderBox)
+
         val sensiScroll = ScrollView(context).apply {
-            isFillViewport = false
+            isFillViewport = true
             clipToPadding = false
-            setPadding(0, dp(2), 0, dp(2))
             overScrollMode = View.OVER_SCROLL_NEVER
         }
-        sensiScroll.addView(buildSensiSection(isLandscape), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
-        sensiPanel.addView(sensiScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        sensiOverlay.addView(sensiPanel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
-            gravity = Gravity.CENTER
-            setMargins(dp(16), dp(16), dp(16), dp(16))
-        })
-        rootFrame.addView(sensiOverlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        sensiScroll.addView(
+            buildSensiSection(isLandscape, onCloseScreen = {
+                sensiOverlay.visibility = View.GONE
+                mainCol.visibility = View.VISIBLE
+            }),
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+        )
+        sensiOuterCol.addView(sensiScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        sensiCard.addView(sensiOuterCol, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+
+        val cardWidthLp = if (isLandscape) {
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
+                gravity = Gravity.CENTER
+                setMargins(dp(22), dp(14), dp(22), dp(14))
+            }
+        } else {
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.CENTER
+                setMargins(dp(12), dp(24), dp(12), dp(24))
+            }
+        }
+        sensiOverlay.addView(sensiCard, cardWidthLp)
+        rootFrame.addView(sensiOverlay, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        ))
         sensiScreenRoot = sensiOverlay
 
         // Top-Left Minimize Pill ("—") & Top-Right Close ("✕")
@@ -729,7 +779,23 @@ class FloatingModMenuViewBuilder(
         val holder = FrameLayout(context)
 
         val catalogSec = buildCatalogSection()
-        val sensiSec = buildSensiSection(isLandscape)
+        val sensiSec = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(context).apply {
+                text = "Abrir Ajustes de Sensi completo"
+                gravity = Gravity.CENTER
+                setTextColor(0xFF1A0510.toInt())
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                typeface = spaceFont ?: Typeface.DEFAULT_BOLD
+                setTypeface(typeface, Typeface.BOLD)
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = roundedRect(COL_PINK, COL_PINK, radiusDp = 10, strokeDp = 0f)
+                setOnClickListener {
+                    performHapticIfEnabled(this)
+                    showSensiScreen()
+                }
+            })
+        }
         val graficosSec = buildGraphicsSection()
         val crosshairSec = buildCrosshairSection()
         val ajustesSec = buildAjustesSection()
@@ -800,252 +866,476 @@ class FloatingModMenuViewBuilder(
         return col
     }
 
-    private fun buildSensiSection(isLandscape: Boolean): LinearLayout {
+    private fun buildSensiSection(
+        isLandscape: Boolean,
+        onCloseScreen: () -> Unit = {}
+    ): LinearLayout {
         val root = LinearLayout(context).apply {
             orientation = if (isLandscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             gravity = Gravity.TOP
+            setPadding(dp(2), dp(4), dp(2), dp(2))
         }
 
-        fun panel(): LinearLayout = LinearLayout(context).apply {
+        // ── LEFT COLUMN: RECURSO / Ajustes de Sensi + Ativar Sensi + Aceleração ──
+        val leftCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 12, strokeDp = 1f)
         }
 
-        val left = panel()
-        left.addView(sectionLabel("RECURSO"))
-        val intro = TextView(context).apply {
-            text = "Ajuste a resposta do toque de 0.50x até 20.00x."
-            setTextColor(COL_TEXT_DIM)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-            typeface = bodyFont ?: Typeface.DEFAULT
+        val titleBlock = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, dp(8))
         }
-        left.addView(intro)
+        val hexIcon = ZayonSensiHexIconView(context)
+        titleBlock.addView(hexIcon, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) })
 
-        touchBoostPill = addToggleRow(left, "Resposta tátil Pro", FloatingOverlayBus.state.value.touchBoostEnabled) {
-            onToggleTouchBoost(!FloatingOverlayBus.state.value.touchBoostEnabled)
-        }
-        touchZoneApiPill = addToggleRow(left, "Zona de toque (API)", FloatingOverlayBus.state.value.touchZoneApiEnabled) {
-            onToggleTouchZoneApi(!FloatingOverlayBus.state.value.touchZoneApiEnabled)
-        }
+        val titleStack = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        titleStack.addView(TextView(context).apply {
+            text = "RECURSO"
+            setTextColor(COL_TEXT_DIM)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+            typeface = monoFont ?: Typeface.MONOSPACE
+            letterSpacing = 0.14f
+        })
+        titleStack.addView(TextView(context).apply {
+            text = "Ajustes de Sensi"
+            setTextColor(COL_TEXT)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+            typeface = spaceFont ?: Typeface.DEFAULT_BOLD
+            setTypeface(typeface, Typeface.BOLD)
+        })
+        titleBlock.addView(titleStack, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        leftCol.addView(titleBlock)
 
-        left.addView(sectionLabel("PREDEFINIÇÕES"))
-        val presets = listOf(
-            Triple("PADRÃO 1.0x", 1.0f, 1.0f),
-            Triple("EQUILÍBRIO 4.0 / 6.0x", 4.0f, 6.0f),
-            Triple("EXTREMA 12.0 / 16.0x", 12.0f, 16.0f),
-            Triple("MÁXIMA 20.0x", 20.0f, 20.0f)
-        )
-        presets.forEach { (label, px, py) ->
-            val preset = TextView(context).apply {
-                text = label
+        leftCol.addView(TextView(context).apply {
+            text = "Ajuste a sensi X e Y para mudar a resposta do toque — quanto maior, mais longe o deslize vai do ponto tocado."
+            setTextColor(COL_TEXT_DIM)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            typeface = bodyFont ?: Typeface.DEFAULT
+            setPadding(0, 0, 0, dp(10))
+        })
+
+        fun addSensiSwitchCard(
+            badgeGlyph: String,
+            title: String,
+            subtitle: String,
+            initialChecked: Boolean,
+            onToggle: (Boolean) -> Unit
+        ): ZayonPinkDiamondSwitch {
+            val card = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(9), dp(10), dp(9))
+                background = roundedRect(0xFF0E1524.toInt(), 0xFF3A2538.toInt(), radiusDp = 10, strokeDp = 1f)
+            }
+            val iconCircle = TextView(context).apply {
+                text = badgeGlyph
                 gravity = Gravity.CENTER
+                setTextColor(COL_PINK)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                background = roundedRect(0xFF231020.toInt(), 0xFF5E2B49.toInt(), radiusDp = 14, strokeDp = 1f)
+            }
+            card.addView(iconCircle, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(10) })
+
+            val textStack = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            textStack.addView(TextView(context).apply {
+                text = title
                 setTextColor(COL_TEXT)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 typeface = spaceFont ?: Typeface.DEFAULT_BOLD
                 setTypeface(typeface, Typeface.BOLD)
-                setPadding(dp(8), dp(7), dp(8), dp(7))
-                background = roundedRect(COL_BG, COL_BORDER, radiusDp = 8, strokeDp = 1f)
-                setOnClickListener {
-                    performHapticIfEnabled(this)
-                    onChangeSensiXY(px, py)
-                }
+            })
+            textStack.addView(TextView(context).apply {
+                text = subtitle
+                setTextColor(COL_TEXT_DIM)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                typeface = bodyFont ?: Typeface.DEFAULT
+            })
+            card.addView(textStack, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+
+            val diamondSwitch = ZayonPinkDiamondSwitch(context, initialChecked, onToggle)
+            card.addView(diamondSwitch, LinearLayout.LayoutParams(dp(46), dp(24)))
+
+            card.setOnClickListener {
+                performHapticIfEnabled(it)
+                diamondSwitch.setChecked(!diamondSwitch.isChecked, notify = true)
             }
-            left.addView(preset, LinearLayout.LayoutParams(
+
+            leftCol.addView(card, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(5) })
+            ).apply { bottomMargin = dp(8) })
+            return diamondSwitch
         }
 
-        val center = panel()
-        center.addView(sectionLabel("ÁREA DE TOQUE"))
-        val preview = FrameLayout(context).apply {
-            background = roundedRect(COL_BG, COL_BORDER, radiusDp = 12, strokeDp = 1f)
-            setPadding(dp(7), dp(7), dp(7), dp(7))
+        sensiEnableSwitch = addSensiSwitchCard(
+            badgeGlyph = "↗",
+            title = "Ativar Sensi",
+            subtitle = "Aplica aos toques no jogo",
+            initialChecked = draftSensiEnabled
+        ) { checked ->
+            draftSensiEnabled = checked
+            updateDraftSensiUi()
         }
-        val previewRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+
+        sensiAccelSwitch = addSensiSwitchCard(
+            badgeGlyph = "◔",
+            title = "Aceleração",
+            subtitle = "Mais rápido = vai mais longe",
+            initialChecked = draftSensiAccel
+        ) { checked ->
+            draftSensiAccel = checked
+            updateDraftSensiUi()
         }
-        sensiPreviewLeftZone = TextView(context).apply {
-            text = "ESQUERDA"
-            gravity = Gravity.CENTER
-            setTextColor(COL_TEXT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
-            typeface = monoFont ?: Typeface.MONOSPACE
-            background = roundedRect(0xFF281222.toInt(), COL_BORDER, radiusDp = 8, strokeDp = 1f)
+
+        // ── CENTER COLUMN: Tactical Zone Preview + 4 Pills + Readout + CANCELAR/SALVAR ──
+        val centerCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
         }
-        sensiPreviewRightZone = TextView(context).apply {
-            text = "DIREITA"
-            gravity = Gravity.CENTER
-            setTextColor(COL_TEXT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
-            typeface = monoFont ?: Typeface.MONOSPACE
-            background = roundedRect(0xFF281222.toInt(), COL_BORDER, radiusDp = 8, strokeDp = 1f)
+
+        val preview = ZayonSensiZonePreviewView(context, monoFont).apply {
+            areaMode = draftTouchAreaMode
         }
-        previewRow.addView(sensiPreviewLeftZone, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginEnd = dp(4) })
-        previewRow.addView(sensiPreviewRightZone, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginStart = dp(4) })
-        preview.addView(previewRow, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        center.addView(preview, LinearLayout.LayoutParams(
+        sensiZonePreviewView = preview
+        centerCol.addView(preview, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
-            dp(112)
+            dp(106)
         ).apply { bottomMargin = dp(8) })
-
-        val areaLabel = TextView(context).apply {
-            text = "SELECIONE A REGIÃO"
-            setTextColor(COL_TEXT_DIM)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
-            typeface = monoFont ?: Typeface.MONOSPACE
-            gravity = Gravity.CENTER
-        }
-        center.addView(areaLabel, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(5) })
 
         val areaRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
         touchAreaButtons.clear()
-        listOf(
+        val areaPills = listOf(
             TouchAreaMode.LEFT_SIDE to "Esq.",
             TouchAreaMode.FULL_SCREEN to "Tudo",
-            TouchAreaMode.RIGHT_SIDE to "Dir."
-        ).forEach { (mode, label) ->
-            val button = TextView(context).apply {
+            TouchAreaMode.RIGHT_SIDE to "Dir.",
+            TouchAreaMode.FOCUS_CIRCLE to "Foco"
+        )
+        areaPills.forEachIndexed { idx, (mode, label) ->
+            val btn = TextView(context).apply {
                 text = label
                 gravity = Gravity.CENTER
                 setTextColor(COL_TEXT_DIM)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-                typeface = bodyFont ?: Typeface.DEFAULT_BOLD
-                setPadding(dp(5), dp(9), dp(5), dp(9))
-                background = roundedRect(COL_BG, COL_BORDER, radiusDp = 8, strokeDp = 1f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                typeface = spaceFont ?: Typeface.DEFAULT_BOLD
+                setTypeface(typeface, Typeface.BOLD)
+                setPadding(dp(4), dp(8), dp(4), dp(8))
                 setOnClickListener {
                     performHapticIfEnabled(this)
-                    onSelectTouchArea(mode)
+                    draftTouchAreaMode = mode
+                    updateDraftSensiUi()
                 }
             }
-            touchAreaButtons[mode] = button
-            areaRow.addView(button, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (mode != TouchAreaMode.RIGHT_SIDE) marginEnd = dp(5)
+            touchAreaButtons[mode] = btn
+            areaRow.addView(btn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (idx < areaPills.lastIndex) marginEnd = dp(5)
             })
         }
-        center.addView(areaRow)
+        centerCol.addView(areaRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(6) })
 
-        sensiFocusAreaBtn = TextView(context).apply {
-            text = "◎  FOCO"
+        val readoutTv = TextView(context).apply {
+            text = "ÁREA DIR. · Y 2.30 · X 2.61"
             gravity = Gravity.CENTER
             setTextColor(COL_TEXT_DIM)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            typeface = bodyFont ?: Typeface.DEFAULT_BOLD
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = roundedRect(COL_BG, COL_BORDER, radiusDp = 8, strokeDp = 1f)
-            setOnClickListener {
-                performHapticIfEnabled(this)
-                onToggleFocusMode(!FloatingOverlayBus.state.value.focusModeEnabled)
-            }
-        }
-        center.addView(sensiFocusAreaBtn, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(6) })
-
-        val right = panel()
-        right.addView(sectionLabel("SENSIBILIDADE (0.50x – 20.00x)"))
-        sensiLimitHintTv = TextView(context).apply {
-            text = "Escala Extrema: 0.50x–20.00x"
-            setTextColor(COL_PINK_GLOW)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
             typeface = monoFont ?: Typeface.MONOSPACE
-            setPadding(0, 0, 0, dp(8))
+            letterSpacing = 0.06f
+            setPadding(0, dp(2), 0, dp(8))
         }
-        right.addView(sensiLimitHintTv)
+        sensiReadoutTv = readoutTv
+        centerCol.addView(readoutTv)
 
-        val (xTv, xBar) = addSensiSliderRow(right, "Sensi X", COL_PINK, FloatingOverlayBus.state.value.sensiX) { newX ->
-            onChangeSensiXY(newX, FloatingOverlayBus.state.value.sensiY)
-        }
-        sensiXValueTv = xTv
-        sensiXSeekBar = xBar
-
-        val (yTv, yBar) = addSensiSliderRow(right, "Sensi Y", COL_CYAN, FloatingOverlayBus.state.value.sensiY) { newY ->
-            onChangeSensiXY(FloatingOverlayBus.state.value.sensiX, newY)
-        }
-        sensiYValueTv = yTv
-        sensiYSeekBar = yBar
-
-        val actions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        val applyBtn = TextView(context).apply {
-            text = "APLICAR SHIZUKU"
+        val bottomBtnsRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setTextColor(0xFF1A0510.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            typeface = spaceFont ?: Typeface.DEFAULT_BOLD
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(6), dp(10), dp(6), dp(10))
-            background = roundedRect(COL_PINK, COL_PINK, radiusDp = 9, strokeDp = 0f)
-            setOnClickListener {
-                performHapticIfEnabled(this)
-                onApplyShizukuSensi()
-            }
         }
-        val resetBtn = TextView(context).apply {
-            text = "RESTAURAR"
+        val cancelBtn = TextView(context).apply {
+            text = "CANCELAR"
             gravity = Gravity.CENTER
             setTextColor(COL_TEXT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            typeface = bodyFont ?: Typeface.DEFAULT_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(6), dp(10), dp(6), dp(10))
-            background = roundedRect(COL_BG, COL_BORDER, radiusDp = 9, strokeDp = 1f)
+            letterSpacing = 0.08f
+            setPadding(dp(8), dp(11), dp(8), dp(11))
+            background = roundedRect(0xFF0E1524.toInt(), 0xFF475569.toInt(), radiusDp = 8, strokeDp = 1f)
             setOnClickListener {
                 performHapticIfEnabled(this)
-                onResetShizukuSensi()
+                onCloseScreen()
             }
         }
-        actions.addView(applyBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f).apply { marginEnd = dp(5) })
-        actions.addView(resetBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        right.addView(actions, LinearLayout.LayoutParams(
+        val saveBtn = TextView(context).apply {
+            text = "💾  SALVAR"
+            gravity = Gravity.CENTER
+            setTextColor(0xFF1A0510.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = spaceFont ?: Typeface.DEFAULT_BOLD
+            setTypeface(typeface, Typeface.BOLD)
+            letterSpacing = 0.08f
+            setPadding(dp(8), dp(11), dp(8), dp(11))
+            background = roundedRect(COL_PINK, COL_PINK, radiusDp = 8, strokeDp = 0f)
+            setOnClickListener {
+                performHapticIfEnabled(this)
+                onSaveSensiConfig(
+                    draftSensiEnabled,
+                    draftSensiAccel,
+                    draftTouchAreaMode,
+                    draftSensiX,
+                    draftSensiY
+                )
+                onCloseScreen()
+            }
+        }
+        bottomBtnsRow.addView(cancelBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+        bottomBtnsRow.addView(saveBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        centerCol.addView(bottomBtnsRow, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(8) })
+        ))
+
+        // ── RIGHT COLUMN: Sensi Y (0.50..20.00), Sensi X (0.50..20.00), Área de foco ──
+        val rightCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        fun addAxisBlock(
+            axisTag: String,
+            axisTitle: String,
+            initialVal: Float,
+            onValChanged: (Float) -> Unit
+        ): Pair<TextView, ZayonDragStepperSlider> {
+            val topRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(2), 0, dp(4))
+            }
+            val badge = TextView(context).apply {
+                text = axisTag
+                gravity = Gravity.CENTER
+                setTextColor(COL_PINK)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                typeface = monoFont ?: Typeface.MONOSPACE
+                setTypeface(typeface, Typeface.BOLD)
+                background = roundedRect(0xFF280E1E.toInt(), 0xFF7B2B54.toInt(), radiusDp = 4, strokeDp = 1f)
+            }
+            val titleTv = TextView(context).apply {
+                text = axisTitle
+                setTextColor(COL_TEXT)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                typeface = spaceFont ?: Typeface.DEFAULT_BOLD
+                setTypeface(typeface, Typeface.BOLD)
+            }
+            val valTv = TextView(context).apply {
+                text = String.format(Locale.US, "%.2f", initialVal.coerceIn(0.5f, 20.0f))
+                setTextColor(COL_TEXT)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                typeface = monoFont ?: Typeface.MONOSPACE
+                setTypeface(typeface, Typeface.BOLD)
+            }
+            topRow.addView(badge, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(8) })
+            topRow.addView(titleTv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            topRow.addView(valTv)
+            rightCol.addView(topRow)
+
+            val initProg = (initialVal.coerceIn(0.5f, 20.0f) * 100f).roundToInt().coerceIn(50, 2000)
+            val slider = ZayonDragStepperSlider(
+                context = context,
+                minValue = 50,
+                maxValue = 2000,
+                stepSize = 10,
+                initialValue = initProg,
+                onValueChanged = { hundredths ->
+                    val v = (hundredths / 100f).coerceIn(0.5f, 20.0f)
+                    onValChanged(v)
+                }
+            )
+            rightCol.addView(slider, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(36)
+            ).apply { bottomMargin = dp(8) })
+            return valTv to slider
+        }
+
+        val (yTv, ySlider) = addAxisBlock("Y", "Sensi Y", draftSensiY) { newY ->
+            draftSensiY = newY
+            updateDraftSensiUi()
+        }
+        sensiYReadoutTv = yTv
+        sensiYStepperSlider = ySlider
+
+        val (xTv, xSlider) = addAxisBlock("X", "Sensi X", draftSensiX) { newX ->
+            draftSensiX = newX
+            updateDraftSensiUi()
+        }
+        sensiXReadoutTv = xTv
+        sensiXStepperSlider = xSlider
+
+        val focusCard = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(11), dp(10), dp(11), dp(10))
+            background = roundedRect(0xFF0E1524.toInt(), 0xFF3A2538.toInt(), radiusDp = 10, strokeDp = 1f)
+            setOnClickListener {
+                performHapticIfEnabled(this)
+                draftTouchAreaMode = TouchAreaMode.FOCUS_CIRCLE
+                updateDraftSensiUi()
+                onCloseScreen()
+                onOpenFocusAreaPanel()
+            }
+        }
+        val focusIcon = TextView(context).apply {
+            text = "◎"
+            gravity = Gravity.CENTER
+            setTextColor(COL_PINK)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            background = roundedRect(0xFF231020.toInt(), 0xFF5E2B49.toInt(), radiusDp = 14, strokeDp = 1f)
+        }
+        focusCard.addView(focusIcon, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(10) })
+
+        val focusStack = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        focusStack.addView(TextView(context).apply {
+            text = "Área de foco"
+            setTextColor(COL_TEXT)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = spaceFont ?: Typeface.DEFAULT_BOLD
+            setTypeface(typeface, Typeface.BOLD)
+        })
+        focusStack.addView(TextView(context).apply {
+            text = "Ajuste posição e tamanho do círculo"
+            setTextColor(COL_TEXT_DIM)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+            typeface = bodyFont ?: Typeface.DEFAULT
+        })
+        focusCard.addView(focusStack, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        focusCard.addView(TextView(context).apply {
+            text = "›"
+            setTextColor(COL_PINK)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        sensiFocusCardView = focusCard
+        rightCol.addView(focusCard, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
 
         if (isLandscape) {
-            root.addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.95f).apply { marginEnd = dp(8) })
-            root.addView(center, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.05f).apply { marginEnd = dp(8) })
-            root.addView(right, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f))
+            root.addView(leftCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f).apply { marginEnd = dp(14) })
+            root.addView(centerCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f).apply { marginEnd = dp(14) })
+            root.addView(rightCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f))
         } else {
-            root.addView(left, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-            root.addView(center, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-            root.addView(right, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(leftCol, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+            root.addView(centerCol, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+            root.addView(rightCol, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         return root
     }
 
+    private fun updateDraftSensiUi() {
+        val state = FloatingOverlayBus.state.value
+        sensiEnableSwitch?.setChecked(draftSensiEnabled, notify = false)
+        sensiAccelSwitch?.setChecked(draftSensiAccel, notify = false)
+
+        sensiZonePreviewView?.apply {
+            areaMode = draftTouchAreaMode
+            focusXPercent = state.focusCircleXPercent
+            focusYPercent = state.focusCircleYPercent
+            focusSizeDp = state.focusCircleSizeDp
+        }
+
+        touchAreaButtons.forEach { (mode, tv) ->
+            val selected = mode == draftTouchAreaMode
+            tv.background = roundedRect(
+                if (selected) COL_PINK else 0xFF0E1524.toInt(),
+                if (selected) COL_PINK else 0xFF283548.toInt(),
+                radiusDp = 8,
+                strokeDp = 1f
+            )
+            tv.setTextColor(if (selected) 0xFF1A0510.toInt() else COL_TEXT_DIM)
+        }
+
+        val zoneLabel = when (draftTouchAreaMode) {
+            TouchAreaMode.LEFT_SIDE -> "ÁREA ESQ."
+            TouchAreaMode.FULL_SCREEN -> "TELA INTEIRA"
+            TouchAreaMode.RIGHT_SIDE -> "ÁREA DIR."
+            TouchAreaMode.FOCUS_CIRCLE -> "ÁREA DE FOCO"
+        }
+        val yStr = String.format(Locale.US, "%.2f", draftSensiY.coerceIn(0.5f, 20.0f))
+        val xStr = String.format(Locale.US, "%.2f", draftSensiX.coerceIn(0.5f, 20.0f))
+        sensiReadoutTv?.text = "$zoneLabel · Y $yStr · X $xStr"
+        sensiYReadoutTv?.text = yStr
+        sensiXReadoutTv?.text = xStr
+        sensiYStepperSlider?.currentValue = (draftSensiY.coerceIn(0.5f, 20.0f) * 100f).roundToInt().coerceIn(50, 2000)
+        sensiXStepperSlider?.currentValue = (draftSensiX.coerceIn(0.5f, 20.0f) * 100f).roundToInt().coerceIn(50, 2000)
+
+        sensiFocusCardView?.background = roundedRect(
+            if (draftTouchAreaMode == TouchAreaMode.FOCUS_CIRCLE) 0xFF220E1E.toInt() else 0xFF0E1524.toInt(),
+            if (draftTouchAreaMode == TouchAreaMode.FOCUS_CIRCLE) COL_PINK else 0xFF3A2538.toInt(),
+            radiusDp = 10,
+            strokeDp = 1f
+        )
+    }
+
     private fun buildGraphicsSection(): LinearLayout {
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(sectionLabel("Detalhe da Textura Leve (Sem alterar tela)"))
+
+        col.addView(sectionLabel("Perfil Rápido (Fórum: Baixo / Massinha / Ultra)"))
+        val presetRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(3), 0, dp(6))
+        }
+        gfxPresetButtons.clear()
+        val gfxPresets = listOf(
+            "ULTRA_BAIXO" to "Massinha",
+            "BAIXO" to "Baixo",
+            "EQUILIBRADO" to "Equil.",
+            "ALTO" to "Alto",
+            "ULTRA_MAX" to "Ultra"
+        )
+        gfxPresets.forEachIndexed { idx, (key, label) ->
+            val btn = TextView(context).apply {
+                text = label
+                gravity = Gravity.CENTER
+                setPadding(dp(4), dp(9), dp(4), dp(9))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                typeface = spaceFont ?: Typeface.DEFAULT_BOLD
+                setTypeface(typeface, Typeface.BOLD)
+                setOnClickListener {
+                    performHapticIfEnabled(this)
+                    onSelectGraphicsPreset(key)
+                }
+            }
+            gfxPresetButtons[key] = btn
+            presetRow.addView(btn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (idx < gfxPresets.lastIndex) marginEnd = dp(4)
+            })
+        }
+        col.addView(presetRow)
+
+        col.addView(sectionLabel("Escala de Renderização"))
         val graphicsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(4), 0, dp(6))
+            setPadding(0, dp(3), 0, dp(6))
         }
         graphicsScaleButtons.clear()
         listOf(
-            100 to "Orig.",
-            80 to "Leve",
-            65 to "Retrô",
-            50 to "Blocos",
-            35 to "Extremo"
+            100 to "100%",
+            80 to "80%",
+            65 to "65%",
+            50 to "50%",
+            40 to "40%"
         ).forEachIndexed { idx, (pct, label) ->
             val btn = TextView(context).apply {
                 text = label
                 gravity = Gravity.CENTER
-                setPadding(dp(6), dp(11), dp(6), dp(11))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                setPadding(dp(5), dp(9), dp(5), dp(9))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
                 typeface = monoFont ?: Typeface.MONOSPACE
                 setTypeface(typeface, Typeface.BOLD)
                 setOnClickListener {
@@ -1060,6 +1350,72 @@ class FloatingModMenuViewBuilder(
         }
         col.addView(graphicsRow)
 
+        col.addView(sectionLabel("Qualidade de Texturas (LOD Bias)"))
+        val lodRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(3), 0, dp(6))
+        }
+        lodBiasButtons.clear()
+        listOf(
+            40 to "+4 Mass.",
+            20 to "+2 Baixo",
+            0 to "0 Padrão",
+            -10 to "-1 Nítido",
+            -20 to "-2 Ultra"
+        ).forEachIndexed { idx, (tenths, label) ->
+            val btn = TextView(context).apply {
+                text = label
+                gravity = Gravity.CENTER
+                setPadding(dp(3), dp(8), dp(3), dp(8))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                typeface = monoFont ?: Typeface.MONOSPACE
+                setTypeface(typeface, Typeface.BOLD)
+                setOnClickListener {
+                    performHapticIfEnabled(this)
+                    onChangeLodBias(tenths / 10f)
+                }
+            }
+            lodBiasButtons[tenths] = btn
+            lodRow.addView(btn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (idx < 4) marginEnd = dp(4)
+            })
+        }
+        col.addView(lodRow)
+
+        col.addView(sectionLabel("Driver GPU"))
+        val driverRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(3), 0, dp(6))
+        }
+        gpuDriverButtons.clear()
+        listOf(
+            "DEFAULT" to "Padrão",
+            "ANGLE_VULKAN" to "ANGLE",
+            "GAME_DRIVER" to "GameDrv",
+            "SKIAVK" to "SkiaVK"
+        ).forEachIndexed { idx, (key, label) ->
+            val btn = TextView(context).apply {
+                text = label
+                gravity = Gravity.CENTER
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                typeface = monoFont ?: Typeface.MONOSPACE
+                setTypeface(typeface, Typeface.BOLD)
+                setOnClickListener {
+                    performHapticIfEnabled(this)
+                    onSelectGpuDriver(key)
+                }
+            }
+            gpuDriverButtons[key] = btn
+            driverRow.addView(btn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (idx < 3) marginEnd = dp(4)
+            })
+        }
+        col.addView(driverRow)
+
+        disableVsyncPill = addToggleRow(col, "Desativar VSync (Menor Input Lag)", false) {
+            onToggleVsync(!FloatingOverlayBus.state.value.disableVsync)
+        }
         crispPixelsPill = addToggleRow(col, "Pixels Nítidos (Blocos)", true) {
             onToggleCrispPixels(!FloatingOverlayBus.state.value.texturaCrispPixels)
         }
@@ -1297,8 +1653,16 @@ class FloatingModMenuViewBuilder(
 
     private fun showSensiScreen() {
         toggleDrawer(null)
+        val cur = FloatingOverlayBus.state.value
+        draftSensiEnabled = cur.sensiEnabled
+        draftSensiAccel = cur.sensiAcceleration
+        draftTouchAreaMode = cur.touchAreaMode
+        draftSensiX = cur.sensiX.coerceIn(0.5f, 20.0f)
+        draftSensiY = cur.sensiY.coerceIn(0.5f, 20.0f)
+        updateDraftSensiUi()
         mainMenuRoot?.visibility = View.GONE
         sensiScreenRoot?.visibility = View.VISIBLE
+        refreshHexActiveStates(FloatingOverlayBus.state.value)
     }
 
     private fun toggleDrawer(target: HudDrawerSection?) {
@@ -1404,22 +1768,11 @@ class FloatingModMenuViewBuilder(
         if (::touchBoostPill.isInitialized) updateTogglePill(touchBoostPill, state.touchBoostEnabled)
         if (::focusModePill.isInitialized) updateTogglePill(focusModePill, state.focusModeEnabled)
         if (::crosshairPill.isInitialized) updateTogglePill(crosshairPill, state.crosshairEnabled)
+        if (::disableVsyncPill.isInitialized) updateTogglePill(disableVsyncPill, state.disableVsync)
         if (::crispPixelsPill.isInitialized) updateTogglePill(crispPixelsPill, state.texturaCrispPixels)
         if (::steppedDistPill.isInitialized) updateTogglePill(steppedDistPill, state.texturaSteppedDistance)
         if (::preserveSensiPill.isInitialized) updateTogglePill(preserveSensiPill, state.texturaPreserveSensiAndHud)
         if (::forceGpuPill.isInitialized) updateTogglePill(forceGpuPill, state.texturaForceGpu)
-
-        if (::sensiFocusAreaBtn.isInitialized) {
-            val focused = state.focusModeEnabled
-            sensiFocusAreaBtn.text = if (focused) "◎  FOCO ATIVO" else "◎  FOCO"
-            sensiFocusAreaBtn.background = roundedRect(
-                if (focused) COL_CARD_ACTIVE else COL_BG,
-                if (focused) COL_PINK else COL_BORDER,
-                radiusDp = 8,
-                strokeDp = 1f
-            )
-            sensiFocusAreaBtn.setTextColor(if (focused) COL_PINK_GLOW else COL_TEXT_DIM)
-        }
 
         styleButtons.forEach { (style, tv) ->
             val selected = style == state.crosshairStyle
@@ -1456,9 +1809,6 @@ class FloatingModMenuViewBuilder(
 
         val shizukuStatus = com.example.shizuku.ShizukuBridge.status.value
         val shizukuReady = shizukuStatus.isReady
-        val minScale = 0.5f
-        val maxScale = 20.0f
-        val maxScaleProg = ((maxScale - minScale) * 100f).roundToInt()
 
         if (::shizukuAuthBtn.isInitialized) {
             if (shizukuReady) {
@@ -1472,9 +1822,8 @@ class FloatingModMenuViewBuilder(
             }
         }
 
-        val currentScalePct = (state.reducedGraphicsScale * 100f).roundToInt()
-        graphicsScaleButtons.forEach { (pct, tv) ->
-            val selected = abs(currentScalePct - pct) <= 3
+        gfxPresetButtons.forEach { (key, tv) ->
+            val selected = key == state.graphicsPreset
             tv.background = roundedRect(
                 if (selected) COL_CARD_ACTIVE else COL_CARD,
                 if (selected) COL_PINK else COL_BORDER,
@@ -1484,58 +1833,47 @@ class FloatingModMenuViewBuilder(
             tv.setTextColor(if (selected) COL_PINK_GLOW else COL_TEXT_DIM)
         }
 
-        if (::sensiLimitHintTv.isInitialized) {
-            if (shizukuReady) {
-                sensiLimitHintTv.text = "Shizuku-Next 0.50x–20.00x ativo"
-                sensiLimitHintTv.setTextColor(COL_MINT)
-            } else {
-                sensiLimitHintTv.text = "Escala Extrema 0.50x–20.00x (autorize Shizuku)"
-                sensiLimitHintTv.setTextColor(COL_AMBER)
-            }
-        }
-
-        if (::sensiXSeekBar.isInitialized && ::sensiYSeekBar.isInitialized) {
-            if (sensiXSeekBar.max != maxScaleProg) sensiXSeekBar.max = maxScaleProg
-            if (sensiYSeekBar.max != maxScaleProg) sensiYSeekBar.max = maxScaleProg
-            val clampedX = state.sensiX.coerceIn(minScale, maxScale)
-            val clampedY = state.sensiY.coerceIn(minScale, maxScale)
-            sensiXValueTv.text = String.format(Locale.US, "%.2fx", clampedX)
-            sensiYValueTv.text = String.format(Locale.US, "%.2fx", clampedY)
-            val targetXProg = ((clampedX - minScale) * 100f).roundToInt().coerceIn(0, maxScaleProg)
-            val targetYProg = ((clampedY - minScale) * 100f).roundToInt().coerceIn(0, maxScaleProg)
-            if (sensiXSeekBar.progress != targetXProg) sensiXSeekBar.progress = targetXProg
-            if (sensiYSeekBar.progress != targetYProg) sensiYSeekBar.progress = targetYProg
-        }
-
-        touchAreaButtons.forEach { (mode, tv) ->
-            val selected = mode == state.touchAreaMode
+        val currentScalePct = (state.reducedGraphicsScale * 100f).roundToInt()
+        graphicsScaleButtons.forEach { (pct, tv) ->
+            val selected = abs(currentScalePct - pct) <= 4
             tv.background = roundedRect(
                 if (selected) COL_CARD_ACTIVE else COL_CARD,
                 if (selected) COL_PINK else COL_BORDER,
-                radiusDp = 8,
+                radiusDp = 9,
                 strokeDp = 1f
             )
             tv.setTextColor(if (selected) COL_PINK_GLOW else COL_TEXT_DIM)
         }
-        if (::sensiPreviewLeftZone.isInitialized && ::sensiPreviewRightZone.isInitialized) {
-            val leftSelected = state.touchAreaMode == TouchAreaMode.LEFT_SIDE || state.touchAreaMode == TouchAreaMode.FULL_SCREEN
-            val rightSelected = state.touchAreaMode == TouchAreaMode.RIGHT_SIDE || state.touchAreaMode == TouchAreaMode.FULL_SCREEN
-            sensiPreviewLeftZone.background = roundedRect(
-                if (leftSelected) 0xFF4A1834.toInt() else COL_BG,
-                if (leftSelected) COL_PINK else COL_BORDER,
-                radiusDp = 8,
+
+        val currentLodTenths = (state.textureLodBias * 10f).roundToInt()
+        lodBiasButtons.forEach { (tenths, tv) ->
+            val selected = abs(currentLodTenths - tenths) <= 3
+            tv.background = roundedRect(
+                if (selected) COL_CARD_ACTIVE else COL_CARD,
+                if (selected) COL_PINK else COL_BORDER,
+                radiusDp = 9,
                 strokeDp = 1f
             )
-            sensiPreviewRightZone.background = roundedRect(
-                if (rightSelected) 0xFF193C56.toInt() else COL_BG,
-                if (rightSelected) COL_CYAN else COL_BORDER,
-                radiusDp = 8,
-                strokeDp = 1f
-            )
+            tv.setTextColor(if (selected) COL_PINK_GLOW else COL_TEXT_DIM)
         }
 
-        if (::touchZoneApiPill.isInitialized) updateTogglePill(touchZoneApiPill, state.touchZoneApiEnabled)
-        if (::touchBoostPill.isInitialized) updateTogglePill(touchBoostPill, state.touchBoostEnabled)
+        gpuDriverButtons.forEach { (driver, tv) ->
+            val selected = driver == state.gpuDriverMode
+            tv.background = roundedRect(
+                if (selected) COL_CARD_ACTIVE else COL_CARD,
+                if (selected) COL_PINK else COL_BORDER,
+                radiusDp = 9,
+                strokeDp = 1f
+            )
+            tv.setTextColor(if (selected) COL_PINK_GLOW else COL_TEXT_DIM)
+        }
+
+        // Keep tactical preview synced with focus circle geometry when visible
+        sensiZonePreviewView?.apply {
+            focusXPercent = state.focusCircleXPercent
+            focusYPercent = state.focusCircleYPercent
+            focusSizeDp = state.focusCircleSizeDp
+        }
 
         syncDragPanel(state)
     }

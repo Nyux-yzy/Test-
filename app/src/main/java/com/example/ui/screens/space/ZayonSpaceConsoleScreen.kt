@@ -328,6 +328,9 @@ fun ZayonSpaceConsoleScreen(
                         GraficosConsoleTab(
                             telemetry = state.telemetry,
                             config = state.graphicsConfig,
+                            onApplyPreset = { presetKey ->
+                                viewModel.applyGraphicsPreset(presetKey, selectedGame?.packageName.orEmpty())
+                            },
                             onUpdateConfig = { next ->
                                 viewModel.updateGraphicsConfig(next, selectedGame?.packageName.orEmpty())
                             },
@@ -1159,6 +1162,7 @@ private fun RollingTempChart(
 private fun GraficosConsoleTab(
     telemetry: DeviceTelemetry,
     config: GraphicsConsoleConfig,
+    onApplyPreset: (String) -> Unit,
     onUpdateConfig: (GraphicsConsoleConfig) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1185,6 +1189,29 @@ private fun GraficosConsoleTab(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("GRÁFICOS", style = ZayonMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
+
+                Text("Perfis rápidos", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        "ULTRA_BAIXO" to "Massinha (45%)",
+                        "BAIXO" to "Baixo (65%)",
+                        "EQUILIBRADO" to "Equilibrado",
+                        "ALTO" to "Alto",
+                        "ULTRA_MAX" to "Ultra Máx"
+                    ).forEach { (presetKey, label) ->
+                        ConsolePillOption(
+                            label = label,
+                            selected = config.graphicsPreset == presetKey,
+                            onClick = { onApplyPreset(presetKey) },
+                            modifier = Modifier.testTag("console_gfx_preset_${presetKey.lowercase()}")
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = CONSOLE_BORDER)
 
                 Text("Taxa de atualização", style = MaterialTheme.typography.titleSmall, color = Color.White)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1242,13 +1269,35 @@ private fun GraficosConsoleTab(
                     Text("${config.gameScalePct}%", style = ZayonMonoStyles.metricSmall, color = CONSOLE_CYAN)
                 }
                 Slider(
-                    value = config.gameScalePct.toFloat(),
+                    value = config.gameScalePct.toFloat().coerceIn(40f, 100f),
                     onValueChange = { raw ->
-                        val stepped = ((raw / 5f).roundToInt() * 5).coerceIn(50, 100)
+                        val stepped = ((raw / 5f).roundToInt() * 5).coerceIn(40, 100)
                         onUpdateConfig(config.copy(gameScalePct = stepped))
                     },
-                    valueRange = 50f..100f
+                    valueRange = 40f..100f,
+                    modifier = Modifier.testTag("console_gfx_scale_slider")
                 )
+
+                Text("Textura / LOD Bias", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        4.0f to "+4.0 Massinha",
+                        2.0f to "+2.0 Baixo",
+                        0.0f to "0.0 Padrão",
+                        -1.0f to "-1.0 Nítido",
+                        -2.0f to "-2.0 Ultra"
+                    ).forEach { (lodVal, label) ->
+                        ConsolePillOption(
+                            label = label,
+                            selected = abs(config.textureLodBias - lodVal) < 0.25f,
+                            onClick = { onUpdateConfig(config.copy(textureLodBias = lodVal)) },
+                            modifier = Modifier.testTag("console_gfx_lod_${lodVal.toInt()}")
+                        )
+                    }
+                }
 
                 Text("Limite de FPS", style = MaterialTheme.typography.titleSmall, color = Color.White)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1272,13 +1321,14 @@ private fun GraficosConsoleTab(
                     }
                     Switch(
                         checked = config.msaa4x,
-                        onCheckedChange = { onUpdateConfig(config.copy(msaa4x = it)) }
+                        onCheckedChange = { onUpdateConfig(config.copy(msaa4x = it)) },
+                        modifier = Modifier.testTag("console_gfx_msaa_switch")
                     )
                 }
             }
         }
 
-        // Right Card: DESEMPENHO
+        // Right Card: DESEMPENHO & DRIVER GPU
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = CONSOLE_PANEL,
@@ -1294,7 +1344,7 @@ private fun GraficosConsoleTab(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text("DESEMPENHO", style = ZayonMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
+                Text("DESEMPENHO & GPU", style = ZayonMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
 
                 Text("Modo de jogo", style = MaterialTheme.typography.titleSmall, color = Color.White)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1305,6 +1355,46 @@ private fun GraficosConsoleTab(
                             onClick = { onUpdateConfig(config.copy(gameMode = key)) }
                         )
                     }
+                }
+
+                HorizontalDivider(color = CONSOLE_BORDER)
+
+                Text("Driver GPU", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        "DEFAULT" to "Padrão",
+                        "ANGLE_VULKAN" to "ANGLE Vulkan",
+                        "GAME_DRIVER" to "Game Driver",
+                        "SKIAVK" to "SkiaVK"
+                    ).forEach { (driverKey, label) ->
+                        ConsolePillOption(
+                            label = label,
+                            selected = config.driverMode == driverKey,
+                            onClick = { onUpdateConfig(config.copy(driverMode = driverKey)) },
+                            modifier = Modifier.testTag("console_gfx_driver_${driverKey.lowercase()}")
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = CONSOLE_BORDER)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Desativar VSync (Menor Input Lag)", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                        Text("Libera quadros e reduz atraso entre toque e tela", style = MaterialTheme.typography.bodySmall, color = Color(0xFF8C9BB0))
+                    }
+                    Switch(
+                        checked = config.disableVsync,
+                        onCheckedChange = { onUpdateConfig(config.copy(disableVsync = it)) },
+                        modifier = Modifier.testTag("console_gfx_vsync_switch")
+                    )
                 }
 
                 HorizontalDivider(color = CONSOLE_BORDER)
@@ -1353,13 +1443,14 @@ private fun GraficosConsoleTab(
 private fun ConsolePillOption(
     label: String,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
         color = if (selected) CONSOLE_CYAN else Color(0xFF141B24),
-        modifier = Modifier.border(
+        modifier = modifier.border(
             1.dp,
             if (selected) CONSOLE_CYAN else CONSOLE_BORDER,
             RoundedCornerShape(14.dp)

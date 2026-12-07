@@ -235,6 +235,16 @@ class GameSpaceViewModel(
     fun updateGraphicsConfig(config: GraphicsConsoleConfig, targetPackage: String) {
         viewModelScope.launch {
             preferencesRepository.setGraphicsConsoleConfig(config)
+            FloatingOverlayBus.update {
+                it.copy(
+                    graphicsPreset = config.graphicsPreset,
+                    textureLodBias = config.textureLodBias,
+                    gpuDriverMode = config.driverMode,
+                    disableVsync = config.disableVsync,
+                    reducedGraphicsScale = config.gameScalePct / 100f,
+                    sessionHzOverride = config.refreshRateHz
+                )
+            }
             if (ShizukuBridge.status.value.isReady) {
                 if (config.refreshRateHz > 0) {
                     ShizukuBridge.setRefreshRateHz(config.refreshRateHz)
@@ -255,18 +265,34 @@ class GameSpaceViewModel(
                         "BATTERY" -> 3
                         else -> 2
                     }
-                    ShizukuBridge.applyGraphicsConsole(
+                    ShizukuBridge.applyFullGraphicsProfile(
                         packageName = targetPackage,
                         fpsLimit = config.fpsLimit,
                         downscaleFactor = config.gameScalePct / 100f,
                         gameModeCode = modeCode,
                         msaa4x = config.msaa4x,
                         colorSaturation = config.colorSaturation,
-                        colorMode = config.colorMode
+                        colorMode = config.colorMode,
+                        textureLodBias = config.textureLodBias,
+                        driverMode = config.driverMode,
+                        disableVsync = config.disableVsync
                     )
                 }
             }
         }
+    }
+
+    fun applyGraphicsPreset(presetKey: String, targetPackage: String) {
+        val next = uiState.value.graphicsConfig.applyPreset(presetKey)
+        updateGraphicsConfig(next, targetPackage)
+        val label = when (presetKey) {
+            "ULTRA_BAIXO" -> "Massinha (Ultra Baixo)"
+            "BAIXO" -> "Baixo (Performance)"
+            "ALTO" -> "Alto (Nítido)"
+            "ULTRA_MAX" -> "Ultra Máximo"
+            else -> "Equilibrado"
+        }
+        _launchFeedback.value = "Perfil gráfico $label aplicado."
     }
 
     fun resetGraphicsConfig(targetPackage: String) {
@@ -349,9 +375,13 @@ class GameSpaceViewModel(
             preferencesRepository.setSensiXY(profile.sensiX, profile.sensiY)
             val modoLeveOn = uiState.value.modoLeveEnabled
             val levePct = uiState.value.modoLeveScalePct
-            val effectiveScale = if (modoLeveOn) (levePct / 100f) else (profile.resolutionScale / 100f)
-            val overlayCur = FloatingOverlayBus.state.value
             val gfx = uiState.value.graphicsConfig
+            val effectiveScale = when {
+                modoLeveOn -> levePct / 100f
+                gfx.gameScalePct < 100 -> gfx.gameScalePct / 100f
+                else -> profile.resolutionScale / 100f
+            }
+            val overlayCur = FloatingOverlayBus.state.value
             val shizukuReady = ShizukuBridge.status.value.isReady
             if (shizukuReady) {
                 ShizukuBridge.applyTexturaLeve(
@@ -363,8 +393,34 @@ class GameSpaceViewModel(
                     sensiX = profile.sensiX,
                     sensiY = profile.sensiY,
                     touchBoost = overlayCur.touchBoostEnabled,
-                    preserveSensiAndHud = overlayCur.texturaPreserveSensiAndHud && !modoLeveOn,
+                    preserveSensiAndHud = overlayCur.texturaPreserveSensiAndHud && !modoLeveOn && gfx.gameScalePct >= 100,
                     forceGpu = overlayCur.texturaForceGpu
+                )
+                ShizukuBridge.applyTouchProfile(
+                    sensiX = profile.sensiX,
+                    sensiY = profile.sensiY,
+                    sensiEnabled = overlayCur.sensiEnabled,
+                    acceleration = overlayCur.sensiAcceleration,
+                    dragEnabled = overlayCur.dragBoostEnabled,
+                    dragIntensity = overlayCur.dragBoostIntensity,
+                    touchBoost = overlayCur.touchBoostEnabled
+                )
+                val modeCode = when (gfx.gameMode) {
+                    "STANDARD" -> 1
+                    "BATTERY" -> 3
+                    else -> 2
+                }
+                ShizukuBridge.applyFullGraphicsProfile(
+                    packageName = profile.packageName,
+                    fpsLimit = gfx.fpsLimit,
+                    downscaleFactor = effectiveScale,
+                    gameModeCode = modeCode,
+                    msaa4x = gfx.msaa4x,
+                    colorSaturation = gfx.colorSaturation,
+                    colorMode = gfx.colorMode,
+                    textureLodBias = gfx.textureLodBias,
+                    driverMode = gfx.driverMode,
+                    disableVsync = gfx.disableVsync
                 )
                 if (gfx.refreshRateHz > 0) {
                     ShizukuBridge.setRefreshRateHz(gfx.refreshRateHz)
@@ -377,6 +433,10 @@ class GameSpaceViewModel(
                     activeGamePackage = profile.packageName,
                     activeGameName = profile.appName,
                     reducedGraphicsScale = effectiveScale,
+                    graphicsPreset = gfx.graphicsPreset,
+                    textureLodBias = gfx.textureLodBias,
+                    gpuDriverMode = gfx.driverMode,
+                    disableVsync = gfx.disableVsync,
                     performanceMode = profile.modeEnum.label,
                     focusModeEnabled = profile.focusModeEnabled,
                     sessionHzOverride = gfx.refreshRateHz

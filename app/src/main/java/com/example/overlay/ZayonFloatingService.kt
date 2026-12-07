@@ -148,6 +148,8 @@ class ZayonFloatingService : Service() {
     private var hzPanelController: ZayonTaxaHzPanelController? = null
     private var stableAimPanelController: ZayonStableAimPanelController? = null
     private var stableAimOverlayView: ZayonStableAimOverlayView? = null
+    private var focusAreaPanelController: ZayonFocusAreaPanelController? = null
+    private var focusAreaCircleView: ZayonFocusAreaCircleView? = null
     private var ramBoostOverlayView: ZayonRamBoostOverlayView? = null
     private var bottomToastPillView: ZayonBottomToastPillView? = null
 
@@ -167,6 +169,8 @@ class ZayonFloatingService : Service() {
     private var hzPanelParams: WindowManager.LayoutParams? = null
     private var stableAimPanelParams: WindowManager.LayoutParams? = null
     private var stableAimOverlayParams: WindowManager.LayoutParams? = null
+    private var focusAreaPanelParams: WindowManager.LayoutParams? = null
+    private var focusAreaCircleParams: WindowManager.LayoutParams? = null
     private var ramBoostParams: WindowManager.LayoutParams? = null
     private var bottomToastParams: WindowManager.LayoutParams? = null
 
@@ -180,9 +184,11 @@ class ZayonFloatingService : Service() {
     private var menuSnapAnimator: ValueAnimator? = null
     private var lastDockedEdge: BubbleDockEdge = BubbleDockEdge.LEFT
     private var lastDragCircleSizeDp: Int = 120
+    private var lastFocusCircleSizeDp: Int = 130
     private var lastDragCircleEditable: Boolean = false
     private var lastDragCircleAssistActive: Boolean = false
     private var isInjectingDrag: Boolean = false
+    private var isInjectingFocus: Boolean = false
     private var macroPositioningMode: Boolean = false
     private var activeRecordingPath: String? = null
     private var toastHideJob: Job? = null
@@ -271,10 +277,28 @@ class ZayonFloatingService : Service() {
         val stableOp = preferencesRepository.stableAimOpacity.first()
         val stableDelay = preferencesRepository.stableAimDelayMs.first()
 
+        val sensiOn = preferencesRepository.sensiEnabled.first()
+        val sensiAccel = preferencesRepository.sensiAcceleration.first()
+        val focusSize = preferencesRepository.focusCircleSizeDp.first()
+        val focusOpacity = preferencesRepository.focusCircleOpacity.first()
+        val focusXPct = preferencesRepository.focusCircleXPct.first()
+        val focusYPct = preferencesRepository.focusCircleYPct.first()
+        val gfxConsole = preferencesRepository.graphicsConsoleConfig.first()
+
         FloatingOverlayBus.update { cur ->
             cur.copy(
+                sensiEnabled = sensiOn,
+                sensiAcceleration = sensiAccel,
                 sensiX = savedX,
                 sensiY = savedY,
+                focusCircleSizeDp = focusSize,
+                focusCircleOpacity = focusOpacity,
+                focusCircleXPercent = focusXPct,
+                focusCircleYPercent = focusYPct,
+                graphicsPreset = gfxConsole.graphicsPreset,
+                textureLodBias = gfxConsole.textureLodBias,
+                gpuDriverMode = gfxConsole.driverMode,
+                disableVsync = gfxConsole.disableVsync,
                 dragBoostEnabled = savedDragEnabled,
                 dragBoostIntensity = savedDragIntensity,
                 dragPercent = savedDragPercent,
@@ -367,12 +391,13 @@ class ZayonFloatingService : Service() {
                         isMacroPanelOpen = false,
                         isHzPanelOpen = false,
                         isStableAimPanelOpen = false,
+                        isFocusAreaPanelOpen = false,
                         activeGamePackage = launchedPkg.ifBlank { it.activeGamePackage },
                         activeGameName = launchedName.ifBlank { it.activeGameName }
                     )
                 }
 
-                // Re-apply saved resolution automatically ONLY during this Game Space game session
+                // Re-apply saved resolution, touch profile & graphics profile automatically during Game Space game session
                 serviceScope.launch {
                     val savedRes = preferencesRepository.savedResolutionState.first()
                     if (savedRes.currentWidthPx >= 480 && savedRes.currentHeightPx >= 480 &&
@@ -391,13 +416,36 @@ class ZayonFloatingService : Service() {
                     }
                     val cur = FloatingOverlayBus.state.value
                     if (ShizukuBridge.status.value.isReady) {
-                        ShizukuBridge.applyDragCurve(
+                        ShizukuBridge.applyTouchProfile(
                             sensiX = cur.sensiX.coerceIn(0.5f, 20.0f),
                             sensiY = cur.sensiY.coerceIn(0.5f, 20.0f),
+                            sensiEnabled = cur.sensiEnabled,
+                            acceleration = cur.sensiAcceleration,
                             dragEnabled = cur.dragBoostEnabled,
                             dragIntensity = cur.dragBoostIntensity,
                             touchBoost = cur.touchBoostEnabled
                         )
+                        val gfx = preferencesRepository.graphicsConsoleConfig.first()
+                        val targetPkg = launchedPkg.ifBlank { cur.activeGamePackage }
+                        if (targetPkg.isNotBlank() && (gfx.graphicsPreset != "EQUILIBRADO" || gfx.gameScalePct < 100 || gfx.textureLodBias != 0.0f || gfx.driverMode != "DEFAULT")) {
+                            val modeCode = when (gfx.gameMode) {
+                                "PERFORMANCE" -> 2
+                                "BATTERY" -> 3
+                                else -> 1
+                            }
+                            ShizukuBridge.applyFullGraphicsProfile(
+                                packageName = targetPkg,
+                                fpsLimit = gfx.fpsLimit,
+                                downscaleFactor = gfx.gameScalePct / 100f,
+                                gameModeCode = modeCode,
+                                msaa4x = gfx.msaa4x,
+                                colorSaturation = gfx.colorSaturation,
+                                colorMode = gfx.colorMode,
+                                textureLodBias = gfx.textureLodBias,
+                                driverMode = gfx.driverMode,
+                                disableVsync = gfx.disableVsync
+                            )
+                        }
                     }
                 }
 
@@ -543,6 +591,7 @@ class ZayonFloatingService : Service() {
                 isMacroPanelOpen = false,
                 isHzPanelOpen = false,
                 isStableAimPanelOpen = false,
+                isFocusAreaPanelOpen = false,
                 crosshairEnabled = false,
                 isRecordingScreen = false,
                 sessionHzOverride = 0
@@ -582,6 +631,8 @@ class ZayonFloatingService : Service() {
         hzPanelController?.rootView?.visibility = View.GONE
         stableAimPanelController?.rootView?.visibility = View.GONE
         stableAimOverlayView?.visibility = View.GONE
+        focusAreaPanelController?.rootView?.visibility = View.GONE
+        focusAreaCircleView?.visibility = View.GONE
         ramBoostOverlayView?.visibility = View.GONE
         bottomToastPillView?.visibility = View.GONE
     }
@@ -993,7 +1044,162 @@ class ZayonFloatingService : Service() {
                 FloatingOverlayBus.update { it.copy(isMenuExpanded = false, isHzPanelOpen = true) }
             },
             onToggleScreenRecord = { toggleScreenRecording() },
-            onCaptureScreenshot = { captureGameScreenshot() }
+            onCaptureScreenshot = { captureGameScreenshot() },
+            onSaveSensiConfig = { enabled, accel, areaMode, sx, sy ->
+                val clampedX = sx.coerceIn(0.5f, 20.0f)
+                val clampedY = sy.coerceIn(0.5f, 20.0f)
+                FloatingOverlayBus.update {
+                    it.copy(
+                        sensiEnabled = enabled,
+                        sensiAcceleration = accel,
+                        touchAreaMode = areaMode,
+                        sensiX = clampedX,
+                        sensiY = clampedY,
+                        touchZoneApiEnabled = enabled || areaMode != TouchAreaMode.FULL_SCREEN,
+                        isMenuExpanded = false
+                    )
+                }
+                val xTxt = String.format(Locale.US, "%.2f", clampedX)
+                val yTxt = String.format(Locale.US, "%.2f", clampedY)
+                showBottomToastPill(
+                    if (enabled) "Sensi salva · X $xTxt · Y $yTxt (${areaMode.label})" else "Sensi desativada"
+                )
+                serviceScope.launch {
+                    preferencesRepository.setSensiFlags(enabled, accel)
+                    preferencesRepository.setTouchAreaMode(areaMode)
+                    preferencesRepository.setSensiXY(clampedX, clampedY)
+                    preferencesRepository.setTouchZoneApiEnabled(enabled || areaMode != TouchAreaMode.FULL_SCREEN)
+                    if (ShizukuBridge.status.value.isReady) {
+                        val cur = FloatingOverlayBus.state.value
+                        lastBoostBanner = ShizukuBridge.applyTouchProfile(
+                            sensiX = clampedX,
+                            sensiY = clampedY,
+                            sensiEnabled = enabled,
+                            acceleration = accel,
+                            dragEnabled = cur.dragBoostEnabled,
+                            dragIntensity = cur.dragBoostIntensity,
+                            touchBoost = cur.touchBoostEnabled
+                        )
+                    }
+                }
+            },
+            onOpenFocusAreaPanel = {
+                FloatingOverlayBus.update {
+                    it.copy(
+                        isMenuExpanded = false,
+                        isFocusAreaPanelOpen = true,
+                        touchAreaMode = TouchAreaMode.FOCUS_CIRCLE
+                    )
+                }
+                serviceScope.launch {
+                    preferencesRepository.setTouchAreaMode(TouchAreaMode.FOCUS_CIRCLE)
+                }
+            },
+            onSelectGraphicsPreset = { presetKey ->
+                serviceScope.launch {
+                    val curConsole = preferencesRepository.graphicsConsoleConfig.first().applyPreset(presetKey)
+                    preferencesRepository.setGraphicsConsoleConfig(curConsole)
+                    val curState = FloatingOverlayBus.state.value
+                    FloatingOverlayBus.update {
+                        it.copy(
+                            graphicsPreset = curConsole.graphicsPreset,
+                            reducedGraphicsScale = curConsole.gameScalePct / 100f,
+                            textureLodBias = curConsole.textureLodBias,
+                            gpuDriverMode = curConsole.driverMode,
+                            disableVsync = curConsole.disableVsync
+                        )
+                    }
+                    val pkg = curState.activeGamePackage
+                    if (ShizukuBridge.status.value.isReady && pkg.isNotBlank()) {
+                        val modeCode = when (curConsole.gameMode) {
+                            "PERFORMANCE" -> 2
+                            "BATTERY" -> 3
+                            else -> 1
+                        }
+                        lastBoostBanner = ShizukuBridge.applyFullGraphicsProfile(
+                            packageName = pkg,
+                            fpsLimit = curConsole.fpsLimit,
+                            downscaleFactor = curConsole.gameScalePct / 100f,
+                            gameModeCode = modeCode,
+                            msaa4x = curConsole.msaa4x,
+                            colorSaturation = curConsole.colorSaturation,
+                            colorMode = curConsole.colorMode,
+                            textureLodBias = curConsole.textureLodBias,
+                            driverMode = curConsole.driverMode,
+                            disableVsync = curConsole.disableVsync
+                        )
+                    }
+                    showBottomToastPill("Gráfico: $presetKey (${curConsole.gameScalePct}% · LOD ${curConsole.textureLodBias})")
+                }
+            },
+            onSelectGpuDriver = { driverMode ->
+                serviceScope.launch {
+                    val curConsole = preferencesRepository.graphicsConsoleConfig.first().copy(driverMode = driverMode)
+                    preferencesRepository.setGraphicsConsoleConfig(curConsole)
+                    FloatingOverlayBus.update { it.copy(gpuDriverMode = driverMode) }
+                    val pkg = FloatingOverlayBus.state.value.activeGamePackage
+                    if (ShizukuBridge.status.value.isReady && pkg.isNotBlank()) {
+                        lastBoostBanner = ShizukuBridge.applyFullGraphicsProfile(
+                            packageName = pkg,
+                            fpsLimit = curConsole.fpsLimit,
+                            downscaleFactor = curConsole.gameScalePct / 100f,
+                            gameModeCode = if (curConsole.gameMode == "PERFORMANCE") 2 else 1,
+                            msaa4x = curConsole.msaa4x,
+                            colorSaturation = curConsole.colorSaturation,
+                            colorMode = curConsole.colorMode,
+                            textureLodBias = curConsole.textureLodBias,
+                            driverMode = driverMode,
+                            disableVsync = curConsole.disableVsync
+                        )
+                    }
+                    showBottomToastPill("Driver GPU: $driverMode")
+                }
+            },
+            onToggleVsync = { disable ->
+                serviceScope.launch {
+                    val curConsole = preferencesRepository.graphicsConsoleConfig.first().copy(disableVsync = disable)
+                    preferencesRepository.setGraphicsConsoleConfig(curConsole)
+                    FloatingOverlayBus.update { it.copy(disableVsync = disable) }
+                    val pkg = FloatingOverlayBus.state.value.activeGamePackage
+                    if (ShizukuBridge.status.value.isReady && pkg.isNotBlank()) {
+                        lastBoostBanner = ShizukuBridge.applyFullGraphicsProfile(
+                            packageName = pkg,
+                            fpsLimit = curConsole.fpsLimit,
+                            downscaleFactor = curConsole.gameScalePct / 100f,
+                            gameModeCode = if (curConsole.gameMode == "PERFORMANCE") 2 else 1,
+                            msaa4x = curConsole.msaa4x,
+                            colorSaturation = curConsole.colorSaturation,
+                            colorMode = curConsole.colorMode,
+                            textureLodBias = curConsole.textureLodBias,
+                            driverMode = curConsole.driverMode,
+                            disableVsync = disable
+                        )
+                    }
+                }
+            },
+            onChangeLodBias = { lodBias ->
+                serviceScope.launch {
+                    val curConsole = preferencesRepository.graphicsConsoleConfig.first().copy(textureLodBias = lodBias)
+                    preferencesRepository.setGraphicsConsoleConfig(curConsole)
+                    FloatingOverlayBus.update { it.copy(textureLodBias = lodBias) }
+                    val pkg = FloatingOverlayBus.state.value.activeGamePackage
+                    if (ShizukuBridge.status.value.isReady && pkg.isNotBlank()) {
+                        lastBoostBanner = ShizukuBridge.applyFullGraphicsProfile(
+                            packageName = pkg,
+                            fpsLimit = curConsole.fpsLimit,
+                            downscaleFactor = curConsole.gameScalePct / 100f,
+                            gameModeCode = if (curConsole.gameMode == "PERFORMANCE") 2 else 1,
+                            msaa4x = curConsole.msaa4x,
+                            colorSaturation = curConsole.colorSaturation,
+                            colorMode = curConsole.colorMode,
+                            textureLodBias = lodBias,
+                            driverMode = curConsole.driverMode,
+                            disableVsync = curConsole.disableVsync
+                        )
+                    }
+                    showBottomToastPill("Textura LOD: ${String.format(Locale.US, "%+.1f", lodBias)}")
+                }
+            }
         )
 
         currentIsLandscape = isCurrentlyLandscape()
@@ -1480,6 +1686,114 @@ class ZayonFloatingService : Service() {
             runCatching { windowManager.addView(ramBoostOverlayView, ramBoostParams) }
         }
 
+        if (focusAreaPanelController == null) {
+            focusAreaPanelController = buildZayonFocusAreaPanel(
+                context = this,
+                spaceFont = spaceFont,
+                monoFont = monoFont,
+                bodyFont = bodyFont,
+                initialSizeDp = state.focusCircleSizeDp,
+                initialOpacityPct = state.focusCircleOpacity,
+                onPanelDrag = { dx, dy ->
+                    val p = focusAreaPanelParams ?: return@buildZayonFocusAreaPanel
+                    val v = focusAreaPanelController?.rootView ?: return@buildZayonFocusAreaPanel
+                    p.x = (p.x + dx).coerceIn(-dm.widthPixels / 3, dm.widthPixels / 3)
+                    p.y = (p.y + dy).coerceIn(0, (dm.heightPixels - (220 * density).roundToInt()).coerceAtLeast(0))
+                    runCatching { windowManager.updateViewLayout(v, p) }
+                },
+                onSizeChanged = { sizeDp ->
+                    FloatingOverlayBus.update { it.copy(focusCircleSizeDp = sizeDp) }
+                    val cur = FloatingOverlayBus.state.value
+                    serviceScope.launch {
+                        preferencesRepository.setFocusCircleConfig(sizeDp, cur.focusCircleOpacity)
+                    }
+                },
+                onOpacityChanged = { opPct ->
+                    FloatingOverlayBus.update { it.copy(focusCircleOpacity = opPct) }
+                    val cur = FloatingOverlayBus.state.value
+                    serviceScope.launch {
+                        preferencesRepository.setFocusCircleConfig(cur.focusCircleSizeDp, opPct)
+                    }
+                },
+                onClosePanel = {
+                    FloatingOverlayBus.update { it.copy(isFocusAreaPanelOpen = false) }
+                },
+                onConfirmPanel = {
+                    val cur = FloatingOverlayBus.state.value
+                    FloatingOverlayBus.update {
+                        it.copy(
+                            isFocusAreaPanelOpen = false,
+                            touchAreaMode = TouchAreaMode.FOCUS_CIRCLE,
+                            touchZoneApiEnabled = true
+                        )
+                    }
+                    showBottomToastPill("Área de foco definida (${cur.focusCircleSizeDp}dp)")
+                    serviceScope.launch {
+                        preferencesRepository.setTouchAreaMode(TouchAreaMode.FOCUS_CIRCLE)
+                        preferencesRepository.setTouchZoneApiEnabled(true)
+                        preferencesRepository.setFocusCircleConfig(
+                            cur.focusCircleSizeDp,
+                            cur.focusCircleOpacity,
+                            cur.focusCircleXPercent,
+                            cur.focusCircleYPercent
+                        )
+                    }
+                },
+                onOpenMotorSettings = { ZayonDragAccessibilityService.openAccessibilitySettings(this) }
+            )
+            focusAreaPanelController?.rootView?.visibility = View.GONE
+            focusAreaPanelParams = createOverlayLayoutParams(
+                modalWidth, WindowManager.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, (24 * density).roundToInt(), touchable = true
+            )
+            runCatching { windowManager.addView(focusAreaPanelController?.rootView, focusAreaPanelParams) }
+        }
+
+        if (focusAreaCircleView == null) {
+            val fSizePx = (state.focusCircleSizeDp * density).roundToInt()
+            lastFocusCircleSizeDp = state.focusCircleSizeDp
+            val centerX = (state.focusCircleXPercent * dm.widthPixels).roundToInt()
+            val centerY = (state.focusCircleYPercent * dm.heightPixels).roundToInt()
+            focusAreaCircleView = ZayonFocusAreaCircleView(
+                context = this,
+                onDragCircle = { dx, dy ->
+                    val params = focusAreaCircleParams ?: return@ZayonFocusAreaCircleView
+                    val view = focusAreaCircleView ?: return@ZayonFocusAreaCircleView
+                    val curDm = resources.displayMetrics
+                    params.x = (params.x + dx).coerceIn(0, (curDm.widthPixels - params.width).coerceAtLeast(0))
+                    params.y = (params.y + dy).coerceIn(0, (curDm.heightPixels - params.height).coerceAtLeast(0))
+                    runCatching { windowManager.updateViewLayout(view, params) }
+                    val newXPct = ((params.x + params.width / 2f) / curDm.widthPixels.coerceAtLeast(1)).coerceIn(0.10f, 0.90f)
+                    val newYPct = ((params.y + params.height / 2f) / curDm.heightPixels.coerceAtLeast(1)).coerceIn(0.12f, 0.88f)
+                    FloatingOverlayBus.update {
+                        it.copy(focusCircleXPercent = newXPct, focusCircleYPercent = newYPct)
+                    }
+                    val cur = FloatingOverlayBus.state.value
+                    serviceScope.launch {
+                        preferencesRepository.setFocusCircleConfig(
+                            cur.focusCircleSizeDp,
+                            cur.focusCircleOpacity,
+                            newXPct,
+                            newYPct
+                        )
+                    }
+                },
+                onTriggerTap = { x, y -> handleFocusCircleTap(x, y) },
+                onTriggerSwipe = { sx, sy, dx, dy, speed -> handleFocusCircleSwipe(sx, sy, dx, dy, speed) }
+            ).apply {
+                visibility = View.GONE
+                circleOpacityPercent = state.focusCircleOpacity
+                isEditMode = state.isFocusAreaPanelOpen
+            }
+            focusAreaCircleParams = createOverlayLayoutParams(
+                fSizePx, fSizePx, Gravity.TOP or Gravity.START,
+                (centerX - fSizePx / 2).coerceIn(0, (dm.widthPixels - fSizePx).coerceAtLeast(0)),
+                (centerY - fSizePx / 2).coerceIn(0, (dm.heightPixels - fSizePx).coerceAtLeast(0)),
+                touchable = false
+            )
+            runCatching { windowManager.addView(focusAreaCircleView, focusAreaCircleParams) }
+        }
+
         if (bottomToastPillView == null) {
             bottomToastPillView = ZayonBottomToastPillView(this, bodyFont).apply { visibility = View.GONE }
             bottomToastParams = createOverlayLayoutParams(
@@ -1583,7 +1897,8 @@ class ZayonFloatingService : Service() {
         val safeW = screenW.coerceAtLeast(100)
         val half = safeW / 2
         return when (mode) {
-            TouchAreaMode.FULL_SCREEN -> 0 to safeW
+            TouchAreaMode.FULL_SCREEN,
+            TouchAreaMode.FOCUS_CIRCLE -> 0 to safeW
             TouchAreaMode.LEFT_SIDE -> 0 to half
             TouchAreaMode.RIGHT_SIDE -> half to (safeW - half)
         }
@@ -1594,8 +1909,10 @@ class ZayonFloatingService : Service() {
         val params = touchZoneParams ?: return
         val active = overlayVisible &&
             state.touchZoneApiEnabled &&
+            state.touchAreaMode != TouchAreaMode.FOCUS_CIRCLE &&
             !state.isMenuExpanded &&
             !state.isDragAdjustOpen &&
+            !state.isFocusAreaPanelOpen &&
             !state.isResolutionPanelOpen
         view.areaMode = state.touchAreaMode
         view.showBorder = state.showTouchZoneBorder
@@ -1635,13 +1952,107 @@ class ZayonFloatingService : Service() {
         lastDragCircleAssistActive = assistActive
     }
 
+    private fun updateFocusCircleTouchability(state: FloatingOverlayState) {
+        val circle = focusAreaCircleView ?: return
+        val params = focusAreaCircleParams ?: return
+        val canAssist = ZayonTouchEngineApi.isAnyInjectionApiReady()
+        val assistActive = !isInjectingFocus &&
+            !state.isFocusAreaPanelOpen &&
+            state.sensiEnabled &&
+            state.touchAreaMode == TouchAreaMode.FOCUS_CIRCLE &&
+            canAssist
+        val shouldBeTouchable = !isInjectingFocus && (state.isFocusAreaPanelOpen || assistActive)
+        circle.isAssistEnabled = assistActive
+        val newFlags = if (shouldBeTouchable) {
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        } else {
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        }
+        if (params.flags != newFlags) {
+            params.flags = newFlags
+            runCatching { windowManager.updateViewLayout(circle, params) }
+        }
+    }
+
     private fun setOverlaysTemporarilyUntouchable() {
+        val untouchable = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         dragCircleParams?.let { params ->
             dragCircleView?.let { circle ->
-                params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                params.flags = untouchable
                 runCatching { windowManager.updateViewLayout(circle, params) }
+            }
+        }
+        focusAreaCircleParams?.let { params ->
+            focusAreaCircleView?.let { circle ->
+                params.flags = untouchable
+                runCatching { windowManager.updateViewLayout(circle, params) }
+            }
+        }
+    }
+
+    private fun handleFocusCircleTap(x: Float, y: Float) {
+        if (isInjectingFocus || !ZayonTouchEngineApi.isAnyInjectionApiReady()) return
+        isInjectingFocus = true
+        setOverlaysTemporarilyUntouchable()
+        serviceScope.launch {
+            try {
+                delay(14L)
+                val tapped = if (ShizukuBridge.status.value.isReady) {
+                    ShizukuBridge.injectTap(x, y)
+                } else false
+                if (!tapped && ZayonDragAccessibilityService.isReady()) {
+                    ZayonDragAccessibilityService.dispatchDragSwipe(x, y, x, y, 28L) {}
+                }
+                delay(18L)
+            } finally {
+                isInjectingFocus = false
+                val cur = FloatingOverlayBus.state.value
+                updateFocusCircleTouchability(cur)
+                updateDragCircleTouchability(cur)
+            }
+        }
+    }
+
+    private fun handleFocusCircleSwipe(
+        startRawX: Float,
+        startRawY: Float,
+        dx: Float,
+        dy: Float,
+        velocityPxPerSec: Float
+    ) {
+        if (isInjectingFocus || !ZayonTouchEngineApi.isAnyInjectionApiReady()) return
+        val state = FloatingOverlayBus.state.value
+        val dm = resources.displayMetrics
+        val scaled = ZayonTouchEngineApi.computeScaledSwipe(
+            startX = startRawX,
+            startY = startRawY,
+            rawDx = dx,
+            rawDy = dy,
+            sensiX = state.sensiX,
+            sensiY = state.sensiY,
+            dragBoostEnabled = state.dragBoostEnabled,
+            dragPercent = state.dragPercent,
+            screenWidthPx = dm.widthPixels,
+            screenHeightPx = dm.heightPixels,
+            density = dm.density,
+            sensiEnabled = state.sensiEnabled,
+            sensiAcceleration = state.sensiAcceleration,
+            velocityPxPerSec = velocityPxPerSec
+        )
+        isInjectingFocus = true
+        setOverlaysTemporarilyUntouchable()
+        serviceScope.launch {
+            try {
+                delay(14L)
+                ZayonTouchEngineApi.dispatchScaledSwipe(scaled)
+                delay(20L)
+            } finally {
+                isInjectingFocus = false
+                val cur = FloatingOverlayBus.state.value
+                updateFocusCircleTouchability(cur)
+                updateDragCircleTouchability(cur)
             }
         }
     }
@@ -1655,23 +2066,26 @@ class ZayonFloatingService : Service() {
         val density = dm.density
         val isIntentionalDownward = initialDy > 14f * density && initialDy > abs(initialDx) * 1.25f
 
+        val clampedX = if (state.sensiEnabled) state.sensiX.coerceIn(0.5f, 20.0f) else 1.0f
+        val clampedY = if (state.sensiEnabled) state.sensiY.coerceIn(0.5f, 20.0f) else 1.0f
+        val sensiScaleX = if (clampedX < 1.0f) clampedX else 1.0f + (clampedX - 1.0f) * 0.45f
+        val sensiScaleY = if (clampedY < 1.0f) clampedY else 1.0f + (clampedY - 1.0f) * 0.35f
+
         val endX: Float
         val endY: Float
         val durationMs: Int
         if (isIntentionalDownward) {
-            endX = (startRawX + initialDx).coerceIn(12f, dm.widthPixels - 12f)
-            endY = (startRawY + initialDy.coerceAtLeast(18f * density)).coerceIn(12f, dm.heightPixels - 12f)
-            durationMs = 110
+            endX = (startRawX + initialDx * sensiScaleX).coerceIn(12f, dm.widthPixels - 12f)
+            endY = (startRawY + (initialDy * sensiScaleY).coerceAtLeast(18f * density)).coerceIn(12f, dm.heightPixels - 12f)
+            durationMs = 105
         } else {
             val pctFraction = (state.dragPercent.coerceIn(1, 100) / 100f)
             val liftDp = 48f + pctFraction * 165f
-            val clampedY = state.sensiY.coerceIn(0.5f, 20.0f)
-            val sensiFactor = 0.85f + (clampedY - 1.0f) * 0.08f
-            val liftPx = (liftDp * density * sensiFactor).coerceAtMost(dm.heightPixels * 0.65f)
-            val upwardExtra = if (initialDy < 0f) (-initialDy * 0.35f).coerceAtMost(38f * density) else 0f
-            endY = (startRawY - liftPx - upwardExtra).coerceIn(16f, (startRawY - 18f * density).coerceAtLeast(16f))
-            endX = (startRawX + initialDx * 1.25f).coerceIn(16f, dm.widthPixels - 16f)
-            durationMs = (195 - (state.dragPercent * 0.55f).roundToInt()).coerceIn(115, 200)
+            val liftPx = (liftDp * density * sensiScaleY).coerceAtMost(dm.heightPixels * 0.72f)
+            val upwardExtra = if (initialDy < 0f) (-initialDy * 0.45f * sensiScaleY).coerceAtMost(56f * density) else 0f
+            endY = (startRawY - liftPx - upwardExtra).coerceIn(14f, (startRawY - 14f * density).coerceAtLeast(14f))
+            endX = (startRawX + initialDx * 1.25f * sensiScaleX).coerceIn(14f, dm.widthPixels - 14f)
+            durationMs = (185 - (state.dragPercent * 0.55f).roundToInt()).coerceIn(95, 195)
         }
 
         isInjectingDrag = true
@@ -1679,7 +2093,7 @@ class ZayonFloatingService : Service() {
 
         serviceScope.launch {
             try {
-                delay(18L)
+                delay(16L)
                 val injectedViaShizuku = if (ShizukuBridge.status.value.isReady) {
                     ShizukuBridge.injectDragSwipe(startRawX, startRawY, endX, endY, durationMs)
                 } else false
@@ -1690,13 +2104,14 @@ class ZayonFloatingService : Service() {
                     }
                     if (accepted) withTimeoutOrNull(650L) { done.await() }
                 }
-                delay(24L)
+                delay(20L)
             } finally {
                 isInjectingDrag = false
                 val cur = FloatingOverlayBus.state.value
                 val overlayVisible = cur.isServiceRunning && (cur.isBubbleVisible || cur.alwaysShowBubble)
                 updateTouchZoneLayoutAndFlags(cur, overlayVisible)
                 updateDragCircleTouchability(cur)
+                updateFocusCircleTouchability(cur)
             }
         }
     }
@@ -1749,7 +2164,8 @@ class ZayonFloatingService : Service() {
             FloatingOverlayBus.state.collect { state ->
                 val overlayVisible = state.isServiceRunning && (state.isBubbleVisible || state.alwaysShowBubble)
                 val anyModalOpen = state.isMenuExpanded || state.isDragAdjustOpen || state.isResolutionPanelOpen ||
-                    state.isOverlayAjustesOpen || state.isMacroPanelOpen || state.isHzPanelOpen || state.isStableAimPanelOpen
+                    state.isOverlayAjustesOpen || state.isMacroPanelOpen || state.isHzPanelOpen ||
+                    state.isStableAimPanelOpen || state.isFocusAreaPanelOpen
 
                 bubbleView?.visibility = if (overlayVisible && !anyModalOpen) View.VISIBLE else View.GONE
                 menuView?.visibility = if (overlayVisible && state.isMenuExpanded) View.VISIBLE else View.GONE
@@ -1758,11 +2174,18 @@ class ZayonFloatingService : Service() {
                 macroPanelController?.rootView?.visibility = if (overlayVisible && state.isMacroPanelOpen) View.VISIBLE else View.GONE
                 hzPanelController?.rootView?.visibility = if (overlayVisible && state.isHzPanelOpen) View.VISIBLE else View.GONE
                 stableAimPanelController?.rootView?.visibility = if (overlayVisible && state.isStableAimPanelOpen) View.VISIBLE else View.GONE
+                focusAreaPanelController?.rootView?.visibility = if (overlayVisible && state.isFocusAreaPanelOpen) View.VISIBLE else View.GONE
 
                 overlayAjustesController?.sync(state.overlayBubbleScale, state.overlayBubbleOpacity, state.overlayMenuVibration)
                 stableAimPanelController?.sync(
                     state.stableAimEnabled, state.stableAimPercent,
                     state.stableAimCircleSizeDp, state.stableAimOpacity, state.stableAimDelayMs
+                )
+                focusAreaPanelController?.sync(
+                    sizeDp = state.focusCircleSizeDp,
+                    opacityPct = state.focusCircleOpacity,
+                    shizukuReady = ShizukuBridge.status.value.isReady,
+                    accessibilityReady = ZayonDragAccessibilityService.isReady()
                 )
 
                 stableAimOverlayView?.let { aim ->
@@ -1777,6 +2200,31 @@ class ZayonFloatingService : Service() {
                             runCatching { windowManager.updateViewLayout(aim, p) }
                         }
                     }
+                }
+
+                focusAreaCircleView?.let { fCircle ->
+                    val showFocusCircle = overlayVisible && (
+                        state.isFocusAreaPanelOpen ||
+                            (state.sensiEnabled && state.touchAreaMode == TouchAreaMode.FOCUS_CIRCLE && !anyModalOpen)
+                        )
+                    fCircle.visibility = if (showFocusCircle) View.VISIBLE else View.GONE
+                    fCircle.isEditMode = state.isFocusAreaPanelOpen
+                    fCircle.circleOpacityPercent = state.focusCircleOpacity
+
+                    val params = focusAreaCircleParams
+                    if (params != null && lastFocusCircleSizeDp != state.focusCircleSizeDp) {
+                        val dm = resources.displayMetrics
+                        val newSizePx = (state.focusCircleSizeDp * dm.density).roundToInt()
+                        val centerX = (state.focusCircleXPercent * dm.widthPixels).roundToInt()
+                        val centerY = (state.focusCircleYPercent * dm.heightPixels).roundToInt()
+                        params.width = newSizePx
+                        params.height = newSizePx
+                        params.x = (centerX - newSizePx / 2).coerceIn(0, (dm.widthPixels - newSizePx).coerceAtLeast(0))
+                        params.y = (centerY - newSizePx / 2).coerceIn(0, (dm.heightPixels - newSizePx).coerceAtLeast(0))
+                        lastFocusCircleSizeDp = state.focusCircleSizeDp
+                        runCatching { windowManager.updateViewLayout(fCircle, params) }
+                    }
+                    updateFocusCircleTouchability(state)
                 }
 
                 val showRes = overlayVisible && state.isResolutionPanelOpen
@@ -1825,6 +2273,7 @@ class ZayonFloatingService : Service() {
                 val overlayVisible = cur.isServiceRunning && (cur.isBubbleVisible || cur.alwaysShowBubble)
                 updateTouchZoneLayoutAndFlags(cur, overlayVisible)
                 updateDragCircleTouchability(cur)
+                updateFocusCircleTouchability(cur)
                 viewBuilder.syncState(cur, readBrightnessRatio(), audioEngine.getMediaVolumeRatio())
             }
         }
@@ -1834,6 +2283,7 @@ class ZayonFloatingService : Service() {
                 val overlayVisible = cur.isServiceRunning && (cur.isBubbleVisible || cur.alwaysShowBubble)
                 updateTouchZoneLayoutAndFlags(cur, overlayVisible)
                 updateDragCircleTouchability(cur)
+                updateFocusCircleTouchability(cur)
                 viewBuilder.syncState(cur, readBrightnessRatio(), audioEngine.getMediaVolumeRatio())
             }
         }
@@ -2078,6 +2528,7 @@ class ZayonFloatingService : Service() {
             macroPanelController?.rootView, macroTrigger1View, macroTrigger2View, macroTargetView,
             overlayAjustesController?.rootView, hzPanelController?.rootView,
             stableAimPanelController?.rootView, stableAimOverlayView,
+            focusAreaPanelController?.rootView, focusAreaCircleView,
             ramBoostOverlayView, bottomToastPillView
         ).forEach { v -> v?.let { runCatching { windowManager.removeView(it) } } }
         serviceScope.cancel()

@@ -11,4 +11,11 @@
     <string name="empty_games_title">Nenhum jogo selecionado</string>
     <string name="empty_games_hint">Toque em Adicionar App para incluir seus jogos e criar perfis personalizados.</string>
     <string name="accessibility_drag_description">Auxilia a subida de mira do Círculo de Drag do Zayon sem bloquear seus controles no jogo.</string>
+    <string name="skip_intro">Pular ›</string>
+    <string name="sensi_enable_title">Ativar Sensi</string>
+    <string name="sensi_enable_desc">Aplica aos toques no jogo</string>
+    <string name="sensi_accel_title">Aceleração</string>
+    <string name="sensi_accel_desc">Mais rápido = vai mais longe</string>
+    <string name="focus_area_title">Área de foco</string>
+    <string name="focus_area_desc">Ajuste posição e tamanho do círculo</string>
 </resources>

@@ -26,4 +26,6 @@ interface IZayonPrivilegedService {
     String setFixedPerformanceMode(boolean enabled) = 22;
     String setBatterySaverMode(boolean enabled) = 23;
     String applyGraphicsConsole(String packageName, int fpsLimit, float downscaleFactor, int gameModeCode, boolean msaa4x, float colorSaturation, String colorMode) = 24;
+    String applyTouchProfile(float sensiX, float sensiY, boolean sensiEnabled, boolean acceleration, boolean dragEnabled, float dragIntensity, boolean touchBoost) = 25;
+    String applyFullGraphicsProfile(String packageName, int fpsLimit, float downscaleFactor, int gameModeCode, boolean msaa4x, float colorSaturation, String colorMode, float textureLodBias, String driverMode, boolean disableVsync) = 26;
 }

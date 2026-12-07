@@ -8,7 +8,8 @@ import kotlinx.coroutines.flow.update
 enum class TouchAreaMode(val label: String) {
     FULL_SCREEN("Tela inteira"),
     LEFT_SIDE("Lado esquerdo"),
-    RIGHT_SIDE("Lado direito")
+    RIGHT_SIDE("Lado direito"),
+    FOCUS_CIRCLE("Área de foco")
 }
 
 data class FloatingOverlayState(
@@ -24,6 +25,7 @@ data class FloatingOverlayState(
     val isMacroPanelOpen: Boolean = false,
     val isHzPanelOpen: Boolean = false,
     val isStableAimPanelOpen: Boolean = false,
+    val isFocusAreaPanelOpen: Boolean = false,
     val performanceMode: String = "Turbo Pro",
     val focusModeEnabled: Boolean = true,
     val touchBoostEnabled: Boolean = true,
@@ -37,9 +39,19 @@ data class FloatingOverlayState(
     val touchAreaMode: TouchAreaMode = TouchAreaMode.FULL_SCREEN,
     val touchZoneApiEnabled: Boolean = false,
     val showTouchZoneBorder: Boolean = true,
+    val sensiEnabled: Boolean = true,
+    val sensiAcceleration: Boolean = true,
     val sensiX: Float = 1.25f,
     val sensiY: Float = 1.45f,
+    val focusCircleSizeDp: Int = 130,
+    val focusCircleOpacity: Int = 45,
+    val focusCircleXPercent: Float = 0.72f,
+    val focusCircleYPercent: Float = 0.56f,
     val reducedGraphicsScale: Float = 1.0f,
+    val graphicsPreset: String = "EQUILIBRADO",
+    val textureLodBias: Float = 0.0f,
+    val gpuDriverMode: String = "DEFAULT",
+    val disableVsync: Boolean = false,
     val texturaCrispPixels: Boolean = true,
     val texturaSteppedDistance: Boolean = false,
     val texturaPreserveSensiAndHud: Boolean = true,

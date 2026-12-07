@@ -105,6 +105,12 @@ class PreferencesRepository(private val context: Context) {
         val GRAPHICS_CONSOLE_JSON = stringPreferencesKey("graphics_console_json")
         val GAME_LEVE_MODE_ENABLED = booleanPreferencesKey("game_leve_mode_enabled")
         val GAME_LEVE_SCALE_PCT = intPreferencesKey("game_leve_scale_pct")
+        val SENSI_ENABLED = booleanPreferencesKey("sensi_enabled")
+        val SENSI_ACCELERATION = booleanPreferencesKey("sensi_acceleration")
+        val FOCUS_CIRCLE_SIZE_DP = intPreferencesKey("focus_circle_size_dp")
+        val FOCUS_CIRCLE_OPACITY = intPreferencesKey("focus_circle_opacity")
+        val FOCUS_CIRCLE_X_PCT = floatPreferencesKey("focus_circle_x_pct")
+        val FOCUS_CIRCLE_Y_PCT = floatPreferencesKey("focus_circle_y_pct")
     }
 
     val themeMode: Flow<ThemeMode> = context.zayonDataStore.data.map { prefs ->
@@ -651,6 +657,51 @@ class PreferencesRepository(private val context: Context) {
         context.zayonDataStore.edit {
             it[Keys.GAME_LEVE_MODE_ENABLED] = enabled
             it[Keys.GAME_LEVE_SCALE_PCT] = scalePct.coerceIn(50, 90)
+        }
+    }
+
+    val sensiEnabled: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.SENSI_ENABLED] ?: true
+    }
+
+    val sensiAcceleration: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.SENSI_ACCELERATION] ?: true
+    }
+
+    val focusCircleSizeDp: Flow<Int> = context.zayonDataStore.data.map { prefs ->
+        (prefs[Keys.FOCUS_CIRCLE_SIZE_DP] ?: 130).coerceIn(60, 240)
+    }
+
+    val focusCircleOpacity: Flow<Int> = context.zayonDataStore.data.map { prefs ->
+        (prefs[Keys.FOCUS_CIRCLE_OPACITY] ?: 45).coerceIn(10, 100)
+    }
+
+    val focusCircleXPct: Flow<Float> = context.zayonDataStore.data.map { prefs ->
+        (prefs[Keys.FOCUS_CIRCLE_X_PCT] ?: 0.72f).coerceIn(0.10f, 0.90f)
+    }
+
+    val focusCircleYPct: Flow<Float> = context.zayonDataStore.data.map { prefs ->
+        (prefs[Keys.FOCUS_CIRCLE_Y_PCT] ?: 0.56f).coerceIn(0.12f, 0.88f)
+    }
+
+    suspend fun setSensiFlags(enabled: Boolean, acceleration: Boolean) {
+        context.zayonDataStore.edit {
+            it[Keys.SENSI_ENABLED] = enabled
+            it[Keys.SENSI_ACCELERATION] = acceleration
+        }
+    }
+
+    suspend fun setFocusCircleConfig(
+        sizeDp: Int,
+        opacityPct: Int,
+        xPct: Float? = null,
+        yPct: Float? = null
+    ) {
+        context.zayonDataStore.edit {
+            it[Keys.FOCUS_CIRCLE_SIZE_DP] = sizeDp.coerceIn(60, 240)
+            it[Keys.FOCUS_CIRCLE_OPACITY] = opacityPct.coerceIn(10, 100)
+            if (xPct != null) it[Keys.FOCUS_CIRCLE_X_PCT] = xPct.coerceIn(0.10f, 0.90f)
+            if (yPct != null) it[Keys.FOCUS_CIRCLE_Y_PCT] = yPct.coerceIn(0.12f, 0.88f)
         }
     }
 }

@@ -534,4 +534,52 @@ object ShizukuBridge {
         _status.update { it.copy(lastCommandResult = res) }
         res
     }
+
+    suspend fun applyTouchProfile(
+        sensiX: Float,
+        sensiY: Float,
+        sensiEnabled: Boolean,
+        acceleration: Boolean,
+        dragEnabled: Boolean,
+        dragIntensity: Float,
+        touchBoost: Boolean
+    ): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext "Autorize e conecte o Shizuku-Next."
+        val res = runCatching {
+            service.applyTouchProfile(sensiX, sensiY, sensiEnabled, acceleration, dragEnabled, dragIntensity, touchBoost)
+        }.getOrElse { "Erro: ${it.message}" }
+        _status.update { it.copy(lastCommandResult = res) }
+        res
+    }
+
+    suspend fun applyFullGraphicsProfile(
+        packageName: String,
+        fpsLimit: Int,
+        downscaleFactor: Float,
+        gameModeCode: Int,
+        msaa4x: Boolean,
+        colorSaturation: Float,
+        colorMode: String,
+        textureLodBias: Float,
+        driverMode: String,
+        disableVsync: Boolean
+    ): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext "Autorize e conecte o Shizuku-Next."
+        val res = runCatching {
+            service.applyFullGraphicsProfile(
+                packageName,
+                fpsLimit,
+                downscaleFactor,
+                gameModeCode,
+                msaa4x,
+                colorSaturation,
+                colorMode,
+                textureLodBias,
+                driverMode,
+                disableVsync
+            )
+        }.getOrElse { "Erro: ${it.message}" }
+        _status.update { it.copy(lastCommandResult = res) }
+        res
+    }
 }

@@ -48,6 +48,30 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         dragIntensity: Float,
         touchBoost: Boolean
     ): String {
+        return applyTouchProfile(
+            sensiX = sensiX,
+            sensiY = sensiY,
+            sensiEnabled = true,
+            acceleration = true,
+            dragEnabled = dragEnabled,
+            dragIntensity = dragIntensity,
+            touchBoost = touchBoost
+        )
+    }
+
+    override fun applyTouchProfile(
+        sensiX: Float,
+        sensiY: Float,
+        sensiEnabled: Boolean,
+        acceleration: Boolean,
+        dragEnabled: Boolean,
+        dragIntensity: Float,
+        touchBoost: Boolean
+    ): String {
+        if (!sensiEnabled) {
+            resetTouchSensitivity()
+            return "Sensi desativada • Toque nativo 1.00x"
+        }
         val clampedX = Math.max(0.5f, Math.min(20.0f, sensiX))
         val clampedY = Math.max(0.5f, Math.min(20.0f, sensiY))
         val safeDrag = Math.max(1.0f, Math.min(5.0f, dragIntensity))
@@ -61,24 +85,20 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
             sensiX = clampedX,
             sensiY = effectiveY,
             touchBoost = touchBoost || dragEnabled,
-            downscaleCompensation = if (dragEnabled && safeDrag >= 1.85f) 1 else 0
+            downscaleCompensation = if (dragEnabled && safeDrag >= 1.85f) 1 else 0,
+            acceleration = acceleration
         )
 
         if (dragEnabled) {
-            val dragTapTimeout = (64f / (1f + (safeDrag - 1.0f) * 0.65f)).roundToInt().coerceIn(12, 64)
+            val dragTapTimeout = (64f / (1f + (safeDrag - 1.0f) * 0.65f)).roundToInt().coerceIn(8, 64)
             execCommand(listOf("settings", "put", "system", "tap_timeout", dragTapTimeout.toString()))
-            execCommand(listOf("setprop", "debug.input.touch_resampling", "1"))
             execCommand(listOf("setprop", "view.scroll_friction", "0"))
         }
 
         val xFmt = String.format(Locale.US, "%.2f", clampedX)
         val yFmt = String.format(Locale.US, "%.2f", clampedY)
-        val dFmt = String.format(Locale.US, "%.2f", safeDrag)
-        return if (dragEnabled) {
-            "Drag ${dFmt}x ativo • X:${xFmt}x Y:${yFmt}x • Ponteiro $pointerSpeed/7 ($outSpeed)"
-        } else {
-            "Drag OFF • Sensi X:${xFmt}x Y:${yFmt}x • Ponteiro $pointerSpeed/7 ($outSpeed)"
-        }
+        val accelTag = if (acceleration) "Acel. ON" else "1:1 Raw"
+        return "Sensi X:${xFmt}x Y:${yFmt}x • Ponteiro $pointerSpeed/7 • $accelTag ($outSpeed)"
     }
 
     override fun injectDragSwipe(
@@ -192,6 +212,16 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         val outSpeed = execCommand(listOf("settings", "put", "system", "pointer_speed", "0"))
         execCommand(listOf("settings", "put", "system", "tap_timeout", "100"))
         execCommand(listOf("settings", "put", "system", "long_press_timeout", "400"))
+        execCommand(listOf("settings", "put", "secure", "long_press_timeout", "400"))
+        execCommand(listOf("settings", "delete", "system", "touch_slop"))
+        execCommand(listOf("settings", "put", "secure", "touch_sensitivity_mode", "0"))
+        execCommand(listOf("settings", "put", "system", "touch_sensitivity", "0"))
+        execCommand(listOf("settings", "put", "system", "glove_mode", "0"))
+        execCommand(listOf("setprop", "windowsmgr.max_events_per_sec", "120"))
+        execCommand(listOf("setprop", "debug.input.touch_resampling", "1"))
+        execCommand(listOf("setprop", "ro.min_pointer_dur", "8"))
+        execCommand(listOf("setprop", "touch.pressure.scale", "1.0"))
+        execCommand(listOf("setprop", "touch.size.scale", "1.0"))
         return "Sensi restaurada ao padrão (Ponteiro 0 • $outSpeed)"
     }
 
@@ -246,6 +276,14 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         execCommand(listOf("setprop", "debug.egl.lod_bias", "0"))
         execCommand(listOf("setprop", "persist.vendor.qti.debug.lod_bias", "0"))
         execCommand(listOf("setprop", "debug.hwui.renderer", "skiagl"))
+        execCommand(listOf("setprop", "debug.egl.force_msaa", "0"))
+        execCommand(listOf("setprop", "debug.egl.samples", "0"))
+        execCommand(listOf("setprop", "debug.hwui.disable_vsync", "false"))
+        execCommand(listOf("setprop", "debug.egl.swapinterval", "1"))
+        execCommand(listOf("setprop", "vendor.debug.egl.swapinterval", "1"))
+        execCommand(listOf("setprop", "debug.sf.latch_unsignaled", "0"))
+        execCommand(listOf("service", "call", "SurfaceFlinger", "1022", "f", "1.00"))
+        execCommand(listOf("settings", "put", "system", "display_color_mode", "0"))
         return "Gráficos e GPU restaurados em $pkg ($r1 / $r2)"
     }
 
@@ -399,53 +437,82 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         sensiX: Float,
         sensiY: Float,
         touchBoost: Boolean,
-        downscaleCompensation: Int
+        downscaleCompensation: Int,
+        acceleration: Boolean = true
     ): Pair<Int, String> {
         val clampedX = Math.max(0.5f, Math.min(20.0f, sensiX))
         val clampedY = Math.max(0.5f, Math.min(20.0f, sensiY))
         val peak = maxOf(clampedX, clampedY)
         val avg = (clampedX + clampedY) / 2f
-        val weighted = avg * 0.50f + peak * 0.50f
+        val weighted = avg * 0.45f + peak * 0.55f
 
         val basePointerSpeed = when {
-            weighted <= 0.85f -> 0
-            weighted <= 1.10f -> 2
-            weighted <= 1.40f -> 3
-            weighted <= 1.80f -> 4
-            weighted <= 2.30f -> 5
-            weighted <= 2.90f -> 6
+            weighted < 1.0f -> ((weighted - 1.0f) * 14f).roundToInt().coerceIn(-7, -1)
+            weighted <= 1.15f -> 1
+            weighted <= 1.45f -> 2
+            weighted <= 1.85f -> 3
+            weighted <= 2.35f -> 4
+            weighted <= 3.00f -> 5
+            weighted <= 4.00f -> 6
             else -> 7
         }
-        val pointerSpeed = (basePointerSpeed + downscaleCompensation).coerceIn(0, 7)
+        val pointerSpeed = (basePointerSpeed + downscaleCompensation).coerceIn(-7, 7)
 
         val outSpeed = execCommand(
             listOf("settings", "put", "system", "pointer_speed", pointerSpeed.toString())
         )
+        execCommand(listOf("setprop", "debug.input.touch_resampling", if (acceleration) "1" else "0"))
 
-        val extreme = touchBoost || weighted >= 2.5f
-        if (extreme || touchBoost) {
-            val factor = (1f + (weighted - 1.0f).coerceAtLeast(0f) * 0.55f)
-            val tapTimeoutMs = (72f / factor).roundToInt().coerceIn(12, 80)
+        if (weighted < 1.0f) {
+            // Low-sensi micro-control tuning
+            val slowTap = (100f + (1.0f - weighted) * 80f).roundToInt().coerceIn(100, 145)
+            val slop = (8f + (1.0f - weighted) * 16f).roundToInt().coerceIn(8, 18)
+            execCommand(listOf("settings", "put", "system", "tap_timeout", slowTap.toString()))
+            execCommand(listOf("settings", "put", "system", "touch_slop", slop.toString()))
+            execCommand(listOf("settings", "put", "secure", "touch_sensitivity_mode", "0"))
+            execCommand(listOf("settings", "put", "system", "touch_sensitivity", "0"))
+            execCommand(listOf("settings", "put", "system", "glove_mode", "0"))
+            execCommand(listOf("setprop", "windowsmgr.max_events_per_sec", "90"))
+            execCommand(listOf("setprop", "ro.min_pointer_dur", "12"))
+            execCommand(listOf("setprop", "touch.pressure.scale", "0.75"))
+            execCommand(listOf("setprop", "touch.size.scale", "0.85"))
+        } else if (touchBoost || weighted >= 1.35f) {
+            val factor = 1f + (weighted - 1.0f).coerceAtLeast(0f) * 0.65f
+            val tapTimeoutMs = (72f / factor).roundToInt().coerceIn(8, 72)
             val longPressMs = (220f / (1f + (clampedX - 1.0f).coerceAtLeast(0f) * 0.25f))
-                .roundToInt().coerceIn(80, 240)
-            val multiPressMs = (160f / factor).roundToInt().coerceIn(80, 180)
+                .roundToInt().coerceIn(75, 240)
+            val multiPressMs = (160f / factor).roundToInt().coerceIn(75, 180)
+            val touchSlop = (6f / (1f + (weighted - 1.0f).coerceAtLeast(0f) * 0.45f))
+                .roundToInt().coerceIn(1, 6)
 
             execCommand(listOf("settings", "put", "system", "tap_timeout", tapTimeoutMs.toString()))
+            execCommand(listOf("settings", "put", "system", "touch_slop", touchSlop.toString()))
+            execCommand(listOf("setprop", "view.touch_slop", touchSlop.toString()))
             execCommand(listOf("settings", "put", "system", "long_press_timeout", longPressMs.toString()))
             execCommand(listOf("settings", "put", "secure", "long_press_timeout", longPressMs.toString()))
             execCommand(listOf("settings", "put", "secure", "multi_press_timeout", multiPressMs.toString()))
             execCommand(listOf("settings", "put", "system", "touch_exploration_enabled", "0"))
             execCommand(listOf("settings", "put", "secure", "touch_sensitivity_mode", "1"))
             execCommand(listOf("settings", "put", "system", "touch_sensitivity", "1"))
+            execCommand(listOf("settings", "put", "system", "glove_mode", "1"))
 
             if (weighted >= 3.0f) {
                 execCommand(listOf("settings", "put", "system", "pointer_speed", "7"))
-                execCommand(listOf("setprop", "debug.input.touch_resampling", "1"))
+                execCommand(listOf("setprop", "windowsmgr.max_events_per_sec", "300"))
+                execCommand(listOf("setprop", "ro.min_pointer_dur", "1"))
+                execCommand(listOf("setprop", "touch.pressure.scale", "0.15"))
+                execCommand(listOf("setprop", "touch.size.scale", "1.75"))
                 execCommand(listOf("setprop", "view.scroll_friction", "0"))
                 execCommand(listOf("settings", "put", "global", "window_animation_scale", "0.25"))
                 execCommand(listOf("settings", "put", "global", "transition_animation_scale", "0.25"))
                 execCommand(listOf("settings", "put", "global", "animator_duration_scale", "0.25"))
-            } else if (touchBoost) {
+            } else {
+                execCommand(listOf("setprop", "windowsmgr.max_events_per_sec", "180"))
+                execCommand(listOf("setprop", "ro.min_pointer_dur", "4"))
+                execCommand(listOf("setprop", "touch.pressure.scale", "0.35"))
+                execCommand(listOf("touch.size.scale".let { "touch.size.scale" }, "1.30").let {
+                    listOf("setprop", "touch.size.scale", "1.30")
+                })
                 execCommand(listOf("settings", "put", "global", "window_animation_scale", "0.5"))
                 execCommand(listOf("settings", "put", "global", "transition_animation_scale", "0.5"))
                 execCommand(listOf("settings", "put", "global", "animator_duration_scale", "0.5"))
@@ -593,20 +660,101 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         colorSaturation: Float,
         colorMode: String?
     ): String {
+        return applyFullGraphicsProfile(
+            packageName = packageName,
+            fpsLimit = fpsLimit,
+            downscaleFactor = downscaleFactor,
+            gameModeCode = gameModeCode,
+            msaa4x = msaa4x,
+            colorSaturation = colorSaturation,
+            colorMode = colorMode,
+            textureLodBias = 0.0f,
+            driverMode = "DEFAULT",
+            disableVsync = false
+        )
+    }
+
+    override fun applyFullGraphicsProfile(
+        packageName: String?,
+        fpsLimit: Int,
+        downscaleFactor: Float,
+        gameModeCode: Int,
+        msaa4x: Boolean,
+        colorSaturation: Float,
+        colorMode: String?,
+        textureLodBias: Float,
+        driverMode: String?,
+        disableVsync: Boolean
+    ): String {
         val pkg = resolveTargetPackage(packageName) ?: return "Selecione um jogo"
-        val safeScale = downscaleFactor.coerceIn(0.5f, 1.0f)
+        val safeScale = downscaleFactor.coerceIn(0.40f, 1.0f)
         val scaleArg = if (safeScale >= 0.99f) "disable" else String.format(Locale.US, "%.2f", safeScale)
         val modeArg = when (gameModeCode) {
             2 -> "performance"
             3 -> "battery"
             else -> "standard"
         }
+        val normalizedDriver = (driverMode ?: "DEFAULT").uppercase(Locale.US)
+        val useAngleFlag = if (normalizedDriver == "ANGLE_VULKAN") ",useAngle=true" else ""
         val fpsArg = if (fpsLimit <= 0) "" else ",fps=$fpsLimit"
         val dsArg = if (safeScale >= 0.99f) "" else ",downscaleFactor=$scaleArg"
+
         execCommand(listOf("cmd", "game", "mode", modeArg, pkg))
         execCommand(listOf("cmd", "game", "downscale", scaleArg, pkg))
-        execCommand(listOf("cmd", "device_config", "put", "game_overlay", pkg, "mode=$gameModeCode$dsArg$fpsArg,loadingBoost=5000"))
+        if (fpsLimit > 0) {
+            execCommand(listOf("cmd", "game", "set", "--mode", gameModeCode.toString(), "--fps", fpsLimit.toString(), pkg))
+        }
+        execCommand(
+            listOf(
+                "cmd",
+                "device_config",
+                "put",
+                "game_overlay",
+                pkg,
+                "mode=$gameModeCode$dsArg$fpsArg$useAngleFlag,loadingBoost=5000"
+            )
+        )
+
+        when (normalizedDriver) {
+            "ANGLE_VULKAN" -> {
+                execCommand(listOf("settings", "put", "global", "game_driver_opt_in_apps", pkg))
+                execCommand(listOf("settings", "put", "global", "updatable_driver_production_opt_in_apps", pkg))
+                execCommand(listOf("settings", "put", "global", "angle_gl_driver_selection_pkgs", pkg))
+                execCommand(listOf("settings", "put", "global", "angle_gl_driver_selection_values", "angle"))
+                execCommand(listOf("setprop", "debug.hwui.renderer", "skiavk"))
+            }
+            "GAME_DRIVER" -> {
+                execCommand(listOf("settings", "put", "global", "game_driver_opt_in_apps", pkg))
+                execCommand(listOf("settings", "put", "global", "updatable_driver_production_opt_in_apps", pkg))
+                execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_pkgs"))
+                execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_values"))
+                execCommand(listOf("setprop", "debug.hwui.renderer", "skiagl"))
+            }
+            "SKIAVK" -> {
+                execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_pkgs"))
+                execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_values"))
+                execCommand(listOf("setprop", "debug.hwui.renderer", "skiavk"))
+            }
+            else -> {
+                execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_pkgs"))
+                execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_values"))
+                execCommand(listOf("settings", "delete", "global", "game_driver_opt_in_apps"))
+                execCommand(listOf("settings", "delete", "global", "updatable_driver_production_opt_in_apps"))
+                execCommand(listOf("setprop", "debug.hwui.renderer", "skiagl"))
+            }
+        }
+
+        val lodStr = String.format(Locale.US, "%.1f", textureLodBias.coerceIn(-2.0f, 4.0f))
+        execCommand(listOf("setprop", "debug.egl.lod_bias", lodStr))
+        execCommand(listOf("setprop", "persist.vendor.qti.debug.lod_bias", lodStr))
         execCommand(listOf("setprop", "debug.egl.force_msaa", if (msaa4x) "1" else "0"))
+        execCommand(listOf("setprop", "debug.egl.samples", if (msaa4x) "4" else "0"))
+        execCommand(listOf("setprop", "debug.hwui.disable_vsync", if (disableVsync) "true" else "false"))
+        execCommand(listOf("setprop", "debug.egl.swapinterval", if (disableVsync) "0" else "1"))
+        execCommand(listOf("setprop", "vendor.debug.egl.swapinterval", if (disableVsync) "0" else "1"))
+        execCommand(listOf("setprop", "debug.sf.latch_unsignaled", if (disableVsync) "1" else "0"))
+        execCommand(listOf("setprop", "debug.performance.tuning", if (gameModeCode == 2) "1" else "0"))
+
         val sat = String.format(Locale.US, "%.2f", colorSaturation.coerceIn(0.5f, 2.0f))
         execCommand(listOf("service", "call", "SurfaceFlinger", "1022", "f", sat))
         val modeVal = when (colorMode?.uppercase(Locale.US)) {
@@ -615,7 +763,8 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
             else -> "0"
         }
         execCommand(listOf("settings", "put", "system", "display_color_mode", modeVal))
-        return "Gráficos aplicados em $pkg ($modeArg • ${if (safeScale >= 0.99f) "100%" else "${(safeScale * 100).roundToInt()}%"})"
+        val scaleLabel = if (safeScale >= 0.99f) "100%" else "${(safeScale * 100).roundToInt()}%"
+        return "Gráficos aplicados em $pkg ($modeArg • $scaleLabel • LOD $lodStr • $normalizedDriver)"
     }
 
     private fun resolveTargetPackage(packageName: String?): String? {

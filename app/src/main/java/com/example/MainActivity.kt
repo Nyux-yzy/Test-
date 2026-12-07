@@ -65,6 +65,7 @@ import com.example.ui.screens.lab.GameLabScreen
 import com.example.ui.screens.lab.GameLabViewModel
 import com.example.ui.screens.profile.ZayonProfileScreen
 import com.example.ui.screens.setup.SetupPermissionsScreen
+import com.example.ui.screens.space.GameSpaceIntroScreen
 import com.example.ui.screens.space.GameSpaceViewModel
 import com.example.ui.screens.space.ZayonSpaceConsoleScreen
 import com.example.ui.screens.system.SystemScreen
@@ -116,11 +117,28 @@ class MainActivity : ComponentActivity() {
             val stableSize = prefs.stableAimSizeDp.first()
             val stableOpacity = prefs.stableAimOpacity.first()
             val stableDelay = prefs.stableAimDelayMs.first()
+            val sensiOn = prefs.sensiEnabled.first()
+            val sensiAccel = prefs.sensiAcceleration.first()
+            val focusSize = prefs.focusCircleSizeDp.first()
+            val focusOpacity = prefs.focusCircleOpacity.first()
+            val focusXPct = prefs.focusCircleXPct.first()
+            val focusYPct = prefs.focusCircleYPct.first()
+            val gfxConsole = prefs.graphicsConsoleConfig.first()
 
             FloatingOverlayBus.update {
                 it.copy(
+                    sensiEnabled = sensiOn,
+                    sensiAcceleration = sensiAccel,
                     sensiX = savedX,
                     sensiY = savedY,
+                    focusCircleSizeDp = focusSize,
+                    focusCircleOpacity = focusOpacity,
+                    focusCircleXPercent = focusXPct,
+                    focusCircleYPercent = focusYPct,
+                    graphicsPreset = gfxConsole.graphicsPreset,
+                    textureLodBias = gfxConsole.textureLodBias,
+                    gpuDriverMode = gfxConsole.driverMode,
+                    disableVsync = gfxConsole.disableVsync,
                     touchAreaMode = savedTouchArea,
                     touchZoneApiEnabled = savedTouchZoneApi,
                     autoGameSpaceMode = autoMode,
@@ -240,11 +258,12 @@ private fun ZayonAppShell(
     val isHome = currentDestination?.hasRoute(ZayonDestination.Home::class) == true
     val isProfile = currentDestination?.hasRoute(ZayonDestination.Profile::class) == true
     val isTouch = currentDestination?.hasRoute(ZayonDestination.Touch::class) == true
+    val isGameSpaceIntro = currentDestination?.hasRoute(ZayonDestination.GameSpaceIntro::class) == true
     val isGameSpace = currentDestination?.hasRoute(ZayonDestination.GameSpace::class) == true
     val isTexturaFromGameSpace = currentDestination?.hasRoute(ZayonDestination.TexturaLeve::class) == true &&
         runCatching { backStackEntry?.toRoute<ZayonDestination.TexturaLeve>()?.fromGameSpace == true }
             .getOrDefault(false)
-    val enforceGameSpaceLandscape = isGameSpace || isTexturaFromGameSpace
+    val enforceGameSpaceLandscape = isGameSpace || isGameSpaceIntro || isTexturaFromGameSpace
     val showFloatingPillBar = isHome || isProfile || isTouch
 
     LaunchedEffect(enforceGameSpaceLandscape) {
@@ -354,7 +373,7 @@ private fun ZayonAppShell(
                         ZayonHomeScreen(
                             viewModel = gameSpaceVm,
                             onEnterGameSpace = {
-                                navController.navigate(ZayonDestination.GameSpace)
+                                navController.navigate(ZayonDestination.GameSpaceIntro)
                             },
                             onOpenProfile = {
                                 navigateToMainTab(ZayonMainTab.PROFILE)
@@ -387,6 +406,19 @@ private fun ZayonAppShell(
                             },
                             onOpenTexturaLeve = { pkg ->
                                 navController.navigate(ZayonDestination.TexturaLeve(pkg))
+                            }
+                        )
+                    }
+                    composable<ZayonDestination.GameSpaceIntro> {
+                        GameSpaceIntroScreen(
+                            onIntroFinished = {
+                                navController.navigate(ZayonDestination.GameSpace) {
+                                    popUpTo(ZayonDestination.GameSpaceIntro) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            },
+                            onBack = {
+                                navController.popBackStack()
                             }
                         )
                     }

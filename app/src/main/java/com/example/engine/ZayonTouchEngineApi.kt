@@ -81,7 +81,8 @@ object ZayonTouchEngineApi {
         if (screenWidthPx <= 0) return true
         val half = screenWidthPx / 2f
         return when (areaMode) {
-            TouchAreaMode.FULL_SCREEN -> true
+            TouchAreaMode.FULL_SCREEN,
+            TouchAreaMode.FOCUS_CIRCLE -> true
             TouchAreaMode.LEFT_SIDE -> rawX <= half
             TouchAreaMode.RIGHT_SIDE -> rawX >= half
         }
@@ -98,7 +99,10 @@ object ZayonTouchEngineApi {
         dragPercent: Int,
         screenWidthPx: Int,
         screenHeightPx: Int,
-        density: Float
+        density: Float,
+        sensiEnabled: Boolean = true,
+        sensiAcceleration: Boolean = true,
+        velocityPxPerSec: Float = 0f
     ): ScaledSwipeResult {
         val clampedX = Math.max(0.5f, Math.min(20.0f, sensiX))
         val clampedY = Math.max(0.5f, Math.min(20.0f, sensiY))
@@ -109,19 +113,41 @@ object ZayonTouchEngineApi {
             1.0f
         }
 
-        val effectiveDx = rawDx * (0.75f + clampedX * 0.45f)
-        val effectiveDy = rawDy * (0.75f + clampedY * 0.45f) * dragMult
+        val scaleX = when {
+            !sensiEnabled -> 1.0f
+            clampedX < 1.0f -> clampedX
+            else -> 1.0f + (clampedX - 1.0f) * 1.15f
+        }
+        val scaleY = when {
+            !sensiEnabled -> 1.0f
+            clampedY < 1.0f -> clampedY
+            else -> 1.0f + (clampedY - 1.0f) * 1.15f
+        }
 
-        val minDist = 12f * density
+        val velocityDpPerSec = if (velocityPxPerSec > 0f && density > 0f) {
+            velocityPxPerSec / density
+        } else {
+            0f
+        }
+        val accelMult = if (sensiEnabled && sensiAcceleration && velocityDpPerSec > 280f) {
+            1.0f + (((velocityDpPerSec - 280f) / 1800f).coerceIn(0f, 1f) * 0.85f)
+        } else {
+            1.0f
+        }
+
+        val effectiveDx = rawDx * scaleX * accelMult
+        val effectiveDy = rawDy * scaleY * accelMult * dragMult
+
+        val minDist = 10f * density
         val mag = hypot(effectiveDx, effectiveDy)
-        val finalDx = if (mag < minDist && abs(rawDx) + abs(rawDy) < 4f * density) 0f else effectiveDx
-        val finalDy = if (mag < minDist && abs(rawDx) + abs(rawDy) < 4f * density) 0f else effectiveDy
+        val finalDx = if (mag < minDist && abs(rawDx) + abs(rawDy) < 3f * density) 0f else effectiveDx
+        val finalDy = if (mag < minDist && abs(rawDx) + abs(rawDy) < 3f * density) 0f else effectiveDy
 
         val endX = (startX + finalDx).coerceIn(10f, (screenWidthPx - 10f).coerceAtLeast(10f))
         val endY = (startY + finalDy).coerceIn(10f, (screenHeightPx - 10f).coerceAtLeast(10f))
 
-        val distDp = (hypot(endX - startX, endY - startY) / density).coerceIn(8f, 360f)
-        val durationMs = (75f + distDp * 0.45f).roundToInt().coerceIn(75, 220)
+        val distDp = (hypot(endX - startX, endY - startY) / density).coerceIn(8f, 420f)
+        val durationMs = (68f + distDp * 0.38f).roundToInt().coerceIn(68, 210)
 
         return ScaledSwipeResult(
             startX = startX,

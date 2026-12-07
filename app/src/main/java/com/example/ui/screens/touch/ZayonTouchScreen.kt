@@ -113,12 +113,32 @@ fun ZayonTouchScreen(
         scope.launch {
             prefs.setSensiXY(sx, sy)
             if (shizukuStatus.isReady) {
-                ShizukuBridge.applyDragCurve(
+                ShizukuBridge.applyTouchProfile(
                     sensiX = sx,
                     sensiY = sy,
+                    sensiEnabled = overlayState.sensiEnabled,
+                    acceleration = overlayState.sensiAcceleration,
                     dragEnabled = overlayState.dragBoostEnabled,
                     dragIntensity = clampedDrag,
-                    touchBoost = true
+                    touchBoost = overlayState.touchBoostEnabled
+                )
+            }
+        }
+    }
+
+    fun updateSensiFlags(enabled: Boolean, acceleration: Boolean) {
+        FloatingOverlayBus.update { it.copy(sensiEnabled = enabled, sensiAcceleration = acceleration) }
+        scope.launch {
+            prefs.setSensiFlags(enabled, acceleration)
+            if (shizukuStatus.isReady) {
+                ShizukuBridge.applyTouchProfile(
+                    sensiX = clampedX,
+                    sensiY = clampedY,
+                    sensiEnabled = enabled,
+                    acceleration = acceleration,
+                    dragEnabled = overlayState.dragBoostEnabled,
+                    dragIntensity = clampedDrag,
+                    touchBoost = overlayState.touchBoostEnabled
                 )
             }
         }
@@ -250,9 +270,14 @@ fun ZayonTouchScreen(
                                 SensiLiveTestPad(
                                     sensiX = clampedX,
                                     sensiY = clampedY,
+                                    sensiEnabled = overlayState.sensiEnabled,
+                                    sensiAcceleration = overlayState.sensiAcceleration,
                                     dragBoostEnabled = overlayState.dragBoostEnabled,
+                                    dragPercent = dragPercent,
                                     dragBoostIntensity = clampedDrag,
-                                    touchAreaMode = overlayState.touchAreaMode
+                                    touchAreaMode = overlayState.touchAreaMode,
+                                    focusCircleXPercent = overlayState.focusCircleXPercent,
+                                    focusCircleYPercent = overlayState.focusCircleYPercent
                                 )
                             }
                         )
@@ -299,19 +324,72 @@ fun ZayonTouchScreen(
                                             color = Color.White
                                         )
                                         Text(
-                                            text = "Escala extrema com precisão entre 0.50x e 20.00x sem alterar DPI.",
+                                            text = "Curva completa de 0.50x (baixa) até 20.00x (extrema) sem alterar DPI.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
 
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = Color(0xFF0A121C),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .border(1.dp, Color(0xFF1E2D3D), RoundedCornerShape(12.dp))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text("Ativar Sensi", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                                            Switch(
+                                                checked = overlayState.sensiEnabled,
+                                                onCheckedChange = { updateSensiFlags(it, overlayState.sensiAcceleration) },
+                                                modifier = Modifier.testTag("touch_sensi_enabled_switch")
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = Color(0xFF0A121C),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .border(1.dp, Color(0xFF1E2D3D), RoundedCornerShape(12.dp))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text("Aceleração", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                                            Switch(
+                                                checked = overlayState.sensiAcceleration,
+                                                onCheckedChange = { updateSensiFlags(overlayState.sensiEnabled, it) },
+                                                modifier = Modifier.testTag("touch_sensi_accel_switch")
+                                            )
+                                        }
+                                    }
+                                }
+
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     listOf(
+                                        Triple("0.60x Precisão", 0.60f, 0.60f),
+                                        Triple("0.85x Baixa", 0.85f, 0.85f),
                                         Triple("1.00x Padrão", 1.0f, 1.0f),
-                                        Triple("Capa 2.5/3.5", 2.5f, 3.5f),
-                                        Triple("Ultra 8.0/12.0", 8.0f, 12.0f),
-                                        Triple("Extrema 20.0x", 20.0f, 20.0f)
+                                        Triple("2.60x Média", 2.61f, 2.30f),
+                                        Triple("6.00x Alta", 6.0f, 6.0f),
+                                        Triple("12.0x Extrema", 12.0f, 12.0f),
+                                        Triple("20.0x Máx", 20.0f, 20.0f)
                                     ).forEach { (label, px, py) ->
                                         val selected = abs(clampedX - px) < 0.15f && abs(clampedY - py) < 0.15f
                                         FilterChip(
@@ -641,9 +719,14 @@ fun ZayonTouchScreen(
                                 SensiLiveTestPad(
                                     sensiX = clampedX,
                                     sensiY = clampedY,
+                                    sensiEnabled = overlayState.sensiEnabled,
+                                    sensiAcceleration = overlayState.sensiAcceleration,
                                     dragBoostEnabled = overlayState.dragBoostEnabled,
+                                    dragPercent = dragPercent,
                                     dragBoostIntensity = clampedDrag,
-                                    touchAreaMode = overlayState.touchAreaMode
+                                    touchAreaMode = overlayState.touchAreaMode,
+                                    focusCircleXPercent = overlayState.focusCircleXPercent,
+                                    focusCircleYPercent = overlayState.focusCircleYPercent
                                 )
 
                                 // Apply / Reset buttons
@@ -654,9 +737,11 @@ fun ZayonTouchScreen(
                                     Button(
                                         onClick = {
                                             scope.launch {
-                                                val msg = ShizukuBridge.applyDragCurve(
+                                                val msg = ShizukuBridge.applyTouchProfile(
                                                     sensiX = clampedX,
                                                     sensiY = clampedY,
+                                                    sensiEnabled = overlayState.sensiEnabled,
+                                                    acceleration = overlayState.sensiAcceleration,
                                                     dragEnabled = overlayState.dragBoostEnabled,
                                                     dragIntensity = clampedDrag,
                                                     touchBoost = overlayState.touchBoostEnabled
@@ -777,23 +862,25 @@ fun ZayonTouchScreen(
 private fun SensiLiveTestPad(
     sensiX: Float,
     sensiY: Float,
+    sensiEnabled: Boolean,
+    sensiAcceleration: Boolean,
     dragBoostEnabled: Boolean,
+    dragPercent: Int,
     dragBoostIntensity: Float,
-    touchAreaMode: TouchAreaMode
+    touchAreaMode: TouchAreaMode,
+    focusCircleXPercent: Float,
+    focusCircleYPercent: Float
 ) {
     var cursorOffsetX by remember { mutableFloatStateOf(0f) }
     var cursorOffsetY by remember { mutableFloatStateOf(0f) }
-    var lastRawDx by remember { mutableFloatStateOf(0f) }
+    var lastScaledDx by remember { mutableFloatStateOf(0f) }
+    var lastScaledDy by remember { mutableFloatStateOf(0f) }
     var lastRawDy by remember { mutableFloatStateOf(0f) }
     var insideSelectedArea by remember { mutableStateOf(true) }
 
     val primary = MaterialTheme.colorScheme.primary
-    val isUpwardDrag = insideSelectedArea && dragBoostEnabled && lastRawDy < 0f
-    val activeDragMult = if (isUpwardDrag) dragBoostIntensity else 1.0f
-    val areaSensiX = if (insideSelectedArea) sensiX else 1.0f
-    val areaSensiY = if (insideSelectedArea) sensiY else 1.0f
-    val boostedDx = lastRawDx * areaSensiX
-    val boostedDy = lastRawDy * areaSensiY * activeDragMult
+    val focusPink = Color(0xFFFF5FA2)
+    val isUpwardDrag = sensiEnabled && insideSelectedArea && dragBoostEnabled && lastRawDy < 0f
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
@@ -801,20 +888,28 @@ private fun SensiLiveTestPad(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = if (dragBoostEnabled) "Teste ao Vivo (${touchAreaMode.label})" else "Área de Teste (${touchAreaMode.label})",
+                text = if (!sensiEnabled) {
+                    "Teste ao Vivo (Sensi OFF)"
+                } else if (dragBoostEnabled) {
+                    "Teste ao Vivo (${touchAreaMode.label})"
+                } else {
+                    "Área de Teste (${touchAreaMode.label})"
+                },
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = if (!insideSelectedArea) {
+                text = if (!sensiEnabled) {
+                    "SENSI DESATIVADA 1.0x"
+                } else if (!insideSelectedArea) {
                     "FORA DA ÁREA 1.0x"
                 } else if (isUpwardDrag) {
-                    String.format("DRAG %.1fx • ΔY %.0f", dragBoostIntensity, boostedDy)
+                    String.format("DRAG %.1fx • ΔY %.0f", dragBoostIntensity, lastScaledDy)
                 } else {
-                    String.format("ΔX %.0f • ΔY %.0f", boostedDx, boostedDy)
+                    String.format("ΔX %.0f • ΔY %.0f", lastScaledDx, lastScaledDy)
                 },
                 style = ZayonMonoStyles.metricSmall,
-                color = if (isUpwardDrag) ZayonEmerald else primary
+                color = if (isUpwardDrag) ZayonEmerald else if (touchAreaMode == TouchAreaMode.FOCUS_CIRCLE) focusPink else primary
             )
         }
 
@@ -826,16 +921,39 @@ private fun SensiLiveTestPad(
                 .background(Color(0xFF06090D))
                 .border(
                     1.dp,
-                    if (isUpwardDrag) ZayonEmerald.copy(alpha = 0.65f) else Color(0xFF223346),
+                    when {
+                        isUpwardDrag -> ZayonEmerald.copy(alpha = 0.65f)
+                        touchAreaMode == TouchAreaMode.FOCUS_CIRCLE -> focusPink.copy(alpha = 0.6f)
+                        else -> Color(0xFF223346)
+                    },
                     RoundedCornerShape(16.dp)
                 )
-                .pointerInput(sensiX, sensiY, dragBoostEnabled, dragBoostIntensity, touchAreaMode) {
+                .pointerInput(
+                    sensiX,
+                    sensiY,
+                    sensiEnabled,
+                    sensiAcceleration,
+                    dragBoostEnabled,
+                    dragPercent,
+                    touchAreaMode,
+                    focusCircleXPercent,
+                    focusCircleYPercent
+                ) {
+                    var lastMoveNs = System.nanoTime()
                     detectDragGestures(
                         onDragStart = { startOffset ->
+                            lastMoveNs = System.nanoTime()
                             insideSelectedArea = when (touchAreaMode) {
                                 TouchAreaMode.FULL_SCREEN -> true
                                 TouchAreaMode.LEFT_SIDE -> startOffset.x <= size.width / 2f
                                 TouchAreaMode.RIGHT_SIDE -> startOffset.x >= size.width / 2f
+                                TouchAreaMode.FOCUS_CIRCLE -> {
+                                    val fcX = size.width * focusCircleXPercent.coerceIn(0.15f, 0.85f)
+                                    val fcY = size.height * focusCircleYPercent.coerceIn(0.20f, 0.80f)
+                                    val radius = (size.height * 0.34f).coerceAtLeast(24f)
+                                    val dist = kotlin.math.hypot(startOffset.x - fcX, startOffset.y - fcY)
+                                    dist <= radius
+                                }
                             }
                         },
                         onDragEnd = {
@@ -850,15 +968,37 @@ private fun SensiLiveTestPad(
                         }
                     ) { change, dragAmount ->
                         change.consume()
-                        lastRawDx = dragAmount.x
+                        val nowNs = System.nanoTime()
+                        val dtSec = ((nowNs - lastMoveNs) / 1_000_000_000f).coerceIn(0.004f, 0.25f)
+                        lastMoveNs = nowNs
+                        val velocityPx = kotlin.math.hypot(dragAmount.x, dragAmount.y) / dtSec
                         lastRawDy = dragAmount.y
-                        val sx = if (insideSelectedArea) sensiX else 1.0f
-                        val sy = if (insideSelectedArea) sensiY else 1.0f
-                        val yBoost = if (insideSelectedArea && dragBoostEnabled && dragAmount.y < 0f) dragBoostIntensity else 1.0f
+
+                        val scaled = ZayonTouchEngineApi.computeScaledSwipe(
+                            startX = size.width / 2f,
+                            startY = size.height / 2f,
+                            rawDx = dragAmount.x,
+                            rawDy = dragAmount.y,
+                            sensiX = if (insideSelectedArea) sensiX else 1.0f,
+                            sensiY = if (insideSelectedArea) sensiY else 1.0f,
+                            dragBoostEnabled = insideSelectedArea && dragBoostEnabled,
+                            dragPercent = dragPercent,
+                            screenWidthPx = size.width.coerceAtLeast(100),
+                            screenHeightPx = size.height.coerceAtLeast(100),
+                            density = density,
+                            sensiEnabled = sensiEnabled && insideSelectedArea,
+                            sensiAcceleration = sensiAcceleration,
+                            velocityPxPerSec = velocityPx
+                        )
+                        val stepDx = scaled.endX - scaled.startX
+                        val stepDy = scaled.endY - scaled.startY
+                        lastScaledDx = stepDx
+                        lastScaledDy = stepDy
+
                         val halfW = (size.width / 2f) - 18f
                         val halfH = (size.height / 2f) - 18f
-                        cursorOffsetX = (cursorOffsetX + dragAmount.x * sx).coerceIn(-halfW, halfW)
-                        cursorOffsetY = (cursorOffsetY + dragAmount.y * sy * yBoost).coerceIn(-halfH, halfH)
+                        cursorOffsetX = (cursorOffsetX + stepDx).coerceIn(-halfW, halfW)
+                        cursorOffsetY = (cursorOffsetY + stepDy).coerceIn(-halfH, halfH)
                     }
                 }
         ) {
@@ -881,6 +1021,20 @@ private fun SensiLiveTestPad(
                             size = androidx.compose.ui.geometry.Size(cx, size.height)
                         )
                     }
+                    TouchAreaMode.FOCUS_CIRCLE -> {
+                        val fcCenter = Offset(
+                            size.width * focusCircleXPercent.coerceIn(0.15f, 0.85f),
+                            size.height * focusCircleYPercent.coerceIn(0.20f, 0.80f)
+                        )
+                        val radius = (size.height * 0.34f).coerceAtLeast(24f)
+                        drawCircle(color = focusPink.copy(alpha = 0.14f), radius = radius, center = fcCenter)
+                        drawCircle(
+                            color = focusPink.copy(alpha = 0.75f),
+                            radius = radius,
+                            center = fcCenter,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6.dp.toPx())
+                        )
+                    }
                     TouchAreaMode.FULL_SCREEN -> Unit
                 }
 
@@ -888,7 +1042,11 @@ private fun SensiLiveTestPad(
                 drawLine(Color(0xFF172330), Offset(0f, cy), Offset(size.width, cy), strokeWidth = 1.dp.toPx())
 
                 val pos = Offset(cx + cursorOffsetX, cy + cursorOffsetY)
-                val dotColor = if (isUpwardDrag) ZayonEmerald else primary
+                val dotColor = when {
+                    isUpwardDrag -> ZayonEmerald
+                    touchAreaMode == TouchAreaMode.FOCUS_CIRCLE -> focusPink
+                    else -> primary
+                }
                 drawLine(dotColor.copy(alpha = 0.55f), Offset(cx, cy), pos, strokeWidth = 2.2.dp.toPx())
                 drawCircle(dotColor.copy(alpha = 0.25f), radius = 16.dp.toPx(), center = pos)
                 drawCircle(dotColor, radius = 6.dp.toPx(), center = pos)

@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.GameRepository
 import com.example.data.local.PreferencesRepository
+import com.example.data.model.BackgroundAppMemoryItem
 import com.example.data.model.DeviceTelemetry
 import com.example.data.model.GameProfile
+import com.example.data.model.GraphicsConsoleConfig
 import com.example.data.model.InstalledAppInfo
 import com.example.data.model.PerformanceMode
 import com.example.engine.DeviceTelemetryEngine
@@ -13,14 +15,15 @@ import com.example.engine.InstalledAppsScanner
 import com.example.engine.NetworkPingEngine
 import com.example.overlay.FloatingOverlayBus
 import com.example.shizuku.ShizukuBridge
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class GameSpaceUiState(
     val telemetry: DeviceTelemetry = DeviceTelemetry(),
@@ -32,7 +35,15 @@ data class GameSpaceUiState(
     val selectedProfileForEdit: GameProfile? = null,
     val isAddAppSheetOpen: Boolean = false,
     val launchFeedbackMessage: String? = null,
-    val isConsoleMode: Boolean = true
+    val isConsoleMode: Boolean = true,
+    val cpuHistory: List<Int> = emptyList(),
+    val gpuHistory: List<Int> = emptyList(),
+    val ramHistory: List<Int> = emptyList(),
+    val tempHistory: List<Float> = emptyList(),
+    val heavyBackgroundApps: List<BackgroundAppMemoryItem> = emptyList(),
+    val graphicsConfig: GraphicsConsoleConfig = GraphicsConsoleConfig(),
+    val modoLeveEnabled: Boolean = false,
+    val modoLeveScalePct: Int = 70
 )
 
 class GameSpaceViewModel(
@@ -43,7 +54,8 @@ class GameSpaceViewModel(
     private val pingEngine: NetworkPingEngine
 ) : ViewModel() {
 
-    private val _telemetry = MutableStateFlow(telemetryEngine.snapshot())
+    private val initialTelemetry = telemetryEngine.snapshot()
+    private val _telemetry = MutableStateFlow(initialTelemetry)
     private val _installedApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
     private val _isScanning = MutableStateFlow(true)
     private val _isBoosting = MutableStateFlow(false)
@@ -52,28 +64,58 @@ class GameSpaceViewModel(
     private val _isAddSheetOpen = MutableStateFlow(false)
     private val _launchFeedback = MutableStateFlow<String?>(null)
 
+    private val _cpuHistory = MutableStateFlow(List(24) { initialTelemetry.cpuLoadPercent })
+    private val _gpuHistory = MutableStateFlow(List(24) { initialTelemetry.gpuLoadPercent })
+    private val _ramHistory = MutableStateFlow(List(24) { initialTelemetry.ramUsagePercent })
+    private val _tempHistory = MutableStateFlow(List(16) { initialTelemetry.batteryTempCelsius })
+    private val _heavyApps = MutableStateFlow<List<BackgroundAppMemoryItem>>(emptyList())
+
     private val lastPingMs = MutableStateFlow<Int?>(null)
 
+    private val baseFlow = combine(
+        _telemetry,
+        gameRepository.pinnedGames,
+        _installedApps,
+        _isScanning,
+        _isBoosting
+    ) { telemetry, pinned, installed, scanning, boosting ->
+        listOf(telemetry, pinned, installed, scanning, boosting)
+    }
+
+    private val midFlow = combine(
+        _lastBoostSummary,
+        _selectedProfile,
+        _isAddSheetOpen,
+        _launchFeedback,
+        preferencesRepository.consoleLayoutMode
+    ) { boostSummary, selected, addOpen, feedback, consoleMode ->
+        listOf(boostSummary, selected, addOpen, feedback, consoleMode)
+    }
+
+    private val extraFlow = combine(
+        _cpuHistory,
+        _gpuHistory,
+        _ramHistory,
+        _tempHistory,
+        _heavyApps
+    ) { cpuH, gpuH, ramH, tempH, heavy ->
+        listOf(cpuH, gpuH, ramH, tempH, heavy)
+    }
+
+    private val configFlow = combine(
+        preferencesRepository.graphicsConsoleConfig,
+        preferencesRepository.modoLeveEnabled,
+        preferencesRepository.modoLeveScalePct
+    ) { gfx, leveOn, levePct ->
+        Triple(gfx, leveOn, levePct)
+    }
+
     val uiState: StateFlow<GameSpaceUiState> = combine(
-        combine(
-            _telemetry,
-            gameRepository.pinnedGames,
-            _installedApps,
-            _isScanning,
-            _isBoosting
-        ) { telemetry, pinned, installed, scanning, boosting ->
-            listOf(telemetry, pinned, installed, scanning, boosting)
-        },
-        combine(
-            _lastBoostSummary,
-            _selectedProfile,
-            _isAddSheetOpen,
-            _launchFeedback,
-            preferencesRepository.consoleLayoutMode
-        ) { boostSummary, selected, addOpen, feedback, consoleMode ->
-            listOf(boostSummary, selected, addOpen, feedback, consoleMode)
-        }
-    ) { left, right ->
+        baseFlow,
+        midFlow,
+        extraFlow,
+        configFlow
+    ) { left, right, extra, cfg ->
         @Suppress("UNCHECKED_CAST")
         GameSpaceUiState(
             telemetry = left[0] as DeviceTelemetry,
@@ -85,25 +127,44 @@ class GameSpaceViewModel(
             selectedProfileForEdit = right[1] as GameProfile?,
             isAddAppSheetOpen = right[2] as Boolean,
             launchFeedbackMessage = right[3] as String?,
-            isConsoleMode = right[4] as Boolean
+            isConsoleMode = right[4] as Boolean,
+            cpuHistory = extra[0] as List<Int>,
+            gpuHistory = extra[1] as List<Int>,
+            ramHistory = extra[2] as List<Int>,
+            tempHistory = extra[3] as List<Float>,
+            heavyBackgroundApps = extra[4] as List<BackgroundAppMemoryItem>,
+            graphicsConfig = cfg.first,
+            modoLeveEnabled = cfg.second,
+            modoLeveScalePct = cfg.third
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = GameSpaceUiState()
+        initialValue = GameSpaceUiState(telemetry = initialTelemetry)
     )
 
     init {
         startTelemetryLoop()
         refreshInstalledApps()
         measureInitialPing()
+        refreshHeavyBackgroundApps()
     }
 
     private fun startTelemetryLoop() {
         viewModelScope.launch {
+            var tick = 0
             while (true) {
-                _telemetry.value = telemetryEngine.snapshot(lastPingMs.value)
-                delay(2000L)
+                val snap = withContext(Dispatchers.IO) { telemetryEngine.snapshot(lastPingMs.value) }
+                _telemetry.value = snap
+                _cpuHistory.value = (_cpuHistory.value + snap.cpuLoadPercent).takeLast(60)
+                _gpuHistory.value = (_gpuHistory.value + snap.gpuLoadPercent).takeLast(60)
+                _ramHistory.value = (_ramHistory.value + snap.ramUsagePercent).takeLast(60)
+                _tempHistory.value = (_tempHistory.value + snap.batteryTempCelsius).takeLast(32)
+                tick++
+                if (tick % 6 == 0) {
+                    refreshHeavyBackgroundApps()
+                }
+                delay(1500L)
             }
         }
     }
@@ -113,6 +174,28 @@ class GameSpaceViewModel(
             val sample = pingEngine.measureLatency()
             lastPingMs.value = sample.latencyMs
             _telemetry.value = telemetryEngine.snapshot(sample.latencyMs)
+        }
+    }
+
+    fun refreshHeavyBackgroundApps() {
+        viewModelScope.launch {
+            val pinnedPkgs = uiState.value.pinnedGames.map { it.packageName }.toSet()
+            val list = withContext(Dispatchers.IO) {
+                telemetryEngine.listHeavyBackgroundApps(pinnedPkgs)
+            }
+            _heavyApps.value = list
+        }
+    }
+
+    fun stopBackgroundApp(packageName: String) {
+        viewModelScope.launch {
+            if (ShizukuBridge.status.value.isReady) {
+                ShizukuBridge.forceStopPackage(packageName)
+            } else {
+                withContext(Dispatchers.IO) { telemetryEngine.killBackgroundPackage(packageName) }
+            }
+            _heavyApps.value = _heavyApps.value.filterNot { it.packageName == packageName }
+            _telemetry.value = withContext(Dispatchers.IO) { telemetryEngine.snapshot(lastPingMs.value) }
         }
     }
 
@@ -130,23 +213,66 @@ class GameSpaceViewModel(
         if (_isBoosting.value) return
         viewModelScope.launch {
             _isBoosting.value = true
-            delay(650L)
-            val freedMb = telemetryEngine.reclaimAppMemoryMb()
+            delay(500L)
+            val freedMb = withContext(Dispatchers.IO) { telemetryEngine.reclaimAppMemoryMb() }
             val pingSample = pingEngine.measureLatency()
             lastPingMs.value = pingSample.latencyMs
             preferencesRepository.recordBoost()
 
-            val snap = telemetryEngine.snapshot(pingSample.latencyMs)
+            val snap = withContext(Dispatchers.IO) { telemetryEngine.snapshot(pingSample.latencyMs) }
             _telemetry.value = snap
 
             val pingTxt = pingSample.latencyMs?.let { "Ping ${it} ms" } ?: "Rede offline"
             _lastBoostSummary.value = if (freedMb > 0) {
-                "Sistema otimizado: +$freedMb MB livres • $pingTxt • ${snap.displayRefreshRateHz} Hz"
+                "RAM limpa: +${String.format("%.1f", freedMb / 1024f)} GB • $pingTxt"
             } else {
-                "Sistema pronto: ${snap.ramAvailableMb} MB livres • $pingTxt • ${snap.displayRefreshRateHz} Hz"
+                "RAM otimizada: ${String.format("%.1f", snap.ramAvailableMb / 1024f)} GB livres • $pingTxt"
             }
             _isBoosting.value = false
         }
+    }
+
+    fun updateGraphicsConfig(config: GraphicsConsoleConfig, targetPackage: String) {
+        viewModelScope.launch {
+            preferencesRepository.setGraphicsConsoleConfig(config)
+            if (ShizukuBridge.status.value.isReady) {
+                if (config.refreshRateHz > 0) {
+                    ShizukuBridge.setRefreshRateHz(config.refreshRateHz)
+                } else {
+                    ShizukuBridge.resetRefreshRate()
+                }
+                val anim = when (config.systemAnimScale) {
+                    "FAST" -> 0.5f
+                    "OFF" -> 0.0f
+                    else -> 1.0f
+                }
+                ShizukuBridge.setSystemAnimationScale(anim)
+                ShizukuBridge.setFixedPerformanceMode(config.fixedPerfMode)
+                ShizukuBridge.setBatterySaverMode(config.batterySaver)
+                if (targetPackage.isNotBlank()) {
+                    val modeCode = when (config.gameMode) {
+                        "STANDARD" -> 1
+                        "BATTERY" -> 3
+                        else -> 2
+                    }
+                    ShizukuBridge.applyGraphicsConsole(
+                        packageName = targetPackage,
+                        fpsLimit = config.fpsLimit,
+                        downscaleFactor = config.gameScalePct / 100f,
+                        gameModeCode = modeCode,
+                        msaa4x = config.msaa4x,
+                        colorSaturation = config.colorSaturation,
+                        colorMode = config.colorMode
+                    )
+                }
+            }
+        }
+    }
+
+    fun resetGraphicsConfig(targetPackage: String) {
+        val def = GraphicsConsoleConfig()
+        updateGraphicsConfig(def, targetPackage)
+        _launchFeedback.value = "Gráficos restaurados ao padrão."
     }
 
     fun openAddAppSheet() {
@@ -221,31 +347,39 @@ class GameSpaceViewModel(
         viewModelScope.launch {
             gameRepository.recordLaunch(profile.packageName)
             preferencesRepository.setSensiXY(profile.sensiX, profile.sensiY)
-            val scaleFactor = profile.resolutionScale / 100f
+            val modoLeveOn = uiState.value.modoLeveEnabled
+            val levePct = uiState.value.modoLeveScalePct
+            val effectiveScale = if (modoLeveOn) (levePct / 100f) else (profile.resolutionScale / 100f)
             val overlayCur = FloatingOverlayBus.state.value
+            val gfx = uiState.value.graphicsConfig
             val shizukuReady = ShizukuBridge.status.value.isReady
             if (shizukuReady) {
                 ShizukuBridge.applyTexturaLeve(
                     packageName = profile.packageName,
-                    scaleFactor = scaleFactor,
+                    scaleFactor = effectiveScale,
                     crispPixels = overlayCur.texturaCrispPixels,
                     steppedDistance = overlayCur.texturaSteppedDistance,
                     performanceMode = profile.performanceMode != "ECO",
                     sensiX = profile.sensiX,
                     sensiY = profile.sensiY,
                     touchBoost = overlayCur.touchBoostEnabled,
-                    preserveSensiAndHud = overlayCur.texturaPreserveSensiAndHud,
+                    preserveSensiAndHud = overlayCur.texturaPreserveSensiAndHud && !modoLeveOn,
                     forceGpu = overlayCur.texturaForceGpu
                 )
+                if (gfx.refreshRateHz > 0) {
+                    ShizukuBridge.setRefreshRateHz(gfx.refreshRateHz)
+                }
             }
             FloatingOverlayBus.update {
                 it.copy(
                     sensiX = profile.sensiX,
                     sensiY = profile.sensiY,
                     activeGamePackage = profile.packageName,
-                    reducedGraphicsScale = scaleFactor,
+                    activeGameName = profile.appName,
+                    reducedGraphicsScale = effectiveScale,
                     performanceMode = profile.modeEnum.label,
-                    focusModeEnabled = profile.focusModeEnabled
+                    focusModeEnabled = profile.focusModeEnabled,
+                    sessionHzOverride = gfx.refreshRateHz
                 )
             }
             val launched = appsScanner.launchPackage(profile.packageName)

@@ -101,16 +101,27 @@ fun ZayonTouchScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var activeTab by remember { mutableStateOf(TouchOptimizeTab.MAPPING) }
 
-    val clampedX = Math.max(1.0f, Math.min(5.0f, overlayState.sensiX))
-    val clampedY = Math.max(1.0f, Math.min(5.0f, overlayState.sensiY))
+    val clampedX = Math.max(0.5f, Math.min(20.0f, overlayState.sensiX))
+    val clampedY = Math.max(0.5f, Math.min(20.0f, overlayState.sensiY))
     val dragPercent = overlayState.dragPercent.coerceIn(0, 100)
     val clampedDrag = Math.max(1.0f, Math.min(3.0f, 1.0f + (dragPercent / 100f) * 2.0f))
 
     fun updateSensi(newX: Float, newY: Float) {
-        val sx = Math.max(1.0f, Math.min(5.0f, newX))
-        val sy = Math.max(1.0f, Math.min(5.0f, newY))
+        val sx = Math.max(0.5f, Math.min(20.0f, newX))
+        val sy = Math.max(0.5f, Math.min(20.0f, newY))
         FloatingOverlayBus.update { it.copy(sensiX = sx, sensiY = sy) }
-        scope.launch { prefs.setSensiXY(sx, sy) }
+        scope.launch {
+            prefs.setSensiXY(sx, sy)
+            if (shizukuStatus.isReady) {
+                ShizukuBridge.applyDragCurve(
+                    sensiX = sx,
+                    sensiY = sy,
+                    dragEnabled = overlayState.dragBoostEnabled,
+                    dragIntensity = clampedDrag,
+                    touchBoost = true
+                )
+            }
+        }
     }
 
     fun updateDragPercent(enabled: Boolean, pct: Int) {
@@ -170,7 +181,7 @@ fun ZayonTouchScreen(
                         )
                     ) {
                         Text(
-                            text = if (shizukuStatus.isReady) "SHIZUKU 5.0x" else "1.00x–5.00x",
+                            text = if (shizukuStatus.isReady) "SHIZUKU 20.0x" else "0.50x–20.00x",
                             style = ZayonMonoStyles.metricSmall,
                             color = if (shizukuStatus.isReady) ZayonEmerald else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -288,7 +299,7 @@ fun ZayonTouchScreen(
                                             color = Color.White
                                         )
                                         Text(
-                                            text = "Escala travada com precisão entre 1.00x e 5.00x sem alterar DPI.",
+                                            text = "Escala extrema com precisão entre 0.50x e 20.00x sem alterar DPI.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -298,11 +309,11 @@ fun ZayonTouchScreen(
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     listOf(
                                         Triple("1.00x Padrão", 1.0f, 1.0f),
-                                        Triple("Capa 2.0/2.8", 2.0f, 2.8f),
-                                        Triple("Ultra 3.5/4.5", 3.5f, 4.5f),
-                                        Triple("Máx 5.0x", 5.0f, 5.0f)
+                                        Triple("Capa 2.5/3.5", 2.5f, 3.5f),
+                                        Triple("Ultra 8.0/12.0", 8.0f, 12.0f),
+                                        Triple("Extrema 20.0x", 20.0f, 20.0f)
                                     ).forEach { (label, px, py) ->
-                                        val selected = abs(clampedX - px) < 0.08f && abs(clampedY - py) < 0.08f
+                                        val selected = abs(clampedX - px) < 0.15f && abs(clampedY - py) < 0.15f
                                         FilterChip(
                                             selected = selected,
                                             onClick = { updateSensi(px, py) },
@@ -326,7 +337,7 @@ fun ZayonTouchScreen(
                                 Slider(
                                     value = clampedX,
                                     onValueChange = { updateSensi(it, clampedY) },
-                                    valueRange = 1.0f..5.0f,
+                                    valueRange = 0.5f..20.0f,
                                     modifier = Modifier.testTag("touch_sensi_x_slider")
                                 )
 
@@ -345,7 +356,7 @@ fun ZayonTouchScreen(
                                 Slider(
                                     value = clampedY,
                                     onValueChange = { updateSensi(clampedX, it) },
-                                    valueRange = 1.0f..5.0f,
+                                    valueRange = 0.5f..20.0f,
                                     modifier = Modifier.testTag("touch_sensi_y_slider")
                                 )
 

@@ -90,13 +90,33 @@ class MainActivity : ComponentActivity() {
         ShizukuBridge.init(applicationContext)
         val container = ZayonAppContainer(applicationContext)
         lifecycleScope.launch {
-            val autoMode = container.preferencesRepository.autoGameSpaceMode.first()
-            val autoExpand = container.preferencesRepository.autoExpandOnGameOpen.first()
-            val texConfig = container.preferencesRepository.texturaLeveConfig.first()
-            val savedTouchArea = container.preferencesRepository.touchAreaMode.first()
-            val savedTouchZoneApi = container.preferencesRepository.touchZoneApiEnabled.first()
-            val savedX = Math.max(1.0f, Math.min(5.0f, container.preferencesRepository.sensiX.first()))
-            val savedY = Math.max(1.0f, Math.min(5.0f, container.preferencesRepository.sensiY.first()))
+            val prefs = container.preferencesRepository
+            val autoMode = prefs.autoGameSpaceMode.first()
+            val autoExpand = prefs.autoExpandOnGameOpen.first()
+            val texConfig = prefs.texturaLeveConfig.first()
+            val savedTouchArea = prefs.touchAreaMode.first()
+            val savedTouchZoneApi = prefs.touchZoneApiEnabled.first()
+            val savedX = Math.max(0.5f, Math.min(20.0f, prefs.sensiX.first()))
+            val savedY = Math.max(0.5f, Math.min(20.0f, prefs.sensiY.first()))
+            val bubbleScale = prefs.overlayBubbleScale.first()
+            val bubbleOpacity = prefs.overlayBubbleOpacity.first()
+            val menuVibration = prefs.overlayMenuVibration.first()
+            val macroOn = prefs.macroEnabled.first()
+            val macroSize = prefs.macroButtonSizeDp.first()
+            val macroOpacity = prefs.macroButtonOpacity.first()
+            val macroTargetX = prefs.macroTargetXPct.first()
+            val macroTargetY = prefs.macroTargetYPct.first()
+            val macroTrig1X = prefs.macroTrig1XPct.first()
+            val macroTrig1Y = prefs.macroTrig1YPct.first()
+            val macroTrig2On = prefs.macroTrig2Enabled.first()
+            val macroTrig2X = prefs.macroTrig2XPct.first()
+            val macroTrig2Y = prefs.macroTrig2YPct.first()
+            val stableOn = prefs.stableAimEnabled.first()
+            val stablePct = prefs.stableAimPercent.first()
+            val stableSize = prefs.stableAimSizeDp.first()
+            val stableOpacity = prefs.stableAimOpacity.first()
+            val stableDelay = prefs.stableAimDelayMs.first()
+
             FloatingOverlayBus.update {
                 it.copy(
                     sensiX = savedX,
@@ -108,15 +128,40 @@ class MainActivity : ComponentActivity() {
                     texturaCrispPixels = texConfig.crispPixels,
                     texturaSteppedDistance = texConfig.steppedDistance,
                     texturaPreserveSensiAndHud = texConfig.preserveSensiAndHud,
-                    texturaForceGpu = texConfig.forceGpuDriver
+                    texturaForceGpu = texConfig.forceGpuDriver,
+                    overlayBubbleScale = bubbleScale,
+                    overlayBubbleOpacity = bubbleOpacity,
+                    overlayMenuVibration = menuVibration,
+                    macroEnabled = macroOn,
+                    macroButtonSizeDp = macroSize,
+                    macroButtonOpacity = macroOpacity,
+                    macroTargetXPercent = macroTargetX,
+                    macroTargetYPercent = macroTargetY,
+                    macroTrigger1XPercent = macroTrig1X,
+                    macroTrigger1YPercent = macroTrig1Y,
+                    macroTrigger2Enabled = macroTrig2On,
+                    macroTrigger2XPercent = macroTrig2X,
+                    macroTrigger2YPercent = macroTrig2Y,
+                    stableAimEnabled = stableOn,
+                    stableAimPercent = stablePct,
+                    stableAimCircleSizeDp = stableSize,
+                    stableAimOpacity = stableOpacity,
+                    stableAimDelayMs = stableDelay
                 )
             }
-            val canDetect = UsageAccessHelper.hasUsageStatsPermission(applicationContext) ||
-                ShizukuBridge.status.value.isReady
-            if (autoMode && canDetect && Settings.canDrawOverlays(applicationContext) &&
-                !FloatingOverlayBus.state.value.isServiceRunning
-            ) {
-                ZayonFloatingService.startWatcher(applicationContext)
+
+            // Crash-safety recovery: if the service was killed mid-game, restore native resolution
+            if (!FloatingOverlayBus.state.value.isServiceRunning && prefs.isResolutionOverridden.first()) {
+                ShizukuBridge.bindIfAuthorized()
+                repeat(12) {
+                    if (ShizukuBridge.status.value.isServiceBound) return@repeat
+                    kotlinx.coroutines.delay(150L)
+                }
+                if (ShizukuBridge.status.value.isReady) {
+                    ShizukuBridge.resetResolutionAndDensity()
+                    ShizukuBridge.resetRefreshRate()
+                    prefs.setResolutionOverridden(false)
+                }
             }
         }
 
@@ -297,13 +342,6 @@ private fun ZayonAppShell(
                             onEnterApp = {
                                 appScope.launch {
                                     container.preferencesRepository.setOnboardingCompleted(true)
-                                    val canDetect = UsageAccessHelper.hasUsageStatsPermission(activityContext.applicationContext) ||
-                                        ShizukuBridge.status.value.isReady
-                                    if (canDetect && Settings.canDrawOverlays(activityContext.applicationContext) &&
-                                        !FloatingOverlayBus.state.value.isServiceRunning
-                                    ) {
-                                        ZayonFloatingService.startWatcher(activityContext.applicationContext)
-                                    }
                                 }
                                 navController.navigate(ZayonDestination.Home) {
                                     popUpTo(ZayonDestination.Setup) { inclusive = true }

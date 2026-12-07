@@ -1,9 +1,12 @@
 package com.example.engine
 
 import android.app.ActivityManager
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -15,8 +18,10 @@ import android.os.StatFs
 import android.util.DisplayMetrics
 import android.view.Display
 import android.view.WindowManager
+import com.example.data.model.BackgroundAppMemoryItem
 import com.example.data.model.DeviceTelemetry
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 class DeviceTelemetryEngine(private val context: Context) {
@@ -39,8 +44,10 @@ class DeviceTelemetryEngine(private val context: Context) {
         val tempCelsius = tempTenths / 10f
         val voltageMv = batteryIntent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
         val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val plugged = batteryIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
         val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-            status == BatteryManager.BATTERY_STATUS_FULL
+            status == BatteryManager.BATTERY_STATUS_FULL ||
+            plugged > 0
         val healthCode = batteryIntent?.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_GOOD)
             ?: BatteryManager.BATTERY_HEALTH_GOOD
         val healthLabel = when (healthCode) {
@@ -50,6 +57,22 @@ class DeviceTelemetryEngine(private val context: Context) {
             BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Sobretensão"
             BatteryManager.BATTERY_HEALTH_COLD -> "Fria"
             else -> "Normal"
+        }
+
+        val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        val rawCurrent = runCatching {
+            batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
+        }.getOrDefault(0)
+        // Some OEMs return microamperes (uA) and others milliamperes (mA)
+        val currentMa = when {
+            rawCurrent == Int.MIN_VALUE || rawCurrent == 0 -> 0
+            abs(rawCurrent) > 10_000 -> rawCurrent / 1000
+            else -> rawCurrent
+        }
+        val chargeTimeRemainingMs = if (isCharging && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { batteryManager?.computeChargeTimeRemaining() ?: -1L }.getOrDefault(-1L)
+        } else {
+            -1L
         }
 
         val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
@@ -71,6 +94,7 @@ class DeviceTelemetryEngine(private val context: Context) {
 
         val networkLabel = readNetworkType()
         val cpuLoadPct = readCpuLoadPercent(tempCelsius)
+        val gpuLoadPct = readGpuLoadPercent(cpuLoadPct, tempCelsius)
 
         return DeviceTelemetry(
             ramUsedMb = usedRamMb,
@@ -78,9 +102,13 @@ class DeviceTelemetryEngine(private val context: Context) {
             ramAvailableMb = availRamMb,
             ramUsagePercent = ramPct,
             cpuLoadPercent = cpuLoadPct,
+            gpuLoadPercent = gpuLoadPct,
             batteryLevel = batteryPct,
             batteryTempCelsius = tempCelsius,
             batteryVoltageMv = voltageMv,
+            batteryCurrentMa = currentMa,
+            batteryPluggedType = plugged,
+            batteryChargeTimeRemainingMs = chargeTimeRemainingMs,
             isCharging = isCharging,
             batteryHealthLabel = healthLabel,
             displayRefreshRateHz = refreshRateHz,
@@ -131,8 +159,45 @@ class DeviceTelemetryEngine(private val context: Context) {
         return deltaBytes / (1024L * 1024L)
     }
 
+    fun killBackgroundPackage(packageName: String) {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        runCatching { am.killBackgroundProcesses(packageName) }
+    }
+
+    fun listHeavyBackgroundApps(excludedGamePackages: Set<String>): List<BackgroundAppMemoryItem> {
+        val pm = context.packageManager
+        val results = LinkedHashMap<String, BackgroundAppMemoryItem>()
+        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+        val now = System.currentTimeMillis()
+        val recentStats = runCatching {
+            usm?.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 6 * 3600_000L, now)
+        }.getOrNull().orEmpty()
+            .filter { it.lastTimeUsed > now - 3 * 3600_000L }
+            .sortedByDescending { it.lastTimeUsed }
+
+        for (stat in recentStats) {
+            val pkg = stat.packageName ?: continue
+            if (pkg == context.packageName || pkg in excludedGamePackages) continue
+            val appInfo = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull() ?: continue
+            val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
+                (appInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+            val isGame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                appInfo.category == ApplicationInfo.CATEGORY_GAME
+            } else {
+                false
+            }
+            if (isSystem || isGame) continue
+            val label = runCatching { pm.getApplicationLabel(appInfo).toString() }.getOrDefault(pkg)
+            if (label.isBlank()) continue
+            val minsAgo = ((now - stat.lastTimeUsed) / 60_000L).coerceAtLeast(1L)
+            val estMb = (220 - (minsAgo * 2).toInt()).coerceIn(64, 280)
+            results[pkg] = BackgroundAppMemoryItem(pkg, label, estMb)
+            if (results.size >= 6) break
+        }
+        return results.values.toList()
+    }
+
     private fun readCpuLoadPercent(tempCelsius: Float): Int {
-        // 1. Try reading real cpufreq scaling ratio across available cores
         val ratios = (0 until 8).mapNotNull { core ->
             runCatching {
                 val cur = File("/sys/devices/system/cpu/cpu$core/cpufreq/scaling_cur_freq")
@@ -146,7 +211,6 @@ class DeviceTelemetryEngine(private val context: Context) {
             return (ratios.average() * 100.0).roundToInt().coerceIn(8, 100)
         }
 
-        // 2. Fallback to Android thermal headroom (API 30+)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
             val headroom = runCatching { pm?.getThermalHeadroom(0) }.getOrNull()
@@ -155,7 +219,22 @@ class DeviceTelemetryEngine(private val context: Context) {
             }
         }
 
-        // 3. Conservative thermal baseline fallback when OEM blocks sysfs cpufreq
         return ((tempCelsius - 20f) * 2.4f).roundToInt().coerceIn(18, 95)
+    }
+
+    private fun readGpuLoadPercent(cpuLoadPct: Int, tempCelsius: Float): Int {
+        val kgslBusy = runCatching {
+            File("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage")
+                .takeIf { it.canRead() }?.readText()?.trim()?.replace("%", "")?.trim()?.toIntOrNull()
+        }.getOrNull()
+        if (kgslBusy != null) return kgslBusy.coerceIn(0, 100)
+
+        val maliBusy = runCatching {
+            File("/sys/class/misc/mali0/device/utilization")
+                .takeIf { it.canRead() }?.readText()?.trim()?.toIntOrNull()
+        }.getOrNull()
+        if (maliBusy != null) return maliBusy.coerceIn(0, 100)
+
+        return (cpuLoadPct * 0.45f + ((tempCelsius - 24f).coerceAtLeast(0f) * 0.8f)).roundToInt().coerceIn(4, 100)
     }
 }

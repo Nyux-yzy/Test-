@@ -13,6 +13,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AppLanguageOption
 import com.example.data.model.AudioPresetType
 import com.example.data.model.GpuOptimizationConfig
+import com.example.data.model.GraphicsConsoleConfig
 import com.example.data.model.HudConfig
 import com.example.data.model.SavedResolutionState
 import com.example.data.model.TexturaLeveConfig
@@ -82,6 +83,28 @@ class PreferencesRepository(private val context: Context) {
         val GPU_OPT_CONFIG_JSON = stringPreferencesKey("gpu_opt_config_json")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
+        val IS_RESOLUTION_OVERRIDDEN = booleanPreferencesKey("is_resolution_overridden")
+        val OVERLAY_BUBBLE_SCALE = intPreferencesKey("overlay_bubble_scale")
+        val OVERLAY_BUBBLE_OPACITY = intPreferencesKey("overlay_bubble_opacity")
+        val OVERLAY_MENU_VIBRATION = booleanPreferencesKey("overlay_menu_vibration")
+        val MACRO_ENABLED = booleanPreferencesKey("macro_enabled")
+        val MACRO_BUTTON_SIZE_DP = intPreferencesKey("macro_button_size_dp")
+        val MACRO_BUTTON_OPACITY = intPreferencesKey("macro_button_opacity")
+        val MACRO_TARGET_X_PCT = floatPreferencesKey("macro_target_x_pct")
+        val MACRO_TARGET_Y_PCT = floatPreferencesKey("macro_target_y_pct")
+        val MACRO_TRIG1_X_PCT = floatPreferencesKey("macro_trig1_x_pct")
+        val MACRO_TRIG1_Y_PCT = floatPreferencesKey("macro_trig1_y_pct")
+        val MACRO_TRIG2_ENABLED = booleanPreferencesKey("macro_trig2_enabled")
+        val MACRO_TRIG2_X_PCT = floatPreferencesKey("macro_trig2_x_pct")
+        val MACRO_TRIG2_Y_PCT = floatPreferencesKey("macro_trig2_y_pct")
+        val STABLE_AIM_ENABLED = booleanPreferencesKey("stable_aim_enabled")
+        val STABLE_AIM_PERCENT = intPreferencesKey("stable_aim_percent")
+        val STABLE_AIM_SIZE_DP = intPreferencesKey("stable_aim_size_dp")
+        val STABLE_AIM_OPACITY = intPreferencesKey("stable_aim_opacity")
+        val STABLE_AIM_DELAY_MS = intPreferencesKey("stable_aim_delay_ms")
+        val GRAPHICS_CONSOLE_JSON = stringPreferencesKey("graphics_console_json")
+        val GAME_LEVE_MODE_ENABLED = booleanPreferencesKey("game_leve_mode_enabled")
+        val GAME_LEVE_SCALE_PCT = intPreferencesKey("game_leve_scale_pct")
     }
 
     val themeMode: Flow<ThemeMode> = context.zayonDataStore.data.map { prefs ->
@@ -169,7 +192,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     val autoGameSpaceMode: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
-        prefs[Keys.AUTO_GAME_SPACE_MODE] ?: true
+        prefs[Keys.AUTO_GAME_SPACE_MODE] ?: false
     }
 
     val autoExpandOnGameOpen: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
@@ -234,8 +257,8 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setSensiXY(x: Float, y: Float) {
         context.zayonDataStore.edit {
-            it[Keys.SENSI_X] = Math.max(1.0f, Math.min(5.0f, x))
-            it[Keys.SENSI_Y] = Math.max(1.0f, Math.min(5.0f, y))
+            it[Keys.SENSI_X] = Math.max(0.5f, Math.min(20.0f, x))
+            it[Keys.SENSI_Y] = Math.max(0.5f, Math.min(20.0f, y))
         }
     }
 
@@ -515,5 +538,119 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setAppLanguage(option: AppLanguageOption) {
         context.zayonDataStore.edit { it[Keys.APP_LANGUAGE] = option.tag }
+    }
+
+    val isResolutionOverridden: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.IS_RESOLUTION_OVERRIDDEN] ?: false
+    }
+
+    suspend fun setResolutionOverridden(overridden: Boolean) {
+        context.zayonDataStore.edit { it[Keys.IS_RESOLUTION_OVERRIDDEN] = overridden }
+    }
+
+    val overlayBubbleScale: Flow<Int> = context.zayonDataStore.data.map { prefs ->
+        (prefs[Keys.OVERLAY_BUBBLE_SCALE] ?: 100).coerceIn(60, 150)
+    }
+
+    val overlayBubbleOpacity: Flow<Int> = context.zayonDataStore.data.map { prefs ->
+        (prefs[Keys.OVERLAY_BUBBLE_OPACITY] ?: 100).coerceIn(20, 100)
+    }
+
+    val overlayMenuVibration: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.OVERLAY_MENU_VIBRATION] ?: false
+    }
+
+    suspend fun setOverlayAjustes(scalePct: Int, opacityPct: Int, vibration: Boolean) {
+        context.zayonDataStore.edit {
+            it[Keys.OVERLAY_BUBBLE_SCALE] = scalePct.coerceIn(60, 150)
+            it[Keys.OVERLAY_BUBBLE_OPACITY] = opacityPct.coerceIn(20, 100)
+            it[Keys.OVERLAY_MENU_VIBRATION] = vibration
+        }
+    }
+
+    val macroEnabled: Flow<Boolean> = context.zayonDataStore.data.map { it[Keys.MACRO_ENABLED] ?: false }
+    val macroButtonSizeDp: Flow<Int> = context.zayonDataStore.data.map { (it[Keys.MACRO_BUTTON_SIZE_DP] ?: 56).coerceIn(40, 96) }
+    val macroButtonOpacity: Flow<Int> = context.zayonDataStore.data.map { (it[Keys.MACRO_BUTTON_OPACITY] ?: 85).coerceIn(20, 100) }
+    val macroTargetXPct: Flow<Float> = context.zayonDataStore.data.map { (it[Keys.MACRO_TARGET_X_PCT] ?: 0.78f).coerceIn(0.05f, 0.95f) }
+    val macroTargetYPct: Flow<Float> = context.zayonDataStore.data.map { (it[Keys.MACRO_TARGET_Y_PCT] ?: 0.56f).coerceIn(0.05f, 0.95f) }
+    val macroTrig1XPct: Flow<Float> = context.zayonDataStore.data.map { (it[Keys.MACRO_TRIG1_X_PCT] ?: 0.22f).coerceIn(0.05f, 0.95f) }
+    val macroTrig1YPct: Flow<Float> = context.zayonDataStore.data.map { (it[Keys.MACRO_TRIG1_Y_PCT] ?: 0.62f).coerceIn(0.05f, 0.95f) }
+    val macroTrig2Enabled: Flow<Boolean> = context.zayonDataStore.data.map { it[Keys.MACRO_TRIG2_ENABLED] ?: false }
+    val macroTrig2XPct: Flow<Float> = context.zayonDataStore.data.map { (it[Keys.MACRO_TRIG2_X_PCT] ?: 0.22f).coerceIn(0.05f, 0.95f) }
+    val macroTrig2YPct: Flow<Float> = context.zayonDataStore.data.map { (it[Keys.MACRO_TRIG2_Y_PCT] ?: 0.42f).coerceIn(0.05f, 0.95f) }
+
+    suspend fun setMacroConfig(
+        enabled: Boolean,
+        buttonSizeDp: Int,
+        opacityPct: Int,
+        targetXPct: Float,
+        targetYPct: Float,
+        trig1XPct: Float,
+        trig1YPct: Float,
+        trig2Enabled: Boolean,
+        trig2XPct: Float,
+        trig2YPct: Float
+    ) {
+        context.zayonDataStore.edit {
+            it[Keys.MACRO_ENABLED] = enabled
+            it[Keys.MACRO_BUTTON_SIZE_DP] = buttonSizeDp.coerceIn(40, 96)
+            it[Keys.MACRO_BUTTON_OPACITY] = opacityPct.coerceIn(20, 100)
+            it[Keys.MACRO_TARGET_X_PCT] = targetXPct.coerceIn(0.05f, 0.95f)
+            it[Keys.MACRO_TARGET_Y_PCT] = targetYPct.coerceIn(0.05f, 0.95f)
+            it[Keys.MACRO_TRIG1_X_PCT] = trig1XPct.coerceIn(0.05f, 0.95f)
+            it[Keys.MACRO_TRIG1_Y_PCT] = trig1YPct.coerceIn(0.05f, 0.95f)
+            it[Keys.MACRO_TRIG2_ENABLED] = trig2Enabled
+            it[Keys.MACRO_TRIG2_X_PCT] = trig2XPct.coerceIn(0.05f, 0.95f)
+            it[Keys.MACRO_TRIG2_Y_PCT] = trig2YPct.coerceIn(0.05f, 0.95f)
+        }
+    }
+
+    val stableAimEnabled: Flow<Boolean> = context.zayonDataStore.data.map { it[Keys.STABLE_AIM_ENABLED] ?: false }
+    val stableAimPercent: Flow<Int> = context.zayonDataStore.data.map { (it[Keys.STABLE_AIM_PERCENT] ?: 50).coerceIn(0, 100) }
+    val stableAimSizeDp: Flow<Int> = context.zayonDataStore.data.map { (it[Keys.STABLE_AIM_SIZE_DP] ?: 120).coerceIn(60, 220) }
+    val stableAimOpacity: Flow<Int> = context.zayonDataStore.data.map { (it[Keys.STABLE_AIM_OPACITY] ?: 40).coerceIn(10, 100) }
+    val stableAimDelayMs: Flow<Int> = context.zayonDataStore.data.map { (it[Keys.STABLE_AIM_DELAY_MS] ?: 0).coerceIn(0, 300) }
+
+    suspend fun setStableAimConfig(
+        enabled: Boolean,
+        percent: Int,
+        circleSizeDp: Int,
+        opacityPct: Int,
+        delayMs: Int
+    ) {
+        context.zayonDataStore.edit {
+            it[Keys.STABLE_AIM_ENABLED] = enabled
+            it[Keys.STABLE_AIM_PERCENT] = percent.coerceIn(0, 100)
+            it[Keys.STABLE_AIM_SIZE_DP] = circleSizeDp.coerceIn(60, 220)
+            it[Keys.STABLE_AIM_OPACITY] = opacityPct.coerceIn(10, 100)
+            it[Keys.STABLE_AIM_DELAY_MS] = delayMs.coerceIn(0, 300)
+        }
+    }
+
+    val graphicsConsoleConfig: Flow<GraphicsConsoleConfig> = context.zayonDataStore.data.map { prefs ->
+        val raw = prefs[Keys.GRAPHICS_CONSOLE_JSON].orEmpty()
+        if (raw.isBlank()) GraphicsConsoleConfig()
+        else runCatching { json.decodeFromString<GraphicsConsoleConfig>(raw) }.getOrDefault(GraphicsConsoleConfig())
+    }
+
+    suspend fun setGraphicsConsoleConfig(config: GraphicsConsoleConfig) {
+        context.zayonDataStore.edit {
+            it[Keys.GRAPHICS_CONSOLE_JSON] = json.encodeToString(config)
+        }
+    }
+
+    val modoLeveEnabled: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.GAME_LEVE_MODE_ENABLED] ?: false
+    }
+
+    val modoLeveScalePct: Flow<Int> = context.zayonDataStore.data.map { prefs ->
+        (prefs[Keys.GAME_LEVE_SCALE_PCT] ?: 70).coerceIn(50, 90)
+    }
+
+    suspend fun setModoLeveConfig(enabled: Boolean, scalePct: Int) {
+        context.zayonDataStore.edit {
+            it[Keys.GAME_LEVE_MODE_ENABLED] = enabled
+            it[Keys.GAME_LEVE_SCALE_PCT] = scalePct.coerceIn(50, 90)
+        }
     }
 }

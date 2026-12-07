@@ -85,9 +85,7 @@ fun GameSpaceScreen(
     val overlayState by FloatingOverlayBus.state.collectAsStateWithLifecycle()
 
     fun launchWithFloating(profile: GameProfile) {
-        if (Settings.canDrawOverlays(context) &&
-            (overlayState.autoGameSpaceMode || overlayState.isServiceRunning || overlayState.touchZoneApiEnabled)
-        ) {
+        if (Settings.canDrawOverlays(context)) {
             ZayonFloatingService.startForGameLaunch(
                 context = context,
                 packageName = profile.packageName,

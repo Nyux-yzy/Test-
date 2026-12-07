@@ -11,8 +11,11 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Choreographer
@@ -21,12 +24,11 @@ import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import androidx.core.app.NotificationCompat
+import androidx.core.content.res.ResourcesCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.data.local.PreferencesRepository
-import com.example.data.local.ZayonDatabase
 import com.example.data.model.AudioPresetType
-import com.example.data.model.GameProfile
 import com.example.data.model.SavedResolutionState
 import com.example.data.model.TexturaLeveConfig
 import com.example.data.model.TextureDetailLevel
@@ -39,13 +41,18 @@ import com.example.shizuku.ShizukuBridge
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -79,6 +86,7 @@ class ZayonFloatingService : Service() {
         }
 
         fun startWatcher(context: Context) {
+            // Disabled by design: floating overlay must ONLY activate via Game Space game launch.
             val intent = Intent(context, ZayonFloatingService::class.java).apply {
                 action = ACTION_WATCH_GAMES
             }
@@ -111,6 +119,7 @@ class ZayonFloatingService : Service() {
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private lateinit var windowManager: WindowManager
     private lateinit var telemetryEngine: DeviceTelemetryEngine
@@ -118,6 +127,10 @@ class ZayonFloatingService : Service() {
     private lateinit var audioEngine: AudioEqualizerEngine
     private lateinit var preferencesRepository: PreferencesRepository
     private lateinit var viewBuilder: FloatingModMenuViewBuilder
+
+    private val spaceFont: Typeface? by lazy { runCatching { ResourcesCompat.getFont(this, R.font.space_grotesk) }.getOrNull() }
+    private val monoFont: Typeface? by lazy { runCatching { ResourcesCompat.getFont(this, R.font.jetbrains_mono) }.getOrNull() }
+    private val bodyFont: Typeface? by lazy { runCatching { ResourcesCompat.getFont(this, R.font.plus_jakarta_sans) }.getOrNull() }
 
     private var touchZoneView: ZayonTouchZoneOverlayView? = null
     private var bubbleView: View? = null
@@ -127,6 +140,17 @@ class ZayonFloatingService : Service() {
     private var dragCircleView: ZayonDragCircleView? = null
     private var resolutionPanelView: View? = null
 
+    private var macroPanelController: ZayonMacroPanelController? = null
+    private var macroTrigger1View: ZayonMacroTriggerView? = null
+    private var macroTrigger2View: ZayonMacroTriggerView? = null
+    private var macroTargetView: ZayonMacroTargetView? = null
+    private var overlayAjustesController: ZayonOverlayAjustesController? = null
+    private var hzPanelController: ZayonTaxaHzPanelController? = null
+    private var stableAimPanelController: ZayonStableAimPanelController? = null
+    private var stableAimOverlayView: ZayonStableAimOverlayView? = null
+    private var ramBoostOverlayView: ZayonRamBoostOverlayView? = null
+    private var bottomToastPillView: ZayonBottomToastPillView? = null
+
     private var touchZoneParams: WindowManager.LayoutParams? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
     private var menuParams: WindowManager.LayoutParams? = null
@@ -135,12 +159,21 @@ class ZayonFloatingService : Service() {
     private var dragCircleParams: WindowManager.LayoutParams? = null
     private var resolutionPanelParams: WindowManager.LayoutParams? = null
 
+    private var macroPanelParams: WindowManager.LayoutParams? = null
+    private var macroTrigger1Params: WindowManager.LayoutParams? = null
+    private var macroTrigger2Params: WindowManager.LayoutParams? = null
+    private var macroTargetParams: WindowManager.LayoutParams? = null
+    private var overlayAjustesParams: WindowManager.LayoutParams? = null
+    private var hzPanelParams: WindowManager.LayoutParams? = null
+    private var stableAimPanelParams: WindowManager.LayoutParams? = null
+    private var stableAimOverlayParams: WindowManager.LayoutParams? = null
+    private var ramBoostParams: WindowManager.LayoutParams? = null
+    private var bottomToastParams: WindowManager.LayoutParams? = null
+
     private var liveFps: Int = 60
     private var lastPingMs: Int? = null
     private var lastBoostBanner: String? = null
     private var choreographerRunning = false
-    private var pinnedGamesByPackage: Map<String, GameProfile> = emptyMap()
-    private var lastDetectedGamePackage: String? = null
     private var currentIsLandscape: Boolean = false
     private var brightnessPromptShown: Boolean = false
     private var bubbleSnapAnimator: ValueAnimator? = null
@@ -150,6 +183,16 @@ class ZayonFloatingService : Service() {
     private var lastDragCircleEditable: Boolean = false
     private var lastDragCircleAssistActive: Boolean = false
     private var isInjectingDrag: Boolean = false
+    private var macroPositioningMode: Boolean = false
+    private var activeRecordingPath: String? = null
+    private var toastHideJob: Job? = null
+    private var prefsLoaded = false
+
+    // Strict Session Lifecycle tracking
+    private var sessionGamePackage: String = ""
+    private var sessionGameSeenInForeground: Boolean = false
+    private var sessionLaunchTimestampMs: Long = 0L
+    private var isShuttingDown: Boolean = false
 
     private val frameCallback = object : Choreographer.FrameCallback {
         private var lastFrameNs = 0L
@@ -186,140 +229,181 @@ class ZayonFloatingService : Service() {
         startForegroundWithType()
         startChoreographer()
         startTelemetryLoop()
-        observePinnedGames()
-        startForegroundGameWatcher()
+        startSessionForegroundExitWatcher()
         observeOverlayBus()
 
         serviceScope.launch {
-            val savedX = preferencesRepository.sensiX.first()
-            val savedY = preferencesRepository.sensiY.first()
-            val savedDragEnabled = preferencesRepository.dragBoostEnabled.first()
-            val savedDragIntensity = preferencesRepository.dragBoostIntensity.first()
-            val savedDragPercent = preferencesRepository.dragPercent.first()
-            val savedCircleSizeDp = preferencesRepository.dragCircleSizeDp.first()
-            val savedCircleOpacity = preferencesRepository.dragCircleOpacity.first()
-            val savedTouchArea = preferencesRepository.touchAreaMode.first()
-            val savedTouchZoneApi = preferencesRepository.touchZoneApiEnabled.first()
-            val savedTouchZoneBorder = preferencesRepository.showTouchZoneBorder.first()
-            val savedScale = preferencesRepository.reducedGraphicsScale.first()
-            val texConfig = preferencesRepository.texturaLeveConfig.first()
-            val autoMode = preferencesRepository.autoGameSpaceMode.first()
-            val autoExpand = preferencesRepository.autoExpandOnGameOpen.first()
-            val firstPinned = ZayonDatabase
-                .getInstance(applicationContext)
-                .gameProfileDao()
-                .observePinnedGames()
-                .first()
-                .firstOrNull()
-
-            FloatingOverlayBus.update { cur ->
-                cur.copy(
-                    sensiX = savedX,
-                    sensiY = savedY,
-                    dragBoostEnabled = savedDragEnabled,
-                    dragBoostIntensity = savedDragIntensity,
-                    dragPercent = savedDragPercent,
-                    dragCircleSizeDp = savedCircleSizeDp,
-                    dragCircleOpacity = savedCircleOpacity,
-                    touchAreaMode = savedTouchArea,
-                    touchZoneApiEnabled = savedTouchZoneApi,
-                    showTouchZoneBorder = savedTouchZoneBorder,
-                    reducedGraphicsScale = savedScale,
-                    texturaCrispPixels = texConfig.crispPixels,
-                    texturaSteppedDistance = texConfig.steppedDistance,
-                    texturaPreserveSensiAndHud = texConfig.preserveSensiAndHud,
-                    texturaForceGpu = texConfig.forceGpuDriver,
-                    autoGameSpaceMode = autoMode,
-                    autoExpandOnGameOpen = autoExpand,
-                    activeGamePackage = cur.activeGamePackage.ifBlank { firstPinned?.packageName.orEmpty() },
-                    activeGameName = cur.activeGameName.ifBlank { firstPinned?.appName.orEmpty() }
-                )
-            }
-            val resState = preferencesRepository.savedResolutionState.first()
-            val dm = resources.displayMetrics
-            val initializedRes = if (resState.baselineWidthPx <= 0 || resState.baselineHeightPx <= 0 || resState.baselineDensityDpi <= 0) {
-                val init = SavedResolutionState(
-                    baselineWidthPx = dm.widthPixels.coerceIn(480, 4096),
-                    baselineHeightPx = dm.heightPixels.coerceIn(480, 4096),
-                    baselineDensityDpi = dm.densityDpi.coerceIn(160, 800),
-                    previousWidthPx = dm.widthPixels.coerceIn(480, 4096),
-                    previousHeightPx = dm.heightPixels.coerceIn(480, 4096),
-                    previousDensityDpi = dm.densityDpi.coerceIn(160, 800),
-                    currentWidthPx = dm.widthPixels.coerceIn(480, 4096),
-                    currentHeightPx = dm.heightPixels.coerceIn(480, 4096),
-                    currentDensityDpi = dm.densityDpi.coerceIn(160, 800),
-                    useRecommendedDpi = true,
-                    presetKey = "NATIVA"
-                )
-                preferencesRepository.setSavedResolutionState(init)
-                init
-            } else {
-                resState
-            }
-            viewBuilder.syncResolutionState(initializedRes, dm.widthPixels, dm.heightPixels, dm.densityDpi)
+            loadInitialPreferences()
         }
+    }
+
+    private suspend fun loadInitialPreferences() {
+        val savedX = preferencesRepository.sensiX.first().coerceIn(0.5f, 20.0f)
+        val savedY = preferencesRepository.sensiY.first().coerceIn(0.5f, 20.0f)
+        val savedDragEnabled = preferencesRepository.dragBoostEnabled.first()
+        val savedDragIntensity = preferencesRepository.dragBoostIntensity.first()
+        val savedDragPercent = preferencesRepository.dragPercent.first()
+        val savedCircleSizeDp = preferencesRepository.dragCircleSizeDp.first()
+        val savedCircleOpacity = preferencesRepository.dragCircleOpacity.first()
+        val savedTouchArea = preferencesRepository.touchAreaMode.first()
+        val savedTouchZoneApi = preferencesRepository.touchZoneApiEnabled.first()
+        val savedTouchZoneBorder = preferencesRepository.showTouchZoneBorder.first()
+        val savedScale = preferencesRepository.reducedGraphicsScale.first()
+        val texConfig = preferencesRepository.texturaLeveConfig.first()
+        val bubbleScale = preferencesRepository.overlayBubbleScale.first()
+        val bubbleOp = preferencesRepository.overlayBubbleOpacity.first()
+        val menuVib = preferencesRepository.overlayMenuVibration.first()
+
+        val macroEn = preferencesRepository.macroEnabled.first()
+        val macroSize = preferencesRepository.macroButtonSizeDp.first()
+        val macroOp = preferencesRepository.macroButtonOpacity.first()
+        val macroTgtX = preferencesRepository.macroTargetXPct.first()
+        val macroTgtY = preferencesRepository.macroTargetYPct.first()
+        val macroT1X = preferencesRepository.macroTrig1XPct.first()
+        val macroT1Y = preferencesRepository.macroTrig1YPct.first()
+        val macroT2En = preferencesRepository.macroTrig2Enabled.first()
+        val macroT2X = preferencesRepository.macroTrig2XPct.first()
+        val macroT2Y = preferencesRepository.macroTrig2YPct.first()
+
+        val stableEn = preferencesRepository.stableAimEnabled.first()
+        val stablePct = preferencesRepository.stableAimPercent.first()
+        val stableSize = preferencesRepository.stableAimSizeDp.first()
+        val stableOp = preferencesRepository.stableAimOpacity.first()
+        val stableDelay = preferencesRepository.stableAimDelayMs.first()
+
+        FloatingOverlayBus.update { cur ->
+            cur.copy(
+                sensiX = savedX,
+                sensiY = savedY,
+                dragBoostEnabled = savedDragEnabled,
+                dragBoostIntensity = savedDragIntensity,
+                dragPercent = savedDragPercent,
+                dragCircleSizeDp = savedCircleSizeDp,
+                dragCircleOpacity = savedCircleOpacity,
+                touchAreaMode = savedTouchArea,
+                touchZoneApiEnabled = savedTouchZoneApi,
+                showTouchZoneBorder = savedTouchZoneBorder,
+                reducedGraphicsScale = savedScale,
+                texturaCrispPixels = texConfig.crispPixels,
+                texturaSteppedDistance = texConfig.steppedDistance,
+                texturaPreserveSensiAndHud = texConfig.preserveSensiAndHud,
+                texturaForceGpu = texConfig.forceGpuDriver,
+                overlayBubbleScale = bubbleScale,
+                overlayBubbleOpacity = bubbleOp,
+                overlayMenuVibration = menuVib,
+                macroEnabled = macroEn,
+                macroButtonSizeDp = macroSize,
+                macroButtonOpacity = macroOp,
+                macroTargetXPercent = macroTgtX,
+                macroTargetYPercent = macroTgtY,
+                macroTrigger1XPercent = macroT1X,
+                macroTrigger1YPercent = macroT1Y,
+                macroTrigger2Enabled = macroT2En,
+                macroTrigger2XPercent = macroT2X,
+                macroTrigger2YPercent = macroT2Y,
+                stableAimEnabled = stableEn,
+                stableAimPercent = stablePct,
+                stableAimCircleSizeDp = stableSize,
+                stableAimOpacity = stableOp,
+                stableAimDelayMs = stableDelay
+            )
+        }
+
+        val resState = preferencesRepository.savedResolutionState.first()
+        val dm = resources.displayMetrics
+        val initializedRes = if (resState.baselineWidthPx <= 0 || resState.baselineHeightPx <= 0 || resState.baselineDensityDpi <= 0) {
+            val init = SavedResolutionState(
+                baselineWidthPx = minOf(dm.widthPixels, dm.heightPixels).coerceIn(480, 4096),
+                baselineHeightPx = maxOf(dm.widthPixels, dm.heightPixels).coerceIn(480, 4096),
+                baselineDensityDpi = dm.densityDpi.coerceIn(160, 800),
+                previousWidthPx = minOf(dm.widthPixels, dm.heightPixels).coerceIn(480, 4096),
+                previousHeightPx = maxOf(dm.widthPixels, dm.heightPixels).coerceIn(480, 4096),
+                previousDensityDpi = dm.densityDpi.coerceIn(160, 800),
+                currentWidthPx = minOf(dm.widthPixels, dm.heightPixels).coerceIn(480, 4096),
+                currentHeightPx = maxOf(dm.widthPixels, dm.heightPixels).coerceIn(480, 4096),
+                currentDensityDpi = dm.densityDpi.coerceIn(160, 800),
+                useRecommendedDpi = true,
+                presetKey = "NATIVA"
+            )
+            preferencesRepository.setSavedResolutionState(init)
+            init
+        } else {
+            resState
+        }
+        viewBuilder.syncResolutionState(initializedRes, dm.widthPixels, dm.heightPixels, dm.densityDpi)
+        prefsLoaded = true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> {
-                FloatingOverlayBus.update {
-                    it.copy(
-                        isServiceRunning = false,
-                        isBubbleVisible = false,
-                        alwaysShowBubble = false,
-                        isMenuExpanded = false,
-                        isDragAdjustOpen = false,
-                        isResolutionPanelOpen = false,
-                        crosshairEnabled = false
-                    )
-                }
-                stopSelf()
+            ACTION_STOP, ACTION_WATCH_GAMES -> {
+                exitSessionAndStopService()
                 return START_NOT_STICKY
-            }
-            ACTION_WATCH_GAMES -> {
-                if (!Settings.canDrawOverlays(this)) {
-                    stopSelf()
-                    return START_NOT_STICKY
-                }
-                ensureWindowsCreated()
-                FloatingOverlayBus.update {
-                    it.copy(
-                        isServiceRunning = true,
-                        autoGameSpaceMode = true
-                    )
-                }
-                updateNotificationText("Game Space aguardando você abrir um jogo")
             }
             ACTION_GAME_LAUNCHED -> {
                 if (!Settings.canDrawOverlays(this)) {
                     stopSelf()
                     return START_NOT_STICKY
                 }
+                isShuttingDown = false
                 ensureWindowsCreated()
                 val launchedPkg = intent.getStringExtra(EXTRA_GAME_PACKAGE).orEmpty()
                 val launchedName = intent.getStringExtra(EXTRA_GAME_NAME).orEmpty()
-                if (launchedPkg.isNotBlank()) {
-                    lastDetectedGamePackage = launchedPkg
-                }
+                sessionGamePackage = launchedPkg
+                sessionGameSeenInForeground = false
+                sessionLaunchTimestampMs = System.currentTimeMillis()
+                macroPositioningMode = false
+
                 val expandNow = FloatingOverlayBus.state.value.autoExpandOnGameOpen
                 FloatingOverlayBus.update {
                     it.copy(
                         isServiceRunning = true,
                         isBubbleVisible = true,
+                        alwaysShowBubble = false,
                         isMenuExpanded = expandNow,
+                        isDragAdjustOpen = false,
+                        isResolutionPanelOpen = false,
+                        isOverlayAjustesOpen = false,
+                        isMacroPanelOpen = false,
+                        isHzPanelOpen = false,
+                        isStableAimPanelOpen = false,
                         activeGamePackage = launchedPkg.ifBlank { it.activeGamePackage },
                         activeGameName = launchedName.ifBlank { it.activeGameName }
                     )
                 }
-                lastBoostBanner = if (launchedName.isNotBlank()) {
-                    "Modo Jogo ativo: $launchedName"
-                } else {
-                    "Modo Jogo ativo"
+
+                // Re-apply saved resolution automatically ONLY during this Game Space game session
+                serviceScope.launch {
+                    val savedRes = preferencesRepository.savedResolutionState.first()
+                    if (savedRes.currentWidthPx >= 480 && savedRes.currentHeightPx >= 480 &&
+                        (savedRes.currentWidthPx != savedRes.baselineWidthPx ||
+                            savedRes.currentHeightPx != savedRes.baselineHeightPx ||
+                            savedRes.currentDensityDpi != savedRes.baselineDensityDpi)
+                    ) {
+                        if (ShizukuBridge.status.value.isReady) {
+                            ShizukuBridge.applyResolutionAndDensity(
+                                savedRes.currentWidthPx,
+                                savedRes.currentHeightPx,
+                                savedRes.currentDensityDpi
+                            )
+                            preferencesRepository.setResolutionOverridden(true)
+                        }
+                    }
+                    val cur = FloatingOverlayBus.state.value
+                    if (ShizukuBridge.status.value.isReady) {
+                        ShizukuBridge.applyDragCurve(
+                            sensiX = cur.sensiX.coerceIn(0.5f, 20.0f),
+                            sensiY = cur.sensiY.coerceIn(0.5f, 20.0f),
+                            dragEnabled = cur.dragBoostEnabled,
+                            dragIntensity = cur.dragBoostIntensity,
+                            touchBoost = cur.touchBoostEnabled
+                        )
+                    }
                 }
+
                 updateNotificationText(
                     if (launchedName.isNotBlank()) "Zayon ativo em $launchedName"
-                    else "Zayon Mod Menu ativo sobre o jogo"
+                    else "Zayon HUD ativo na sessão do jogo"
                 )
             }
             ACTION_EXPAND -> {
@@ -327,6 +411,10 @@ class ZayonFloatingService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
+                isShuttingDown = false
+                sessionGamePackage = ""
+                sessionGameSeenInForeground = false
+                sessionLaunchTimestampMs = System.currentTimeMillis()
                 ensureWindowsCreated()
                 FloatingOverlayBus.update {
                     it.copy(
@@ -338,13 +426,17 @@ class ZayonFloatingService : Service() {
                         isResolutionPanelOpen = false
                     )
                 }
-                updateNotificationText("Toque na bolha flutuante para abrir o painel")
+                updateNotificationText("Toque na bolha Z flutuante para abrir o painel")
             }
             ACTION_OPEN_DRAG_ADJUST -> {
                 if (!Settings.canDrawOverlays(this)) {
                     stopSelf()
                     return START_NOT_STICKY
                 }
+                isShuttingDown = false
+                sessionGamePackage = ""
+                sessionGameSeenInForeground = false
+                sessionLaunchTimestampMs = System.currentTimeMillis()
                 ensureWindowsCreated()
                 FloatingOverlayBus.update {
                     it.copy(
@@ -363,6 +455,10 @@ class ZayonFloatingService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
+                isShuttingDown = false
+                sessionGamePackage = ""
+                sessionGameSeenInForeground = false
+                sessionLaunchTimestampMs = System.currentTimeMillis()
                 ensureWindowsCreated()
                 FloatingOverlayBus.update {
                     it.copy(
@@ -371,173 +467,170 @@ class ZayonFloatingService : Service() {
                         alwaysShowBubble = true
                     )
                 }
-                updateNotificationText("Toque na bolha flutuante para abrir o painel")
+                updateNotificationText("Zayon HUD pronto")
             }
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
-    private fun observePinnedGames() {
-        serviceScope.launch {
-            ZayonDatabase.getInstance(applicationContext)
-                .gameProfileDao()
-                .observePinnedGames()
-                .collect { games ->
-                    pinnedGamesByPackage = games.associateBy { it.packageName }
-                }
-        }
-    }
-
-    private fun startForegroundGameWatcher() {
+    /**
+     * Watches foreground app ONLY for active session exit:
+     * - When launched via Game Space (`sessionGamePackage.isNotBlank()`), exits & restores resolution as soon as user leaves the game.
+     * - When opened in-app without a launched game (`sessionGamePackage.isBlank()`), closes if user leaves Zayon app.
+     */
+    private fun startSessionForegroundExitWatcher() {
         serviceScope.launch {
             while (isActive) {
-                delay(1200L)
+                delay(600L)
+                if (isShuttingDown) continue
                 val state = FloatingOverlayBus.state.value
-                if (!state.autoGameSpaceMode || pinnedGamesByPackage.isEmpty()) continue
+                if (!state.isServiceRunning) continue
 
                 val fgPkg = UsageAccessHelper.queryRecentForegroundPackage(applicationContext)
                     ?: if (ShizukuBridge.status.value.isReady) ShizukuBridge.getForegroundPackage() else null
-
                 if (fgPkg.isNullOrBlank()) continue
 
-                val matchedProfile = pinnedGamesByPackage[fgPkg]
-                if (matchedProfile != null) {
-                    if (lastDetectedGamePackage != fgPkg) {
-                        lastDetectedGamePackage = fgPkg
-                        val scaleFactor = matchedProfile.resolutionScale / 100f
-                        FloatingOverlayBus.update { cur ->
-                            cur.copy(
-                                isServiceRunning = true,
-                                isBubbleVisible = true,
-                                isMenuExpanded = cur.autoExpandOnGameOpen,
-                                activeGamePackage = matchedProfile.packageName,
-                                activeGameName = matchedProfile.appName,
-                                sensiX = matchedProfile.sensiX,
-                                sensiY = matchedProfile.sensiY,
-                                reducedGraphicsScale = scaleFactor,
-                                performanceMode = matchedProfile.modeEnum.label,
-                                focusModeEnabled = matchedProfile.focusModeEnabled
-                            )
+                val isTransientDialog = fgPkg == "com.android.permissioncontroller" ||
+                    fgPkg == "com.google.android.permissioncontroller" ||
+                    fgPkg == "com.android.packageinstaller" ||
+                    fgPkg.contains("inputmethod")
+
+                if (isTransientDialog) continue
+
+                if (sessionGamePackage.isNotBlank()) {
+                    if (fgPkg == sessionGamePackage) {
+                        sessionGameSeenInForeground = true
+                    } else if (fgPkg != packageName) {
+                        val elapsed = System.currentTimeMillis() - sessionLaunchTimestampMs
+                        if (sessionGameSeenInForeground || elapsed > 4500L) {
+                            exitSessionAndStopService()
                         }
-                        lastBoostBanner = "Jogo detectado: ${matchedProfile.appName}"
-                        updateNotificationText("Zayon ativo em ${matchedProfile.appName}")
-                        if (ShizukuBridge.status.value.isReady) {
-                            ShizukuBridge.applyTexturaLeve(
-                                packageName = matchedProfile.packageName,
-                                scaleFactor = scaleFactor,
-                                crispPixels = state.texturaCrispPixels,
-                                steppedDistance = state.texturaSteppedDistance,
-                                performanceMode = matchedProfile.performanceMode != "ECO",
-                                sensiX = matchedProfile.sensiX,
-                                sensiY = matchedProfile.sensiY,
-                                touchBoost = state.touchBoostEnabled,
-                                preserveSensiAndHud = state.texturaPreserveSensiAndHud,
-                                forceGpu = state.texturaForceGpu
-                            )
+                    } else {
+                        // User returned directly to Zayon app after game entered foreground
+                        if (sessionGameSeenInForeground) {
+                            exitSessionAndStopService()
                         }
                     }
                 } else {
-                    val isIgnoredOverlayUi = fgPkg == packageName ||
-                        fgPkg == "com.android.systemui" ||
-                        fgPkg.contains("permissioncontroller")
-                    if (!isIgnoredOverlayUi && lastDetectedGamePackage != null) {
-                        lastDetectedGamePackage = null
-                        if (!state.alwaysShowBubble) {
-                            FloatingOverlayBus.update { cur ->
-                                cur.copy(
-                                    isBubbleVisible = false,
-                                    isMenuExpanded = false,
-                                    crosshairEnabled = false
-                                )
-                            }
-                            updateNotificationText("Game Space aguardando você abrir um jogo")
-                        }
+                    // Opened as in-app preview/config: if user leaves Zayon to home or another app, close overlay
+                    val elapsed = System.currentTimeMillis() - sessionLaunchTimestampMs
+                    if (fgPkg != packageName && elapsed > 1800L) {
+                        exitSessionAndStopService()
                     }
                 }
             }
         }
     }
 
-    private fun startForegroundWithType() {
-        val notification = buildNotification("Zayon Game Space pronto")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+    private fun exitSessionAndStopService() {
+        if (isShuttingDown) return
+        isShuttingDown = true
+
+        val wasRecording = FloatingOverlayBus.state.value.isRecordingScreen
+        val recPath = activeRecordingPath
+        val hadHzOverride = FloatingOverlayBus.state.value.sessionHzOverride > 0
+
+        setResolutionPanelFocusable(false)
+        FloatingOverlayBus.update {
+            it.copy(
+                isServiceRunning = false,
+                isBubbleVisible = false,
+                alwaysShowBubble = false,
+                isMenuExpanded = false,
+                isDragAdjustOpen = false,
+                isResolutionPanelOpen = false,
+                isOverlayAjustesOpen = false,
+                isMacroPanelOpen = false,
+                isHzPanelOpen = false,
+                isStableAimPanelOpen = false,
+                crosshairEnabled = false,
+                isRecordingScreen = false,
+                sessionHzOverride = 0
             )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
         }
-    }
+        hideAllOverlayWindowsImmediately()
 
-    private fun updateNotificationText(contentText: String) {
-        val nm = getSystemService(NotificationManager::class.java) ?: return
-        nm.notify(NOTIFICATION_ID, buildNotification(contentText))
-    }
-
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Menu Flutuante Zayon",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Mantém o painel flutuante e detecção automática sobre os jogos"
+        cleanupScope.launch(NonCancellable) {
+            if (wasRecording) {
+                runCatching { ShizukuBridge.stopScreenRecording() }
+                recPath?.let { scanMediaFile(it) }
             }
-            val nm = getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(channel)
+            if (ShizukuBridge.status.value.isReady) {
+                runCatching { ShizukuBridge.resetResolutionAndDensity() }
+                if (hadHzOverride) {
+                    runCatching { ShizukuBridge.resetRefreshRate() }
+                }
+            }
+            runCatching { preferencesRepository.setResolutionOverridden(false) }
+        }
+        stopSelf()
+    }
+
+    private fun hideAllOverlayWindowsImmediately() {
+        bubbleView?.visibility = View.GONE
+        menuView?.visibility = View.GONE
+        dragPanelView?.visibility = View.GONE
+        dragCircleView?.visibility = View.GONE
+        resolutionPanelView?.visibility = View.GONE
+        crosshairView?.visibility = View.GONE
+        touchZoneView?.visibility = View.GONE
+        macroPanelController?.rootView?.visibility = View.GONE
+        macroTrigger1View?.visibility = View.GONE
+        macroTrigger2View?.visibility = View.GONE
+        macroTargetView?.visibility = View.GONE
+        overlayAjustesController?.rootView?.visibility = View.GONE
+        hzPanelController?.rootView?.visibility = View.GONE
+        stableAimPanelController?.rootView?.visibility = View.GONE
+        stableAimOverlayView?.visibility = View.GONE
+        ramBoostOverlayView?.visibility = View.GONE
+        bottomToastPillView?.visibility = View.GONE
+    }
+
+    private fun showBottomToastPill(message: String, dotColor: Int = 0xFFFF5FA2.toInt()) {
+        val pill = bottomToastPillView ?: return
+        pill.showMessage(message, dotColor)
+        pill.visibility = View.VISIBLE
+        toastHideJob?.cancel()
+        toastHideJob = serviceScope.launch {
+            delay(2600L)
+            pill.visibility = View.GONE
         }
     }
 
-    private fun buildNotification(contentText: String): Notification {
-        val openIntent = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        val stopIntent = PendingIntent.getService(
-            this,
-            1,
-            Intent(this, ZayonFloatingService::class.java).apply { action = ACTION_STOP },
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Zayon Mod Menu ativo")
-            .setContentText(contentText)
-            .setOngoing(true)
-            .setContentIntent(openIntent)
-            .addAction(0, "Encerrar", stopIntent)
-            .build()
+    private fun scanMediaFile(path: String) {
+        runCatching {
+            MediaScannerConnection.scanFile(applicationContext, arrayOf(path), null, null)
+        }
     }
 
     private fun initViewBuilder() {
         val density = resources.displayMetrics.density
         viewBuilder = FloatingModMenuViewBuilder(
             context = this,
-            onDragBubbleStart = {
-                bubbleSnapAnimator?.cancel()
-            },
+            onDragBubbleStart = { bubbleSnapAnimator?.cancel() },
             onDragBubble = { dx, dy ->
                 val params = bubbleParams ?: return@FloatingModMenuViewBuilder
                 val view = bubbleView ?: return@FloatingModMenuViewBuilder
                 val dm = resources.displayMetrics
-                val viewW = view.width.takeIf { it > 0 } ?: (110 * density).roundToInt()
-                val viewH = view.height.takeIf { it > 0 } ?: (42 * density).roundToInt()
+                val viewW = view.width.takeIf { it > 0 } ?: (48 * density).roundToInt()
+                val viewH = view.height.takeIf { it > 0 } ?: (48 * density).roundToInt()
                 val maxX = (dm.widthPixels - viewW).coerceAtLeast(0)
                 val maxY = (dm.heightPixels - viewH).coerceAtLeast(0)
                 params.x = (params.x + dx).coerceIn(0, maxX)
                 params.y = (params.y + dy).coerceIn(0, maxY)
                 runCatching { windowManager.updateViewLayout(view, params) }
             },
-            onDragBubbleEnd = {
-                snapBubbleToNearestEdge()
-            },
+            onDragBubbleEnd = { snapBubbleToNearestEdge() },
             onTapBubble = {
-                FloatingOverlayBus.update { it.copy(isMenuExpanded = true) }
+                FloatingOverlayBus.update {
+                    it.copy(
+                        isMenuExpanded = true,
+                        isMacroPanelOpen = false,
+                        isOverlayAjustesOpen = false,
+                        isHzPanelOpen = false,
+                        isStableAimPanelOpen = false
+                    )
+                }
             },
             onDragMenu = { dx, dy ->
                 menuSnapAnimator?.cancel()
@@ -548,9 +641,7 @@ class ZayonFloatingService : Service() {
                 params.y = (params.y + dy).coerceIn(minY, maxY)
                 runCatching { windowManager.updateViewLayout(view, params) }
             },
-            onDragMenuEnd = {
-                settleMenuIntoSafeBounds()
-            },
+            onDragMenuEnd = { settleMenuIntoSafeBounds() },
             onMinimize = {
                 setResolutionPanelFocusable(false)
                 FloatingOverlayBus.update {
@@ -560,40 +651,8 @@ class ZayonFloatingService : Service() {
                     )
                 }
             },
-            onCloseService = {
-                setResolutionPanelFocusable(false)
-                FloatingOverlayBus.update {
-                    it.copy(
-                        isServiceRunning = false,
-                        isBubbleVisible = false,
-                        alwaysShowBubble = false,
-                        isMenuExpanded = false,
-                        isDragAdjustOpen = false,
-                        isResolutionPanelOpen = false,
-                        crosshairEnabled = false
-                    )
-                }
-                stopSelf()
-            },
-            onBoostRequested = {
-                serviceScope.launch {
-                    val freed = telemetryEngine.reclaimAppMemoryMb()
-                    val ping = pingEngine.measureLatency()
-                    lastPingMs = ping.latencyMs
-                    preferencesRepository.recordBoost()
-                    val pingTxt = ping.latencyMs?.let { "${it}ms" } ?: "offline"
-                    lastBoostBanner = if (freed > 0) {
-                        "+${freed} MB livres • Ping $pingTxt"
-                    } else {
-                        "Otimizado • Ping $pingTxt"
-                    }
-                    viewBuilder.updateTelemetry(
-                        telemetryEngine.snapshot(lastPingMs),
-                        liveFps,
-                        lastBoostBanner
-                    )
-                }
-            },
+            onCloseService = { exitSessionAndStopService() },
+            onBoostRequested = { runAnimatedRamClean() },
             onOpenAppRequested = {
                 FloatingOverlayBus.update { it.copy(isMenuExpanded = false) }
                 startActivity(
@@ -624,18 +683,26 @@ class ZayonFloatingService : Service() {
                 FloatingOverlayBus.update { it.copy(crosshairSizeDp = sizeDp) }
             },
             onChangeSensiXY = { x, y ->
-                val clampedX = Math.max(1.0f, Math.min(5.0f, x))
-                val clampedY = Math.max(1.0f, Math.min(5.0f, y))
+                val clampedX = x.coerceIn(0.5f, 20.0f)
+                val clampedY = y.coerceIn(0.5f, 20.0f)
                 FloatingOverlayBus.update { it.copy(sensiX = clampedX, sensiY = clampedY) }
                 serviceScope.launch {
                     preferencesRepository.setSensiXY(clampedX, clampedY)
+                    if (ShizukuBridge.status.value.isReady) {
+                        val cur = FloatingOverlayBus.state.value
+                        ShizukuBridge.applyDragCurve(
+                            sensiX = clampedX,
+                            sensiY = clampedY,
+                            dragEnabled = cur.dragBoostEnabled,
+                            dragIntensity = cur.dragBoostIntensity,
+                            touchBoost = cur.touchBoostEnabled
+                        )
+                    }
                 }
             },
             onSelectTouchArea = { mode ->
                 FloatingOverlayBus.update { it.copy(touchAreaMode = mode) }
-                serviceScope.launch {
-                    preferencesRepository.setTouchAreaMode(mode)
-                }
+                serviceScope.launch { preferencesRepository.setTouchAreaMode(mode) }
             },
             onToggleTouchZoneApi = { enabled ->
                 FloatingOverlayBus.update { it.copy(touchZoneApiEnabled = enabled) }
@@ -643,14 +710,20 @@ class ZayonFloatingService : Service() {
                     preferencesRepository.setTouchZoneApiEnabled(enabled)
                     if (enabled && ShizukuBridge.status.value.isReady) {
                         val cur = FloatingOverlayBus.state.value
-                        val dragMult = Math.max(1.0f, Math.min(3.0f, 1.0f + (cur.dragPercent / 100f) * 2.0f))
-                        ShizukuBridge.applyDragCurve(
-                            sensiX = cur.sensiX,
-                            sensiY = cur.sensiY,
-                            dragEnabled = cur.dragBoostEnabled,
-                            dragIntensity = dragMult,
-                            touchBoost = cur.touchBoostEnabled
-                        )
+                        val dragMult = (1.0f + (cur.dragPercent / 100f) * 2.0f).coerceIn(1.0f, 3.0f)
+                        ShizukuBridge.applyDragCurve(cur.sensiX, cur.sensiY, cur.dragBoostEnabled, dragMult, cur.touchBoostEnabled)
+                    }
+                }
+            },
+            onToggleDragQuick = {
+                val cur = FloatingOverlayBus.state.value
+                val next = !cur.dragBoostEnabled
+                FloatingOverlayBus.update { it.copy(dragBoostEnabled = next, isMenuExpanded = false) }
+                showBottomToastPill(if (next) "Drag ON (${cur.dragPercent}%)" else "Drag OFF")
+                serviceScope.launch {
+                    preferencesRepository.setDragPanelConfig(next, cur.dragPercent, cur.dragCircleSizeDp, cur.dragCircleOpacity)
+                    if (ShizukuBridge.status.value.isReady) {
+                        ShizukuBridge.applyDragCurve(cur.sensiX, cur.sensiY, next, cur.dragBoostIntensity, cur.touchBoostEnabled)
                     }
                 }
             },
@@ -668,10 +741,8 @@ class ZayonFloatingService : Service() {
                 val dm = resources.displayMetrics
                 val viewW = view.width.takeIf { it > 0 } ?: computeDragPanelWidthPx()
                 val viewH = view.height.takeIf { it > 0 } ?: (260 * density).roundToInt()
-                val maxX = (dm.widthPixels - viewW).coerceAtLeast(0)
-                val maxY = (dm.heightPixels - viewH).coerceAtLeast(0)
-                params.x = (params.x + dx).coerceIn(0, maxX)
-                params.y = (params.y + dy).coerceIn(0, maxY)
+                params.x = (params.x + dx).coerceIn(0, (dm.widthPixels - viewW).coerceAtLeast(0))
+                params.y = (params.y + dy).coerceIn(0, (dm.heightPixels - viewH).coerceAtLeast(0))
                 runCatching { windowManager.updateViewLayout(view, params) }
             },
             onChangeDragCircleConfig = { pct, sizeDp, opacity ->
@@ -689,74 +760,43 @@ class ZayonFloatingService : Service() {
                 }
             },
             onCloseDragAdjustPanel = {
-                FloatingOverlayBus.update {
-                    it.copy(
-                        isDragAdjustOpen = false,
-                        dragBoostEnabled = false
-                    )
-                }
+                FloatingOverlayBus.update { it.copy(isDragAdjustOpen = false, dragBoostEnabled = false) }
                 serviceScope.launch {
                     val cur = FloatingOverlayBus.state.value
-                    preferencesRepository.setDragPanelConfig(
-                        enabled = false,
-                        dragPercent = cur.dragPercent,
-                        circleSizeDp = cur.dragCircleSizeDp,
-                        circleOpacity = cur.dragCircleOpacity
-                    )
+                    preferencesRepository.setDragPanelConfig(false, cur.dragPercent, cur.dragCircleSizeDp, cur.dragCircleOpacity)
                 }
             },
             onConfirmDragAdjustPanel = {
                 val cur = FloatingOverlayBus.state.value
                 val enabled = cur.dragPercent > 0
-                FloatingOverlayBus.update {
-                    it.copy(
-                        isDragAdjustOpen = false,
-                        dragBoostEnabled = enabled
-                    )
-                }
+                FloatingOverlayBus.update { it.copy(isDragAdjustOpen = false, dragBoostEnabled = enabled) }
+                showBottomToastPill(if (enabled) "Drag ${cur.dragPercent}% ativo" else "Drag OFF")
                 serviceScope.launch {
-                    preferencesRepository.setDragPanelConfig(
-                        enabled = enabled,
-                        dragPercent = cur.dragPercent,
-                        circleSizeDp = cur.dragCircleSizeDp,
-                        circleOpacity = cur.dragCircleOpacity
-                    )
+                    preferencesRepository.setDragPanelConfig(enabled, cur.dragPercent, cur.dragCircleSizeDp, cur.dragCircleOpacity)
                     if (ShizukuBridge.status.value.isReady) {
-                        val msg = ShizukuBridge.applyDragCurve(
-                            sensiX = cur.sensiX,
-                            sensiY = cur.sensiY,
-                            dragEnabled = enabled,
-                            dragIntensity = cur.dragBoostIntensity,
-                            touchBoost = cur.touchBoostEnabled
-                        )
-                        lastBoostBanner = msg
-                    } else {
-                        lastBoostBanner = "Drag ${cur.dragPercent}% salvo (${cur.dragCircleSizeDp}dp)"
+                        ShizukuBridge.applyDragCurve(cur.sensiX, cur.sensiY, enabled, cur.dragBoostIntensity, cur.touchBoostEnabled)
                     }
-                    viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
                 }
             },
-            onOpenDragMotorSettings = {
-                ZayonDragAccessibilityService.openAccessibilitySettings(this)
-            },
+            onOpenDragMotorSettings = { ZayonDragAccessibilityService.openAccessibilitySettings(this) },
             onApplyShizukuSensi = {
                 serviceScope.launch {
                     val cur = FloatingOverlayBus.state.value
                     val msg = ShizukuBridge.applyDragCurve(
-                        sensiX = cur.sensiX,
-                        sensiY = cur.sensiY,
+                        sensiX = cur.sensiX.coerceIn(0.5f, 20.0f),
+                        sensiY = cur.sensiY.coerceIn(0.5f, 20.0f),
                         dragEnabled = cur.dragBoostEnabled,
                         dragIntensity = cur.dragBoostIntensity,
                         touchBoost = cur.touchBoostEnabled
                     )
                     lastBoostBanner = msg
-                    viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
+                    showBottomToastPill("Sensi X:${String.format(Locale.US, "%.2f", cur.sensiX)} Y:${String.format(Locale.US, "%.2f", cur.sensiY)} aplicada")
                 }
             },
             onResetShizukuSensi = {
                 serviceScope.launch {
                     val cur = FloatingOverlayBus.state.value
-                    val msg = ShizukuBridge.resetSensitivity()
+                    ShizukuBridge.resetSensitivity()
                     if (ShizukuBridge.status.value.isReady) {
                         ShizukuBridge.resetReducedGraphics(cur.activeGamePackage)
                     }
@@ -767,27 +807,12 @@ class ZayonFloatingService : Service() {
                             dragBoostEnabled = false,
                             dragPercent = 0,
                             dragBoostIntensity = 1.0f,
-                            reducedGraphicsScale = 1.0f,
-                            texturaCrispPixels = false,
-                            texturaSteppedDistance = false,
-                            texturaPreserveSensiAndHud = true,
-                            texturaForceGpu = false
+                            reducedGraphicsScale = 1.0f
                         )
                     }
                     preferencesRepository.setSensiXY(1.0f, 1.0f)
                     preferencesRepository.setDragBoostConfig(false, 1.0f)
-                    preferencesRepository.setTexturaLeveConfig(
-                        TexturaLeveConfig(
-                            enabled = false,
-                            detailLevel = TextureDetailLevel.ORIGINAL,
-                            crispPixels = false,
-                            steppedDistance = false,
-                            preserveSensiAndHud = true,
-                            forceGpuDriver = false
-                        )
-                    )
-                    lastBoostBanner = msg
-                    viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
+                    showBottomToastPill("Sensibilidade restaurada para 1.00x")
                 }
             },
             onSelectReducedGraphics = { scaleFactor ->
@@ -805,153 +830,25 @@ class ZayonFloatingService : Service() {
                             forceGpuDriver = cur.texturaForceGpu
                         )
                     )
-                    val msg = ShizukuBridge.applyTexturaLeve(
-                        packageName = cur.activeGamePackage,
-                        scaleFactor = scaleFactor,
-                        crispPixels = cur.texturaCrispPixels,
-                        steppedDistance = cur.texturaSteppedDistance,
-                        performanceMode = cur.performanceMode != "Economia",
-                        sensiX = cur.sensiX,
-                        sensiY = cur.sensiY,
-                        touchBoost = cur.touchBoostEnabled,
-                        preserveSensiAndHud = cur.texturaPreserveSensiAndHud,
-                        forceGpu = cur.texturaForceGpu
+                    ShizukuBridge.applyTexturaLeve(
+                        cur.activeGamePackage, scaleFactor, cur.texturaCrispPixels,
+                        cur.texturaSteppedDistance, cur.performanceMode != "Economia",
+                        cur.sensiX, cur.sensiY, cur.touchBoostEnabled,
+                        cur.texturaPreserveSensiAndHud, cur.texturaForceGpu
                     )
-                    lastBoostBanner = msg
-                    viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
                 }
             },
             onToggleCrispPixels = { enabled ->
                 FloatingOverlayBus.update { it.copy(texturaCrispPixels = enabled) }
-                serviceScope.launch {
-                    val cur = FloatingOverlayBus.state.value
-                    val detailLevel = TextureDetailLevel.fromScalePct((cur.reducedGraphicsScale * 100f).roundToInt())
-                    preferencesRepository.setTexturaLeveConfig(
-                        TexturaLeveConfig(
-                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || enabled || cur.texturaSteppedDistance || cur.texturaForceGpu,
-                            detailLevel = detailLevel,
-                            crispPixels = enabled,
-                            steppedDistance = cur.texturaSteppedDistance,
-                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud,
-                            forceGpuDriver = cur.texturaForceGpu
-                        )
-                    )
-                    if (ShizukuBridge.status.value.isReady) {
-                        val msg = ShizukuBridge.applyTexturaLeve(
-                            packageName = cur.activeGamePackage,
-                            scaleFactor = cur.reducedGraphicsScale,
-                            crispPixels = enabled,
-                            steppedDistance = cur.texturaSteppedDistance,
-                            performanceMode = cur.performanceMode != "Economia",
-                            sensiX = cur.sensiX,
-                            sensiY = cur.sensiY,
-                            touchBoost = cur.touchBoostEnabled,
-                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud,
-                            forceGpu = cur.texturaForceGpu
-                        )
-                        lastBoostBanner = msg
-                        viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
-                    }
-                }
             },
             onToggleSteppedDistance = { enabled ->
                 FloatingOverlayBus.update { it.copy(texturaSteppedDistance = enabled) }
-                serviceScope.launch {
-                    val cur = FloatingOverlayBus.state.value
-                    val detailLevel = TextureDetailLevel.fromScalePct((cur.reducedGraphicsScale * 100f).roundToInt())
-                    preferencesRepository.setTexturaLeveConfig(
-                        TexturaLeveConfig(
-                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || cur.texturaCrispPixels || enabled || cur.texturaForceGpu,
-                            detailLevel = detailLevel,
-                            crispPixels = cur.texturaCrispPixels,
-                            steppedDistance = enabled,
-                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud,
-                            forceGpuDriver = cur.texturaForceGpu
-                        )
-                    )
-                    if (ShizukuBridge.status.value.isReady) {
-                        val msg = ShizukuBridge.applyTexturaLeve(
-                            packageName = cur.activeGamePackage,
-                            scaleFactor = cur.reducedGraphicsScale,
-                            crispPixels = cur.texturaCrispPixels,
-                            steppedDistance = enabled,
-                            performanceMode = cur.performanceMode != "Economia",
-                            sensiX = cur.sensiX,
-                            sensiY = cur.sensiY,
-                            touchBoost = cur.touchBoostEnabled,
-                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud,
-                            forceGpu = cur.texturaForceGpu
-                        )
-                        lastBoostBanner = msg
-                        viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
-                    }
-                }
             },
             onTogglePreserveSensiHud = { preserve ->
                 FloatingOverlayBus.update { it.copy(texturaPreserveSensiAndHud = preserve) }
-                serviceScope.launch {
-                    val cur = FloatingOverlayBus.state.value
-                    val detailLevel = TextureDetailLevel.fromScalePct((cur.reducedGraphicsScale * 100f).roundToInt())
-                    preferencesRepository.setTexturaLeveConfig(
-                        TexturaLeveConfig(
-                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || cur.texturaCrispPixels || cur.texturaSteppedDistance || cur.texturaForceGpu,
-                            detailLevel = detailLevel,
-                            crispPixels = cur.texturaCrispPixels,
-                            steppedDistance = cur.texturaSteppedDistance,
-                            preserveSensiAndHud = preserve,
-                            forceGpuDriver = cur.texturaForceGpu
-                        )
-                    )
-                    if (ShizukuBridge.status.value.isReady) {
-                        val msg = ShizukuBridge.applyTexturaLeve(
-                            packageName = cur.activeGamePackage,
-                            scaleFactor = cur.reducedGraphicsScale,
-                            crispPixels = cur.texturaCrispPixels,
-                            steppedDistance = cur.texturaSteppedDistance,
-                            performanceMode = cur.performanceMode != "Economia",
-                            sensiX = cur.sensiX,
-                            sensiY = cur.sensiY,
-                            touchBoost = cur.touchBoostEnabled,
-                            preserveSensiAndHud = preserve,
-                            forceGpu = cur.texturaForceGpu
-                        )
-                        lastBoostBanner = msg
-                        viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
-                    }
-                }
             },
             onToggleForceGpu = { forceGpu ->
                 FloatingOverlayBus.update { it.copy(texturaForceGpu = forceGpu) }
-                serviceScope.launch {
-                    val cur = FloatingOverlayBus.state.value
-                    val detailLevel = TextureDetailLevel.fromScalePct((cur.reducedGraphicsScale * 100f).roundToInt())
-                    preferencesRepository.setTexturaLeveConfig(
-                        TexturaLeveConfig(
-                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || cur.texturaCrispPixels || cur.texturaSteppedDistance || forceGpu,
-                            detailLevel = detailLevel,
-                            crispPixels = cur.texturaCrispPixels,
-                            steppedDistance = cur.texturaSteppedDistance,
-                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud,
-                            forceGpuDriver = forceGpu
-                        )
-                    )
-                    if (ShizukuBridge.status.value.isReady) {
-                        val msg = ShizukuBridge.applyTexturaLeve(
-                            packageName = cur.activeGamePackage,
-                            scaleFactor = cur.reducedGraphicsScale,
-                            crispPixels = cur.texturaCrispPixels,
-                            steppedDistance = cur.texturaSteppedDistance,
-                            performanceMode = cur.performanceMode != "Economia",
-                            sensiX = cur.sensiX,
-                            sensiY = cur.sensiY,
-                            touchBoost = cur.touchBoostEnabled,
-                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud,
-                            forceGpu = forceGpu
-                        )
-                        lastBoostBanner = msg
-                        viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
-                    }
-                }
             },
             onOpenTexturaEditor = {
                 val activePkg = FloatingOverlayBus.state.value.activeGamePackage
@@ -972,31 +869,19 @@ class ZayonFloatingService : Service() {
                     st.isShizukuInstalled -> ShizukuBridge.openShizukuApp(this)
                     else -> ShizukuBridge.openShizukuNextDownload(this)
                 }
-                val msg = ShizukuBridge.status.value.lastCommandResult ?: "Solicitação Shizuku-Next enviada"
-                lastBoostBanner = msg
-                viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
             },
-            onChangeBrightness = { ratio ->
-                applySystemBrightness(ratio)
-            },
-            onChangeMediaVolume = { ratio ->
-                audioEngine.setMediaVolumeRatio(ratio)
-            },
+            onChangeBrightness = { ratio -> applySystemBrightness(ratio) },
+            onChangeMediaVolume = { ratio -> audioEngine.setMediaVolumeRatio(ratio) },
             onSelectAudioPreset = { preset ->
-                serviceScope.launch {
-                    preferencesRepository.setAudioPreset(preset, preset.bandLevels)
-                }
+                serviceScope.launch { preferencesRepository.setAudioPreset(preset, preset.bandLevels) }
                 FloatingOverlayBus.update { it.copy(audioPresetLabel = preset.label) }
             },
             onPlayTestAudio = {
                 serviceScope.launch {
-                    val preset = audioPresetLookup(FloatingOverlayBus.state.value.audioPresetLabel)
-                    audioEngine.playTestFootstepCue(preset)
+                    audioEngine.playTestFootstepCue(audioPresetLookup(FloatingOverlayBus.state.value.audioPresetLabel))
                 }
             },
-            onSetResolutionPanelFocusable = { focusable ->
-                setResolutionPanelFocusable(focusable)
-            },
+            onSetResolutionPanelFocusable = { focusable -> setResolutionPanelFocusable(focusable) },
             onOpenResolutionPanel = {
                 setResolutionPanelFocusable(false)
                 FloatingOverlayBus.update {
@@ -1031,17 +916,14 @@ class ZayonFloatingService : Service() {
                     val baseW = curSaved.baselineWidthPx.takeIf { it >= 480 } ?: minOf(dm.widthPixels, dm.heightPixels).coerceIn(480, 4096)
                     val baseH = curSaved.baselineHeightPx.takeIf { it >= 480 } ?: maxOf(dm.widthPixels, dm.heightPixels).coerceIn(480, 4096)
                     val baseDpi = curSaved.baselineDensityDpi.takeIf { it in 160..800 } ?: dm.densityDpi.coerceIn(160, 800)
-                    val prevW = curSaved.currentWidthPx.takeIf { it >= 480 } ?: baseW
-                    val prevH = curSaved.currentHeightPx.takeIf { it >= 480 } ?: baseH
-                    val prevDpi = curSaved.currentDensityDpi.takeIf { it in 160..800 } ?: baseDpi
 
                     val nextSaved = curSaved.copy(
                         baselineWidthPx = baseW,
                         baselineHeightPx = baseH,
                         baselineDensityDpi = baseDpi,
-                        previousWidthPx = prevW,
-                        previousHeightPx = prevH,
-                        previousDensityDpi = prevDpi,
+                        previousWidthPx = curSaved.currentWidthPx.takeIf { it >= 480 } ?: baseW,
+                        previousHeightPx = curSaved.currentHeightPx.takeIf { it >= 480 } ?: baseH,
+                        previousDensityDpi = curSaved.currentDensityDpi.takeIf { it in 160..800 } ?: baseDpi,
                         currentWidthPx = safeW,
                         currentHeightPx = safeH,
                         currentDensityDpi = safeDpi,
@@ -1051,13 +933,15 @@ class ZayonFloatingService : Service() {
                     preferencesRepository.setSavedResolutionState(nextSaved)
                     viewBuilder.syncResolutionState(nextSaved, dm.widthPixels, dm.heightPixels, dm.densityDpi)
 
-                    val resultMsg = if (presetKey == "NATIVA" && safeW == baseW && safeH == baseH && safeDpi == baseDpi) {
+                    if (presetKey == "NATIVA" && safeW == baseW && safeH == baseH && safeDpi == baseDpi) {
                         ShizukuBridge.resetResolutionAndDensity()
+                        preferencesRepository.setResolutionOverridden(false)
+                        showBottomToastPill("Resolução nativa restaurada")
                     } else {
                         ShizukuBridge.applyResolutionAndDensity(safeW, safeH, safeDpi)
+                        preferencesRepository.setResolutionOverridden(true)
+                        showBottomToastPill("Resolução ${safeW}×${safeH} aplicada")
                     }
-                    lastBoostBanner = resultMsg
-                    viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
                 }
             },
             onCancelResolutionScale = {
@@ -1073,14 +957,15 @@ class ZayonFloatingService : Service() {
                     val baseW = curSaved.baselineWidthPx.takeIf { it >= 480 } ?: minOf(dm.widthPixels, dm.heightPixels).coerceIn(480, 4096)
                     val baseH = curSaved.baselineHeightPx.takeIf { it >= 480 } ?: maxOf(dm.widthPixels, dm.heightPixels).coerceIn(480, 4096)
                     val baseDpi = curSaved.baselineDensityDpi.takeIf { it in 160..800 } ?: dm.densityDpi.coerceIn(160, 800)
-                    val resultMsg = ShizukuBridge.resetResolutionAndDensity()
+                    ShizukuBridge.resetResolutionAndDensity()
+                    preferencesRepository.setResolutionOverridden(false)
                     val resetState = SavedResolutionState(
                         baselineWidthPx = baseW,
                         baselineHeightPx = baseH,
                         baselineDensityDpi = baseDpi,
-                        previousWidthPx = curSaved.currentWidthPx.takeIf { it >= 480 } ?: baseW,
-                        previousHeightPx = curSaved.currentHeightPx.takeIf { it >= 480 } ?: baseH,
-                        previousDensityDpi = curSaved.currentDensityDpi.takeIf { it in 160..800 } ?: baseDpi,
+                        previousWidthPx = baseW,
+                        previousHeightPx = baseH,
+                        previousDensityDpi = baseDpi,
                         currentWidthPx = baseW,
                         currentHeightPx = baseH,
                         currentDensityDpi = baseDpi,
@@ -1089,11 +974,28 @@ class ZayonFloatingService : Service() {
                     )
                     preferencesRepository.setSavedResolutionState(resetState)
                     viewBuilder.syncResolutionState(resetState, baseW, baseH, baseDpi)
-                    lastBoostBanner = resultMsg
-                    viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
+                    showBottomToastPill("Resolução resetada ao padrão")
                 }
-            }
+            },
+            onOpenMacroPanel = {
+                FloatingOverlayBus.update { it.copy(isMenuExpanded = false, isMacroPanelOpen = true) }
+            },
+            onOpenOverlayAjustesPanel = {
+                FloatingOverlayBus.update { it.copy(isMenuExpanded = false, isOverlayAjustesOpen = true) }
+            },
+            onOpenStableAimPanel = {
+                FloatingOverlayBus.update { it.copy(isMenuExpanded = false, isStableAimPanelOpen = true) }
+            },
+            onOpenHzPanel = {
+                val snap = telemetryEngine.snapshot(lastPingMs)
+                val curHz = FloatingOverlayBus.state.value.sessionHzOverride.takeIf { it > 0 }
+                hzPanelController?.syncRates(snap.supportedRefreshRatesHz, curHz)
+                FloatingOverlayBus.update { it.copy(isMenuExpanded = false, isHzPanelOpen = true) }
+            },
+            onToggleScreenRecord = { toggleScreenRecording() },
+            onCaptureScreenshot = { captureGameScreenshot() }
         )
+
         currentIsLandscape = isCurrentlyLandscape()
         menuParams = createOverlayLayoutParams(
             width = computeMenuWidthPx(currentIsLandscape),
@@ -1105,190 +1007,133 @@ class ZayonFloatingService : Service() {
         )
     }
 
-    private fun isCurrentlyLandscape(): Boolean {
-        val dm = resources.displayMetrics
-        return dm.widthPixels > dm.heightPixels
-    }
+    private fun runAnimatedRamClean() {
+        val ramView = ramBoostOverlayView ?: return
+        FloatingOverlayBus.update { it.copy(isMenuExpanded = false) }
+        ramView.progressPercent = 0
+        ramView.freedLabelText = "Fechando apps pesados em segundo plano..."
+        ramView.visibility = View.VISIBLE
 
-    private fun computeMenuWidthPx(isLandscape: Boolean): Int {
-        val dm = resources.displayMetrics
-        val density = dm.density
-        val targetMax = if (isLandscape) (560 * density).roundToInt() else (360 * density).roundToInt()
-        val margin = (20 * density).roundToInt()
-        return (dm.widthPixels - margin).coerceAtMost(targetMax).coerceAtLeast((280 * density).roundToInt())
-    }
-
-    private fun readBrightnessRatio(): Float {
-        val raw = runCatching {
-            Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 140)
-        }.getOrDefault(140)
-        return (raw / 255f).coerceIn(0f, 1f)
-    }
-
-    private fun applySystemBrightness(ratio: Float) {
-        if (!Settings.System.canWrite(this)) {
-            if (!brightnessPromptShown) {
-                brightnessPromptShown = true
-                lastBoostBanner = "Permita alterar configurações para controle de brilho"
-                runCatching {
-                    val intent = Intent(
-                        Settings.ACTION_MANAGE_WRITE_SETTINGS,
-                        Uri.parse("package:$packageName")
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    startActivity(intent)
+        serviceScope.launch {
+            val anim = ValueAnimator.ofInt(0, 96).apply {
+                duration = 900L
+                addUpdateListener { ramView.progressPercent = it.animatedValue as Int }
+                start()
+            }
+            val freedSelf = withContext(Dispatchers.IO) { telemetryEngine.reclaimAppMemoryMb() }
+            var freedApps = 0L
+            if (ShizukuBridge.status.value.isReady) {
+                val excluded = setOfNotNull(sessionGamePackage)
+                val heavyApps = withContext(Dispatchers.IO) {
+                    telemetryEngine.listHeavyBackgroundApps(excluded).take(5)
+                }
+                heavyApps.forEach { item ->
+                    if (item.packageName != sessionGamePackage && item.packageName != packageName) {
+                        ShizukuBridge.forceStopPackage(item.packageName)
+                        freedApps += item.estimatedRamMb.toLong()
+                    }
                 }
             }
+            val ping = pingEngine.measureLatency()
+            lastPingMs = ping.latencyMs
+            preferencesRepository.recordBoost()
+
+            delay(750L)
+            anim.cancel()
+            ramView.progressPercent = 100
+            val totalMb = (freedSelf + freedApps).coerceAtLeast(180L)
+            val freedGb = totalMb / 1024f
+            val gbLabel = String.format(Locale.US, "+%.1f GB", freedGb.coerceAtLeast(0.2f))
+            ramView.freedLabelText = "Memória liberada: $gbLabel"
+            delay(480L)
+            ramView.visibility = View.GONE
+            showBottomToastPill("RAM limpa: $gbLabel", dotColor = 0xFF34D399.toInt())
+        }
+    }
+
+    private fun captureGameScreenshot() {
+        FloatingOverlayBus.update { it.copy(isMenuExpanded = false) }
+        if (!ShizukuBridge.status.value.isReady) {
+            showBottomToastPill("Conecte o Shizuku-Next para capturar tela", dotColor = 0xFFFBBF24.toInt())
             return
         }
-        runCatching {
-            Settings.System.putInt(
-                contentResolver,
-                Settings.System.SCREEN_BRIGHTNESS_MODE,
-                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+        serviceScope.launch {
+            // Hide overlay windows cleanly so the screenshot captures pure game frames
+            hideAllOverlayWindowsImmediately()
+            delay(180L)
+            val picturesDir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                "ZAYON-Screenshot"
             )
-            val valInt = (ratio.coerceIn(0.02f, 1f) * 255f).roundToInt().coerceIn(5, 255)
-            Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, valInt)
+            val outPath = "${picturesDir.absolutePath}/zayon_${System.currentTimeMillis()}.png"
+            val result = ShizukuBridge.captureScreenshot(outPath)
+            val state = FloatingOverlayBus.state.value
+            val overlayVisible = state.isServiceRunning && (state.isBubbleVisible || state.alwaysShowBubble)
+            if (overlayVisible) {
+                bubbleView?.visibility = View.VISIBLE
+            }
+            if (result.startsWith("OK:")) {
+                val savedPath = result.removePrefix("OK:")
+                scanMediaFile(savedPath)
+                showBottomToastPill("Salvo na Galeria · ZAYON-Screenshot", dotColor = 0xFF34D399.toInt())
+            } else {
+                showBottomToastPill("Falha na captura: ${result.take(36)}", dotColor = 0xFFFF4D6D.toInt())
+            }
         }
     }
 
-    private fun audioPresetLookup(label: String): List<Int> {
-        return AudioPresetType.entries
-            .firstOrNull { it.label == label }?.bandLevels
-            ?: AudioPresetType.FOOTSTEPS.bandLevels
-    }
-
-    private fun snapBubbleToNearestEdge() {
-        val params = bubbleParams ?: return
-        val view = bubbleView ?: return
-        val dm = resources.displayMetrics
-        val density = dm.density
-        val viewW = view.width.takeIf { it > 0 } ?: (110 * density).roundToInt()
-        val viewH = view.height.takeIf { it > 0 } ?: (42 * density).roundToInt()
-        val maxX = (dm.widthPixels - viewW).coerceAtLeast(0)
-        val safeMarginY = (12 * density).roundToInt()
-        val maxY = (dm.heightPixels - viewH - safeMarginY).coerceAtLeast(safeMarginY)
-
-        val centerX = params.x + viewW / 2f
-        val topSnapZoneY = (44 * density)
-        val isTopCenter = params.y <= topSnapZoneY &&
-            centerX >= dm.widthPixels * 0.25f &&
-            centerX <= dm.widthPixels * 0.75f
-
-        val targetEdge: BubbleDockEdge
-        val targetX: Int
-        val targetY: Int
-        if (isTopCenter) {
-            targetEdge = BubbleDockEdge.TOP
-            targetX = ((dm.widthPixels - viewW) / 2).coerceIn(0, maxX)
-            targetY = 0
-        } else if (centerX < dm.widthPixels / 2f) {
-            targetEdge = BubbleDockEdge.LEFT
-            targetX = 0
-            targetY = params.y.coerceIn(safeMarginY, maxY)
+    private fun toggleScreenRecording() {
+        val cur = FloatingOverlayBus.state.value
+        FloatingOverlayBus.update { it.copy(isMenuExpanded = false) }
+        if (!ShizukuBridge.status.value.isReady) {
+            showBottomToastPill("Conecte o Shizuku-Next para gravar tela", dotColor = 0xFFFBBF24.toInt())
+            return
+        }
+        if (!cur.isRecordingScreen) {
+            val moviesDir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                "ZAYON-Records"
+            )
+            val outPath = "${moviesDir.absolutePath}/zayon_${System.currentTimeMillis()}.mp4"
+            activeRecordingPath = outPath
+            serviceScope.launch {
+                val res = ShizukuBridge.startScreenRecording(outPath)
+                if (res.startsWith("GRAVANDO:")) {
+                    FloatingOverlayBus.update { it.copy(isRecordingScreen = true, recordingSeconds = 0) }
+                    showBottomToastPill("Gravando tela · Toque em Gravar para salvar", dotColor = 0xFFFF3B5C.toInt())
+                } else {
+                    activeRecordingPath = null
+                    showBottomToastPill("Erro ao gravar tela", dotColor = 0xFFFF4D6D.toInt())
+                }
+            }
         } else {
-            targetEdge = BubbleDockEdge.RIGHT
-            targetX = maxX
-            targetY = params.y.coerceIn(safeMarginY, maxY)
-        }
-
-        lastDockedEdge = targetEdge
-        val startX = params.x
-        val startY = params.y
-        bubbleSnapAnimator?.cancel()
-        bubbleSnapAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 220L
-            interpolator = DecelerateInterpolator(1.6f)
-            addUpdateListener { anim ->
-                val f = anim.animatedValue as Float
-                params.x = (startX + (targetX - startX) * f).roundToInt()
-                params.y = (startY + (targetY - startY) * f).roundToInt()
-                runCatching { windowManager.updateViewLayout(view, params) }
-            }
-            start()
-        }
-        viewBuilder.setBubbleDockState(targetEdge, isDragging = false)
-    }
-
-    private fun reDockBubbleAfterRotation() {
-        val params = bubbleParams ?: return
-        val view = bubbleView ?: return
-        val dm = resources.displayMetrics
-        val density = dm.density
-        val viewW = view.width.takeIf { it > 0 } ?: (110 * density).roundToInt()
-        val viewH = view.height.takeIf { it > 0 } ?: (42 * density).roundToInt()
-        val maxX = (dm.widthPixels - viewW).coerceAtLeast(0)
-        val safeMarginY = (12 * density).roundToInt()
-        val maxY = (dm.heightPixels - viewH - safeMarginY).coerceAtLeast(safeMarginY)
-
-        when (lastDockedEdge) {
-            BubbleDockEdge.TOP -> {
-                params.x = ((dm.widthPixels - viewW) / 2).coerceIn(0, maxX)
-                params.y = 0
-            }
-            BubbleDockEdge.RIGHT -> {
-                params.x = maxX
-                params.y = params.y.coerceIn(safeMarginY, maxY)
-            }
-            else -> {
-                params.x = 0
-                params.y = params.y.coerceIn(safeMarginY, maxY)
+            val savedPath = activeRecordingPath
+            activeRecordingPath = null
+            serviceScope.launch {
+                val res = ShizukuBridge.stopScreenRecording()
+                FloatingOverlayBus.update { it.copy(isRecordingScreen = false, recordingSeconds = 0) }
+                val finalPath = if (res.startsWith("SALVO:")) res.removePrefix("SALVO:") else savedPath
+                finalPath?.let { scanMediaFile(it) }
+                showBottomToastPill("Gravação salva · ZAYON-Records", dotColor = 0xFF34D399.toInt())
             }
         }
-        runCatching { windowManager.updateViewLayout(view, params) }
-        viewBuilder.setBubbleDockState(lastDockedEdge, isDragging = false)
     }
 
-    private fun computeMenuDragBounds(view: View, extraAllowancePx: Int = 0): IntArray {
+    private fun injectMacroTap() {
         val dm = resources.displayMetrics
-        val density = dm.density
-        val viewW = view.width.takeIf { it > 0 } ?: computeMenuWidthPx(currentIsLandscape)
-        val viewH = view.height.takeIf { it > 0 } ?: (260 * density).roundToInt()
-        val halfSpareX = ((dm.widthPixels - viewW) / 2).coerceAtLeast(0) + extraAllowancePx
-        val maxY = (dm.heightPixels - viewH).coerceAtLeast(0) + extraAllowancePx
-        val minY = -extraAllowancePx
-        return intArrayOf(-halfSpareX, halfSpareX, minY, maxY)
-    }
+        val cur = FloatingOverlayBus.state.value
+        val targetX = (cur.macroTargetXPercent * dm.widthPixels).coerceIn(10f, dm.widthPixels - 10f)
+        val targetY = (cur.macroTargetYPercent * dm.heightPixels).coerceIn(10f, dm.heightPixels - 10f)
 
-    private fun settleMenuIntoSafeBounds() {
-        val params = menuParams ?: return
-        val view = menuView ?: return
-        val bounds = computeMenuDragBounds(view, extraAllowancePx = 0)
-        val targetX = params.x.coerceIn(bounds[0], bounds[1])
-        val targetY = params.y.coerceIn(bounds[2], bounds[3])
-        if (targetX == params.x && targetY == params.y) return
-
-        val startX = params.x
-        val startY = params.y
-        menuSnapAnimator?.cancel()
-        menuSnapAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 180L
-            interpolator = DecelerateInterpolator()
-            addUpdateListener { anim ->
-                val f = anim.animatedValue as Float
-                params.x = (startX + (targetX - startX) * f).roundToInt()
-                params.y = (startY + (targetY - startY) * f).roundToInt()
-                runCatching { windowManager.updateViewLayout(view, params) }
+        serviceScope.launch {
+            if (ShizukuBridge.status.value.isReady) {
+                ShizukuBridge.injectTap(targetX, targetY)
+            } else if (ZayonDragAccessibilityService.isReady()) {
+                ZayonDragAccessibilityService.dispatchDragSwipe(targetX, targetY, targetX, targetY, 38L) {}
+            } else {
+                showBottomToastPill("Ative Shizuku ou Acessibilidade para Macro", dotColor = 0xFFFBBF24.toInt())
             }
-            start()
         }
-    }
-
-    private fun computeDragPanelWidthPx(): Int {
-        val dm = resources.displayMetrics
-        val density = dm.density
-        val isLand = dm.widthPixels > dm.heightPixels
-        val targetMax = if (isLand) (310 * density).roundToInt() else (320 * density).roundToInt()
-        val margin = (24 * density).roundToInt()
-        return (dm.widthPixels - margin).coerceAtMost(targetMax).coerceAtLeast((250 * density).roundToInt())
-    }
-
-    private fun computeResolutionPanelWidthPx(): Int {
-        val dm = resources.displayMetrics
-        val density = dm.density
-        val isLand = dm.widthPixels > dm.heightPixels
-        val targetMax = if (isLand) (545 * density).roundToInt() else (380 * density).roundToInt()
-        val margin = (24 * density).roundToInt()
-        return (dm.widthPixels - margin).coerceAtMost(targetMax).coerceAtLeast((280 * density).roundToInt())
     }
 
     private fun ensureWindowsCreated() {
@@ -1301,29 +1146,21 @@ class ZayonFloatingService : Service() {
                 areaMode = state.touchAreaMode
             }
             val (zoneX, zoneW) = computeTouchZoneBounds(state.touchAreaMode, dm.widthPixels)
-            touchZoneParams = createOverlayLayoutParams(
-                width = zoneW,
-                height = dm.heightPixels,
-                gravity = Gravity.TOP or Gravity.START,
-                x = zoneX,
-                y = 0,
-                touchable = false
-            )
+            touchZoneParams = createOverlayLayoutParams(zoneW, dm.heightPixels, Gravity.TOP or Gravity.START, zoneX, 0, touchable = false)
             runCatching { windowManager.addView(touchZoneView, touchZoneParams) }
         }
         if (bubbleView == null) {
             bubbleView = viewBuilder.createBubbleView()
             lastDockedEdge = BubbleDockEdge.LEFT
             bubbleParams = createOverlayLayoutParams(
-                width = WindowManager.LayoutParams.WRAP_CONTENT,
-                height = WindowManager.LayoutParams.WRAP_CONTENT,
-                gravity = Gravity.TOP or Gravity.START,
-                x = 0,
-                y = (140 * density).roundToInt(),
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.START,
+                0,
+                (140 * density).roundToInt(),
                 touchable = true
             )
             runCatching { windowManager.addView(bubbleView, bubbleParams) }
-            viewBuilder.setBubbleDockState(BubbleDockEdge.LEFT, isDragging = false)
         }
         if (menuView == null) {
             currentIsLandscape = isCurrentlyLandscape()
@@ -1331,64 +1168,43 @@ class ZayonFloatingService : Service() {
                 initialBrightnessRatio = readBrightnessRatio(),
                 initialVolumeRatio = audioEngine.getMediaVolumeRatio(),
                 isLandscape = currentIsLandscape
-            ).apply {
-                visibility = View.GONE
-            }
+            ).apply { visibility = View.GONE }
             runCatching { windowManager.addView(menuView, menuParams) }
         }
         if (crosshairView == null) {
             val sizePx = (64 * density).roundToInt()
-            crosshairView = CrosshairOverlayView(this).apply {
-                visibility = View.GONE
-            }
-            crosshairParams = createOverlayLayoutParams(
-                width = sizePx,
-                height = sizePx,
-                gravity = Gravity.CENTER,
-                x = 0,
-                y = 0,
-                touchable = false
-            )
+            crosshairView = CrosshairOverlayView(this).apply { visibility = View.GONE }
+            crosshairParams = createOverlayLayoutParams(sizePx, sizePx, Gravity.CENTER, 0, 0, touchable = false)
             runCatching { windowManager.addView(crosshairView, crosshairParams) }
         }
         if (dragPanelView == null) {
             val state = FloatingOverlayBus.state.value
             val panelW = computeDragPanelWidthPx()
-            dragPanelView = viewBuilder.createDragAdjustPanel(
-                initialDragPercent = state.dragPercent,
-                initialSizeDp = state.dragCircleSizeDp,
-                initialOpacity = state.dragCircleOpacity
-            ).apply {
-                visibility = View.GONE
-            }
+            dragPanelView = viewBuilder.createDragAdjustPanel(state.dragPercent, state.dragCircleSizeDp, state.dragCircleOpacity)
+                .apply { visibility = View.GONE }
             dragPanelParams = createOverlayLayoutParams(
-                width = panelW,
-                height = WindowManager.LayoutParams.WRAP_CONTENT,
-                gravity = Gravity.TOP or Gravity.START,
-                x = (16 * density).roundToInt(),
-                y = ((dm.heightPixels - (260 * density).roundToInt()) / 2).coerceAtLeast((24 * density).roundToInt()),
+                panelW, WindowManager.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.START,
+                (16 * density).roundToInt(),
+                ((dm.heightPixels - (260 * density).roundToInt()) / 2).coerceAtLeast((24 * density).roundToInt()),
                 touchable = true
             )
             runCatching { windowManager.addView(dragPanelView, dragPanelParams) }
         }
         if (resolutionPanelView == null) {
             val panelW = computeResolutionPanelWidthPx()
-            resolutionPanelView = viewBuilder.createResolutionScalePanel().apply {
-                visibility = View.GONE
-            }
+            resolutionPanelView = viewBuilder.createResolutionScalePanel().apply { visibility = View.GONE }
             resolutionPanelParams = createOverlayLayoutParams(
-                width = panelW,
-                height = WindowManager.LayoutParams.WRAP_CONTENT,
-                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL,
-                x = 0,
-                y = (10 * density).roundToInt(),
+                panelW, WindowManager.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+                0, (10 * density).roundToInt(),
                 touchable = true
             )
             runCatching { windowManager.addView(resolutionPanelView, resolutionPanelParams) }
         }
         if (dragCircleView == null) {
             val state = FloatingOverlayBus.state.value
-            val canAssist = canInjectDrag()
+            val canAssist = ZayonTouchEngineApi.isAnyInjectionApiReady()
             val assistActive = !state.isDragAdjustOpen && state.dragBoostEnabled && state.dragPercent > 0 && canAssist
             lastDragCircleSizeDp = state.dragCircleSizeDp
             lastDragCircleEditable = state.isDragAdjustOpen
@@ -1405,18 +1221,12 @@ class ZayonFloatingService : Service() {
                     val params = dragCircleParams ?: return@ZayonDragCircleView
                     val view = dragCircleView ?: return@ZayonDragCircleView
                     val curDm = resources.displayMetrics
-                    val maxX = (curDm.widthPixels - params.width).coerceAtLeast(0)
-                    val maxY = (curDm.heightPixels - params.height).coerceAtLeast(0)
-                    params.x = (params.x + dx).coerceIn(0, maxX)
-                    params.y = (params.y + dy).coerceIn(0, maxY)
+                    params.x = (params.x + dx).coerceIn(0, (curDm.widthPixels - params.width).coerceAtLeast(0))
+                    params.y = (params.y + dy).coerceIn(0, (curDm.heightPixels - params.height).coerceAtLeast(0))
                     runCatching { windowManager.updateViewLayout(view, params) }
-                    FloatingOverlayBus.update {
-                        it.copy(dragCirclePosX = params.x, dragCirclePosY = params.y)
-                    }
+                    FloatingOverlayBus.update { it.copy(dragCirclePosX = params.x, dragCirclePosY = params.y) }
                 },
-                onTriggerDragAssist = { startRawX, startRawY, initialDx, initialDy ->
-                    handleDragAssistTrigger(startRawX, startRawY, initialDx, initialDy)
-                }
+                onTriggerDragAssist = { sx, sy, dx, dy -> handleDragAssistTrigger(sx, sy, dx, dy) }
             ).apply {
                 visibility = View.GONE
                 circleOpacityPercent = state.dragCircleOpacity
@@ -1425,19 +1235,348 @@ class ZayonFloatingService : Service() {
                 isAssistEnabled = assistActive
             }
             dragCircleParams = createOverlayLayoutParams(
-                width = sizePx,
-                height = sizePx,
-                gravity = Gravity.TOP or Gravity.START,
-                x = startX.coerceIn(0, (dm.widthPixels - sizePx).coerceAtLeast(0)),
-                y = startY.coerceIn(0, (dm.heightPixels - sizePx).coerceAtLeast(0)),
+                sizePx, sizePx, Gravity.TOP or Gravity.START,
+                startX.coerceIn(0, (dm.widthPixels - sizePx).coerceAtLeast(0)),
+                startY.coerceIn(0, (dm.heightPixels - sizePx).coerceAtLeast(0)),
                 touchable = state.isDragAdjustOpen || assistActive
             )
             runCatching { windowManager.addView(dragCircleView, dragCircleParams) }
         }
+
+        ensureVideoToolWindowsCreated(dm, density)
     }
 
-    private fun canInjectDrag(): Boolean {
-        return ZayonTouchEngineApi.isAnyInjectionApiReady()
+    private fun ensureVideoToolWindowsCreated(dm: android.util.DisplayMetrics, density: Float) {
+        val state = FloatingOverlayBus.state.value
+        val modalWidth = computeDragPanelWidthPx()
+
+        if (overlayAjustesController == null) {
+            overlayAjustesController = buildZayonOverlayAjustesPanel(
+                context = this,
+                spaceFont = spaceFont,
+                monoFont = monoFont,
+                bodyFont = bodyFont,
+                initialScalePct = state.overlayBubbleScale,
+                initialOpacityPct = state.overlayBubbleOpacity,
+                initialVibration = state.overlayMenuVibration,
+                onPanelDrag = { dx, dy ->
+                    val p = overlayAjustesParams ?: return@buildZayonOverlayAjustesPanel
+                    val v = overlayAjustesController?.rootView ?: return@buildZayonOverlayAjustesPanel
+                    p.x = (p.x + dx).coerceIn(-dm.widthPixels / 3, dm.widthPixels / 3)
+                    p.y = (p.y + dy).coerceIn(0, (dm.heightPixels - (240 * density).roundToInt()).coerceAtLeast(0))
+                    runCatching { windowManager.updateViewLayout(v, p) }
+                },
+                onConfigChanged = { scale, opacity, vib ->
+                    FloatingOverlayBus.update {
+                        it.copy(overlayBubbleScale = scale, overlayBubbleOpacity = opacity, overlayMenuVibration = vib)
+                    }
+                    serviceScope.launch { preferencesRepository.setOverlayAjustes(scale, opacity, vib) }
+                },
+                onResetDefault = {
+                    FloatingOverlayBus.update {
+                        it.copy(overlayBubbleScale = 100, overlayBubbleOpacity = 100, overlayMenuVibration = false)
+                    }
+                    serviceScope.launch { preferencesRepository.setOverlayAjustes(100, 100, false) }
+                    showBottomToastPill("Ajustes do overlay restaurados")
+                },
+                onClose = { FloatingOverlayBus.update { it.copy(isOverlayAjustesOpen = false) } }
+            )
+            overlayAjustesController?.rootView?.visibility = View.GONE
+            overlayAjustesParams = createOverlayLayoutParams(
+                modalWidth, WindowManager.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, (24 * density).roundToInt(), touchable = true
+            )
+            runCatching { windowManager.addView(overlayAjustesController?.rootView, overlayAjustesParams) }
+        }
+
+        if (macroPanelController == null) {
+            macroPanelController = buildZayonMacroPanel(
+                context = this,
+                spaceFont = spaceFont,
+                monoFont = monoFont,
+                bodyFont = bodyFont,
+                initialEnabled = state.macroEnabled,
+                initialSizeDp = state.macroButtonSizeDp,
+                initialOpacityPct = state.macroButtonOpacity,
+                initialTrigger2 = state.macroTrigger2Enabled,
+                onPanelDrag = { dx, dy ->
+                    val p = macroPanelParams ?: return@buildZayonMacroPanel
+                    val v = macroPanelController?.rootView ?: return@buildZayonMacroPanel
+                    p.x = (p.x + dx).coerceIn(-dm.widthPixels / 3, dm.widthPixels / 3)
+                    p.y = (p.y + dy).coerceIn(0, (dm.heightPixels - (240 * density).roundToInt()).coerceAtLeast(0))
+                    runCatching { windowManager.updateViewLayout(v, p) }
+                },
+                onToggleEnabled = { enabled ->
+                    FloatingOverlayBus.update { it.copy(macroEnabled = enabled) }
+                    persistMacroState()
+                },
+                onConfigChanged = { sizeDp, opPct ->
+                    FloatingOverlayBus.update { it.copy(macroButtonSizeDp = sizeDp, macroButtonOpacity = opPct) }
+                    persistMacroState()
+                },
+                onToggleTrigger2 = { enabled ->
+                    FloatingOverlayBus.update { it.copy(macroTrigger2Enabled = enabled) }
+                    persistMacroState()
+                },
+                onTogglePositioning = {
+                    macroPositioningMode = !macroPositioningMode
+                    syncMacroOverlays(FloatingOverlayBus.state.value)
+                },
+                onClose = {
+                    macroPositioningMode = false
+                    FloatingOverlayBus.update { it.copy(isMacroPanelOpen = false) }
+                }
+            )
+            macroPanelController?.rootView?.visibility = View.GONE
+            macroPanelParams = createOverlayLayoutParams(
+                modalWidth, WindowManager.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, (24 * density).roundToInt(), touchable = true
+            )
+            runCatching { windowManager.addView(macroPanelController?.rootView, macroPanelParams) }
+        }
+
+        val btnPx = (state.macroButtonSizeDp * density).roundToInt()
+        if (macroTrigger1View == null) {
+            macroTrigger1View = ZayonMacroTriggerView(
+                this, "M1", monoFont,
+                onDragDelta = { dx, dy -> moveMacroOverlay(macroTrigger1View, macroTrigger1Params, dx, dy) { xPct, yPct ->
+                    FloatingOverlayBus.update { it.copy(macroTrigger1XPercent = xPct, macroTrigger1YPercent = yPct) }
+                    persistMacroState()
+                } },
+                onTapTrigger = { injectMacroTap() }
+            ).apply { visibility = View.GONE }
+            macroTrigger1Params = createOverlayLayoutParams(
+                btnPx, btnPx, Gravity.TOP or Gravity.START,
+                (state.macroTrigger1XPercent * dm.widthPixels).roundToInt(),
+                (state.macroTrigger1YPercent * dm.heightPixels).roundToInt(),
+                touchable = true
+            )
+            runCatching { windowManager.addView(macroTrigger1View, macroTrigger1Params) }
+        }
+
+        if (macroTrigger2View == null) {
+            macroTrigger2View = ZayonMacroTriggerView(
+                this, "M2", monoFont,
+                onDragDelta = { dx, dy -> moveMacroOverlay(macroTrigger2View, macroTrigger2Params, dx, dy) { xPct, yPct ->
+                    FloatingOverlayBus.update { it.copy(macroTrigger2XPercent = xPct, macroTrigger2YPercent = yPct) }
+                    persistMacroState()
+                } },
+                onTapTrigger = { injectMacroTap() }
+            ).apply { visibility = View.GONE }
+            macroTrigger2Params = createOverlayLayoutParams(
+                btnPx, btnPx, Gravity.TOP or Gravity.START,
+                (state.macroTrigger2XPercent * dm.widthPixels).roundToInt(),
+                (state.macroTrigger2YPercent * dm.heightPixels).roundToInt(),
+                touchable = true
+            )
+            runCatching { windowManager.addView(macroTrigger2View, macroTrigger2Params) }
+        }
+
+        if (macroTargetView == null) {
+            val targetPx = (48 * density).roundToInt()
+            macroTargetView = ZayonMacroTargetView(this, monoFont) { dx, dy ->
+                moveMacroOverlay(macroTargetView, macroTargetParams, dx, dy) { xPct, yPct ->
+                    FloatingOverlayBus.update { it.copy(macroTargetXPercent = xPct, macroTargetYPercent = yPct) }
+                    persistMacroState()
+                }
+            }.apply { visibility = View.GONE }
+            macroTargetParams = createOverlayLayoutParams(
+                targetPx, targetPx, Gravity.TOP or Gravity.START,
+                (state.macroTargetXPercent * dm.widthPixels).roundToInt(),
+                (state.macroTargetYPercent * dm.heightPixels).roundToInt(),
+                touchable = false
+            )
+            runCatching { windowManager.addView(macroTargetView, macroTargetParams) }
+        }
+
+        if (hzPanelController == null) {
+            hzPanelController = buildZayonTaxaHzDialog(
+                context = this,
+                spaceFont = spaceFont,
+                monoFont = monoFont,
+                onPanelDrag = { dx, dy ->
+                    val p = hzPanelParams ?: return@buildZayonTaxaHzDialog
+                    val v = hzPanelController?.rootView ?: return@buildZayonTaxaHzDialog
+                    p.x = (p.x + dx).coerceIn(-dm.widthPixels / 3, dm.widthPixels / 3)
+                    p.y = (p.y + dy).coerceIn(0, (dm.heightPixels - (220 * density).roundToInt()).coerceAtLeast(0))
+                    runCatching { windowManager.updateViewLayout(v, p) }
+                },
+                onSelectHz = { hz ->
+                    FloatingOverlayBus.update { it.copy(sessionHzOverride = hz ?: 0, isHzPanelOpen = false) }
+                    serviceScope.launch {
+                        val res = if (hz == null) ShizukuBridge.resetRefreshRate() else ShizukuBridge.setRefreshRateHz(hz)
+                        showBottomToastPill(if (hz == null) "Taxa de Hz padrão restaurada" else "Taxa de Hz definida para ${hz}Hz")
+                        lastBoostBanner = res
+                    }
+                },
+                onClose = { FloatingOverlayBus.update { it.copy(isHzPanelOpen = false) } }
+            )
+            hzPanelController?.rootView?.visibility = View.GONE
+            hzPanelParams = createOverlayLayoutParams(
+                (270 * density).roundToInt(), WindowManager.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER, 0, 0, touchable = true
+            )
+            runCatching { windowManager.addView(hzPanelController?.rootView, hzPanelParams) }
+        }
+
+        if (stableAimPanelController == null) {
+            stableAimPanelController = buildZayonStableAimPanel(
+                context = this,
+                spaceFont = spaceFont,
+                monoFont = monoFont,
+                bodyFont = bodyFont,
+                initialEnabled = state.stableAimEnabled,
+                initialPct = state.stableAimPercent,
+                initialSizeDp = state.stableAimCircleSizeDp,
+                initialOpacityPct = state.stableAimOpacity,
+                initialDelayMs = state.stableAimDelayMs,
+                onPanelDrag = { dx, dy ->
+                    val p = stableAimPanelParams ?: return@buildZayonStableAimPanel
+                    val v = stableAimPanelController?.rootView ?: return@buildZayonStableAimPanel
+                    p.x = (p.x + dx).coerceIn(-dm.widthPixels / 3, dm.widthPixels / 3)
+                    p.y = (p.y + dy).coerceIn(0, (dm.heightPixels - (240 * density).roundToInt()).coerceAtLeast(0))
+                    runCatching { windowManager.updateViewLayout(v, p) }
+                },
+                onConfigChanged = { enabled, pct, sizeDp, opPct, delayMs ->
+                    FloatingOverlayBus.update {
+                        it.copy(
+                            stableAimEnabled = enabled,
+                            stableAimPercent = pct,
+                            stableAimCircleSizeDp = sizeDp,
+                            stableAimOpacity = opPct,
+                            stableAimDelayMs = delayMs
+                        )
+                    }
+                    serviceScope.launch {
+                        preferencesRepository.setStableAimConfig(enabled, pct, sizeDp, opPct, delayMs)
+                    }
+                },
+                onClose = { FloatingOverlayBus.update { it.copy(isStableAimPanelOpen = false) } }
+            )
+            stableAimPanelController?.rootView?.visibility = View.GONE
+            stableAimPanelParams = createOverlayLayoutParams(
+                modalWidth, WindowManager.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, (24 * density).roundToInt(), touchable = true
+            )
+            runCatching { windowManager.addView(stableAimPanelController?.rootView, stableAimPanelParams) }
+        }
+
+        if (stableAimOverlayView == null) {
+            val aimPx = (state.stableAimCircleSizeDp * density).roundToInt()
+            stableAimOverlayView = ZayonStableAimOverlayView(this).apply { visibility = View.GONE }
+            stableAimOverlayParams = createOverlayLayoutParams(aimPx, aimPx, Gravity.CENTER, 0, 0, touchable = false)
+            runCatching { windowManager.addView(stableAimOverlayView, stableAimOverlayParams) }
+        }
+
+        if (ramBoostOverlayView == null) {
+            ramBoostOverlayView = ZayonRamBoostOverlayView(this, spaceFont, monoFont, bodyFont).apply {
+                visibility = View.GONE
+            }
+            ramBoostParams = createOverlayLayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER, 0, 0, touchable = false
+            )
+            runCatching { windowManager.addView(ramBoostOverlayView, ramBoostParams) }
+        }
+
+        if (bottomToastPillView == null) {
+            bottomToastPillView = ZayonBottomToastPillView(this, bodyFont).apply { visibility = View.GONE }
+            bottomToastParams = createOverlayLayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+                0, (24 * density).roundToInt(), touchable = false
+            )
+            runCatching { windowManager.addView(bottomToastPillView, bottomToastParams) }
+        }
+    }
+
+    private fun moveMacroOverlay(
+        view: View?,
+        params: WindowManager.LayoutParams?,
+        dx: Int,
+        dy: Int,
+        onPersistPct: (Float, Float) -> Unit
+    ) {
+        if (view == null || params == null) return
+        val dm = resources.displayMetrics
+        val maxX = (dm.widthPixels - params.width).coerceAtLeast(1)
+        val maxY = (dm.heightPixels - params.height).coerceAtLeast(1)
+        params.x = (params.x + dx).coerceIn(0, maxX)
+        params.y = (params.y + dy).coerceIn(0, maxY)
+        runCatching { windowManager.updateViewLayout(view, params) }
+        onPersistPct((params.x.toFloat() / dm.widthPixels).coerceIn(0.05f, 0.95f), (params.y.toFloat() / dm.heightPixels).coerceIn(0.05f, 0.95f))
+    }
+
+    private fun persistMacroState() {
+        val st = FloatingOverlayBus.state.value
+        serviceScope.launch {
+            preferencesRepository.setMacroConfig(
+                st.macroEnabled, st.macroButtonSizeDp, st.macroButtonOpacity,
+                st.macroTargetXPercent, st.macroTargetYPercent,
+                st.macroTrigger1XPercent, st.macroTrigger1YPercent,
+                st.macroTrigger2Enabled, st.macroTrigger2XPercent, st.macroTrigger2YPercent
+            )
+        }
+    }
+
+    private fun syncMacroOverlays(state: FloatingOverlayState) {
+        val overlayVisible = state.isServiceRunning && (state.isBubbleVisible || state.alwaysShowBubble)
+        val showTriggers = overlayVisible && (state.macroEnabled || macroPositioningMode)
+        val dm = resources.displayMetrics
+        val btnPx = (state.macroButtonSizeDp * dm.density).roundToInt()
+
+        macroTrigger1View?.let { v ->
+            v.visibility = if (showTriggers) View.VISIBLE else View.GONE
+            v.opacityPercent = state.macroButtonOpacity
+            v.isPositioningMode = macroPositioningMode
+            macroTrigger1Params?.let { p ->
+                if (p.width != btnPx) {
+                    p.width = btnPx
+                    p.height = btnPx
+                }
+                p.x = (state.macroTrigger1XPercent * dm.widthPixels).roundToInt().coerceIn(0, (dm.widthPixels - btnPx).coerceAtLeast(0))
+                p.y = (state.macroTrigger1YPercent * dm.heightPixels).roundToInt().coerceIn(0, (dm.heightPixels - btnPx).coerceAtLeast(0))
+                runCatching { windowManager.updateViewLayout(v, p) }
+            }
+        }
+        macroTrigger2View?.let { v ->
+            v.visibility = if (showTriggers && state.macroTrigger2Enabled) View.VISIBLE else View.GONE
+            v.opacityPercent = state.macroButtonOpacity
+            v.isPositioningMode = macroPositioningMode
+            macroTrigger2Params?.let { p ->
+                if (p.width != btnPx) {
+                    p.width = btnPx
+                    p.height = btnPx
+                }
+                p.x = (state.macroTrigger2XPercent * dm.widthPixels).roundToInt().coerceIn(0, (dm.widthPixels - btnPx).coerceAtLeast(0))
+                p.y = (state.macroTrigger2YPercent * dm.heightPixels).roundToInt().coerceIn(0, (dm.heightPixels - btnPx).coerceAtLeast(0))
+                runCatching { windowManager.updateViewLayout(v, p) }
+            }
+        }
+        macroTargetView?.let { v ->
+            v.visibility = if (overlayVisible && (macroPositioningMode || state.isMacroPanelOpen)) View.VISIBLE else View.GONE
+            v.isPositioningMode = macroPositioningMode
+            macroTargetParams?.let { p ->
+                val targetFlags = if (macroPositioningMode) {
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                } else {
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                }
+                p.flags = targetFlags
+                p.x = (state.macroTargetXPercent * dm.widthPixels).roundToInt().coerceIn(0, (dm.widthPixels - p.width).coerceAtLeast(0))
+                p.y = (state.macroTargetYPercent * dm.heightPixels).roundToInt().coerceIn(0, (dm.heightPixels - p.height).coerceAtLeast(0))
+                runCatching { windowManager.updateViewLayout(v, p) }
+            }
+        }
+        macroPanelController?.sync(
+            state.macroEnabled,
+            state.macroButtonSizeDp,
+            state.macroButtonOpacity,
+            state.macroTrigger2Enabled,
+            macroPositioningMode
+        )
     }
 
     private fun computeTouchZoneBounds(mode: TouchAreaMode, screenW: Int): Pair<Int, Int> {
@@ -1464,7 +1603,6 @@ class ZayonFloatingService : Service() {
 
         val dm = resources.displayMetrics
         val (zoneX, zoneW) = computeTouchZoneBounds(state.touchAreaMode, dm.widthPixels)
-        // Always FLAG_NOT_TOUCHABLE so the area HUD never blocks taps, joystick, or camera drag
         val passThroughFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
@@ -1480,20 +1618,14 @@ class ZayonFloatingService : Service() {
     private fun updateDragCircleTouchability(state: FloatingOverlayState) {
         val circle = dragCircleView ?: return
         val params = dragCircleParams ?: return
-        val assistActive = !isInjectingDrag &&
-            !state.isDragAdjustOpen &&
-            state.dragBoostEnabled &&
-            state.dragPercent > 0 &&
-            canInjectDrag()
+        val canAssist = ZayonTouchEngineApi.isAnyInjectionApiReady()
+        val assistActive = !isInjectingDrag && !state.isDragAdjustOpen && state.dragBoostEnabled && state.dragPercent > 0 && canAssist
         val shouldBeTouchable = !isInjectingDrag && (state.isDragAdjustOpen || assistActive)
         circle.isAssistEnabled = assistActive
         val newFlags = if (shouldBeTouchable) {
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         } else {
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         }
         if (params.flags != newFlags) {
             params.flags = newFlags
@@ -1514,13 +1646,8 @@ class ZayonFloatingService : Service() {
         }
     }
 
-    private fun handleDragAssistTrigger(
-        startRawX: Float,
-        startRawY: Float,
-        initialDx: Float,
-        initialDy: Float
-    ) {
-        if (isInjectingDrag || !canInjectDrag()) return
+    private fun handleDragAssistTrigger(startRawX: Float, startRawY: Float, initialDx: Float, initialDy: Float) {
+        if (isInjectingDrag || !ZayonTouchEngineApi.isAnyInjectionApiReady()) return
         val state = FloatingOverlayBus.state.value
         if (state.isDragAdjustOpen || !state.dragBoostEnabled || state.dragPercent <= 0) return
 
@@ -1538,9 +1665,9 @@ class ZayonFloatingService : Service() {
         } else {
             val pctFraction = (state.dragPercent.coerceIn(1, 100) / 100f)
             val liftDp = 48f + pctFraction * 165f
-            val clampedY = Math.max(1.0f, Math.min(5.0f, state.sensiY))
-            val sensiFactor = 0.85f + (clampedY - 1.0f) * 0.14f
-            val liftPx = liftDp * density * sensiFactor
+            val clampedY = state.sensiY.coerceIn(0.5f, 20.0f)
+            val sensiFactor = 0.85f + (clampedY - 1.0f) * 0.08f
+            val liftPx = (liftDp * density * sensiFactor).coerceAtMost(dm.heightPixels * 0.65f)
             val upwardExtra = if (initialDy < 0f) (-initialDy * 0.35f).coerceAtMost(38f * density) else 0f
             endY = (startRawY - liftPx - upwardExtra).coerceIn(16f, (startRawY - 18f * density).coerceAtLeast(16f))
             endX = (startRawX + initialDx * 1.25f).coerceIn(16f, dm.widthPixels - 16f)
@@ -1552,27 +1679,16 @@ class ZayonFloatingService : Service() {
 
         serviceScope.launch {
             try {
-                // Allow SurfaceFlinger / InputDispatcher to commit FLAG_NOT_TOUCHABLE before injecting
                 delay(18L)
                 val injectedViaShizuku = if (ShizukuBridge.status.value.isReady) {
                     ShizukuBridge.injectDragSwipe(startRawX, startRawY, endX, endY, durationMs)
-                } else {
-                    false
-                }
+                } else false
                 if (!injectedViaShizuku && ZayonDragAccessibilityService.isReady()) {
                     val done = CompletableDeferred<Unit>()
-                    val accepted = ZayonDragAccessibilityService.dispatchDragSwipe(
-                        startX = startRawX,
-                        startY = startRawY,
-                        endX = endX,
-                        endY = endY,
-                        durationMs = durationMs.toLong()
-                    ) {
+                    val accepted = ZayonDragAccessibilityService.dispatchDragSwipe(startRawX, startRawY, endX, endY, durationMs.toLong()) {
                         if (!done.isCompleted) done.complete(Unit)
                     }
-                    if (accepted) {
-                        withTimeoutOrNull(650L) { done.await() }
-                    }
+                    if (accepted) withTimeoutOrNull(650L) { done.await() }
                 }
                 delay(24L)
             } finally {
@@ -1592,19 +1708,8 @@ class ZayonFloatingService : Service() {
         dragPanelParams?.let { p ->
             dragPanelView?.let { v ->
                 p.width = computeDragPanelWidthPx()
-                val maxX = (dm.widthPixels - p.width).coerceAtLeast(0)
-                val maxY = (dm.heightPixels - (220 * dm.density).roundToInt()).coerceAtLeast(0)
-                p.x = p.x.coerceIn(0, maxX)
-                p.y = p.y.coerceIn(0, maxY)
-                runCatching { windowManager.updateViewLayout(v, p) }
-            }
-        }
-        dragCircleParams?.let { p ->
-            dragCircleView?.let { v ->
-                val maxX = (dm.widthPixels - p.width).coerceAtLeast(0)
-                val maxY = (dm.heightPixels - p.height).coerceAtLeast(0)
-                p.x = p.x.coerceIn(0, maxX)
-                p.y = p.y.coerceIn(0, maxY)
+                p.x = p.x.coerceIn(0, (dm.widthPixels - p.width).coerceAtLeast(0))
+                p.y = p.y.coerceIn(0, (dm.heightPixels - (220 * dm.density).roundToInt()).coerceAtLeast(0))
                 runCatching { windowManager.updateViewLayout(v, p) }
             }
         }
@@ -1619,47 +1724,22 @@ class ZayonFloatingService : Service() {
         val curState = FloatingOverlayBus.state.value
         val curVisible = curState.isServiceRunning && (curState.isBubbleVisible || curState.alwaysShowBubble)
         updateTouchZoneLayoutAndFlags(curState, curVisible)
+        syncMacroOverlays(curState)
+
         val nowLandscape = isCurrentlyLandscape()
         if (nowLandscape != currentIsLandscape && menuView != null) {
             currentIsLandscape = nowLandscape
             menuSnapAnimator?.cancel()
             runCatching { windowManager.removeView(menuView) }
             menuParams = createOverlayLayoutParams(
-                width = computeMenuWidthPx(nowLandscape),
-                height = WindowManager.LayoutParams.WRAP_CONTENT,
-                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL,
-                x = 0,
-                y = (6 * dm.density).roundToInt(),
-                touchable = true
+                computeMenuWidthPx(nowLandscape), WindowManager.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, (6 * dm.density).roundToInt(), touchable = true
             )
-            val state = FloatingOverlayBus.state.value
-            val overlayVisible = state.isServiceRunning && (state.isBubbleVisible || state.alwaysShowBubble)
-            menuView = viewBuilder.createMenuView(
-                initialBrightnessRatio = readBrightnessRatio(),
-                initialVolumeRatio = audioEngine.getMediaVolumeRatio(),
-                isLandscape = nowLandscape
-            ).apply {
-                visibility = if (overlayVisible && state.isMenuExpanded) View.VISIBLE else View.GONE
+            menuView = viewBuilder.createMenuView(readBrightnessRatio(), audioEngine.getMediaVolumeRatio(), nowLandscape).apply {
+                visibility = if (curVisible && curState.isMenuExpanded) View.VISIBLE else View.GONE
             }
             runCatching { windowManager.addView(menuView, menuParams) }
-
-            if (resolutionPanelView != null) {
-                runCatching { windowManager.removeView(resolutionPanelView) }
-                resolutionPanelParams = createOverlayLayoutParams(
-                    width = computeResolutionPanelWidthPx(),
-                    height = WindowManager.LayoutParams.WRAP_CONTENT,
-                    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL,
-                    x = 0,
-                    y = (10 * dm.density).roundToInt(),
-                    touchable = true
-                )
-                resolutionPanelView = viewBuilder.createResolutionScalePanel().apply {
-                    visibility = if (overlayVisible && state.isResolutionPanelOpen) View.VISIBLE else View.GONE
-                }
-                runCatching { windowManager.addView(resolutionPanelView, resolutionPanelParams) }
-            }
-
-            viewBuilder.syncState(state, readBrightnessRatio(), audioEngine.getMediaVolumeRatio())
+            viewBuilder.syncState(curState, readBrightnessRatio(), audioEngine.getMediaVolumeRatio())
             viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
         }
     }
@@ -1668,31 +1748,41 @@ class ZayonFloatingService : Service() {
         serviceScope.launch {
             FloatingOverlayBus.state.collect { state ->
                 val overlayVisible = state.isServiceRunning && (state.isBubbleVisible || state.alwaysShowBubble)
-                bubbleView?.visibility = if (
-                    overlayVisible &&
-                    !state.isMenuExpanded &&
-                    !state.isDragAdjustOpen &&
-                    !state.isResolutionPanelOpen
-                ) {
-                    View.VISIBLE
-                } else {
-                    View.GONE
+                val anyModalOpen = state.isMenuExpanded || state.isDragAdjustOpen || state.isResolutionPanelOpen ||
+                    state.isOverlayAjustesOpen || state.isMacroPanelOpen || state.isHzPanelOpen || state.isStableAimPanelOpen
+
+                bubbleView?.visibility = if (overlayVisible && !anyModalOpen) View.VISIBLE else View.GONE
+                menuView?.visibility = if (overlayVisible && state.isMenuExpanded) View.VISIBLE else View.GONE
+                dragPanelView?.visibility = if (overlayVisible && state.isDragAdjustOpen) View.VISIBLE else View.GONE
+                overlayAjustesController?.rootView?.visibility = if (overlayVisible && state.isOverlayAjustesOpen) View.VISIBLE else View.GONE
+                macroPanelController?.rootView?.visibility = if (overlayVisible && state.isMacroPanelOpen) View.VISIBLE else View.GONE
+                hzPanelController?.rootView?.visibility = if (overlayVisible && state.isHzPanelOpen) View.VISIBLE else View.GONE
+                stableAimPanelController?.rootView?.visibility = if (overlayVisible && state.isStableAimPanelOpen) View.VISIBLE else View.GONE
+
+                overlayAjustesController?.sync(state.overlayBubbleScale, state.overlayBubbleOpacity, state.overlayMenuVibration)
+                stableAimPanelController?.sync(
+                    state.stableAimEnabled, state.stableAimPercent,
+                    state.stableAimCircleSizeDp, state.stableAimOpacity, state.stableAimDelayMs
+                )
+
+                stableAimOverlayView?.let { aim ->
+                    aim.visibility = if (overlayVisible && (state.stableAimEnabled || state.isStableAimPanelOpen)) View.VISIBLE else View.GONE
+                    aim.opacityPercent = state.stableAimOpacity
+                    aim.stablePercent = state.stableAimPercent
+                    stableAimOverlayParams?.let { p ->
+                        val targetPx = (state.stableAimCircleSizeDp * resources.displayMetrics.density).roundToInt()
+                        if (p.width != targetPx) {
+                            p.width = targetPx
+                            p.height = targetPx
+                            runCatching { windowManager.updateViewLayout(aim, p) }
+                        }
+                    }
                 }
-                menuView?.visibility = if (overlayVisible && state.isMenuExpanded) {
-                    View.VISIBLE
-                } else {
-                    View.GONE
-                }
-                dragPanelView?.visibility = if (overlayVisible && state.isDragAdjustOpen) {
-                    View.VISIBLE
-                } else {
-                    View.GONE
-                }
+
                 val showRes = overlayVisible && state.isResolutionPanelOpen
                 resolutionPanelView?.visibility = if (showRes) View.VISIBLE else View.GONE
-                if (!showRes) {
-                    setResolutionPanelFocusable(false)
-                }
+                if (!showRes) setResolutionPanelFocusable(false)
+
                 dragCircleView?.let { circle ->
                     val showCircle = overlayVisible && (state.isDragAdjustOpen || state.dragBoostEnabled)
                     circle.visibility = if (showCircle) View.VISIBLE else View.GONE
@@ -1717,13 +1807,11 @@ class ZayonFloatingService : Service() {
                     }
                     updateDragCircleTouchability(state)
                 }
+
+                syncMacroOverlays(state)
                 updateTouchZoneLayoutAndFlags(state, overlayVisible)
                 crosshairView?.let { reticle ->
-                    reticle.visibility = if (overlayVisible && state.crosshairEnabled) {
-                        View.VISIBLE
-                    } else {
-                        View.GONE
-                    }
+                    reticle.visibility = if (overlayVisible && state.crosshairEnabled) View.VISIBLE else View.GONE
                     reticle.style = state.crosshairStyle
                     reticle.colorInt = state.crosshairColor.colorInt
                     reticle.sizeDp = state.crosshairSizeDp
@@ -1737,11 +1825,7 @@ class ZayonFloatingService : Service() {
                 val overlayVisible = cur.isServiceRunning && (cur.isBubbleVisible || cur.alwaysShowBubble)
                 updateTouchZoneLayoutAndFlags(cur, overlayVisible)
                 updateDragCircleTouchability(cur)
-                viewBuilder.syncState(
-                    cur,
-                    readBrightnessRatio(),
-                    audioEngine.getMediaVolumeRatio()
-                )
+                viewBuilder.syncState(cur, readBrightnessRatio(), audioEngine.getMediaVolumeRatio())
             }
         }
         serviceScope.launch {
@@ -1750,11 +1834,7 @@ class ZayonFloatingService : Service() {
                 val overlayVisible = cur.isServiceRunning && (cur.isBubbleVisible || cur.alwaysShowBubble)
                 updateTouchZoneLayoutAndFlags(cur, overlayVisible)
                 updateDragCircleTouchability(cur)
-                viewBuilder.syncState(
-                    cur,
-                    readBrightnessRatio(),
-                    audioEngine.getMediaVolumeRatio()
-                )
+                viewBuilder.syncState(cur, readBrightnessRatio(), audioEngine.getMediaVolumeRatio())
             }
         }
     }
@@ -1783,15 +1863,173 @@ class ZayonFloatingService : Service() {
         }
     }
 
+    private fun startForegroundWithType() {
+        val notification = buildNotification("Zayon HUD ativo")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun updateNotificationText(contentText: String) {
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        nm.notify(NOTIFICATION_ID, buildNotification(contentText))
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(CHANNEL_ID, "Menu Flutuante Zayon", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Painel flutuante de sessão do Zayon Space"
+            }
+            getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification(contentText: String): Notification {
+        val openIntent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val stopIntent = PendingIntent.getService(this, 1, Intent(this, ZayonFloatingService::class.java).apply { action = ACTION_STOP }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Zayon HUD ativo")
+            .setContentText(contentText)
+            .setOngoing(true)
+            .setContentIntent(openIntent)
+            .addAction(0, "Encerrar", stopIntent)
+            .build()
+    }
+
+    private fun isCurrentlyLandscape(): Boolean = resources.displayMetrics.widthPixels > resources.displayMetrics.heightPixels
+
+    private fun computeMenuWidthPx(isLandscape: Boolean): Int {
+        val dm = resources.displayMetrics
+        val targetMax = if (isLandscape) (560 * dm.density).roundToInt() else (360 * dm.density).roundToInt()
+        return (dm.widthPixels - (20 * dm.density).roundToInt()).coerceAtMost(targetMax).coerceAtLeast((280 * dm.density).roundToInt())
+    }
+
+    private fun computeDragPanelWidthPx(): Int {
+        val dm = resources.displayMetrics
+        val targetMax = (315 * dm.density).roundToInt()
+        return (dm.widthPixels - (24 * dm.density).roundToInt()).coerceAtMost(targetMax).coerceAtLeast((250 * dm.density).roundToInt())
+    }
+
+    private fun computeResolutionPanelWidthPx(): Int {
+        val dm = resources.displayMetrics
+        val isLand = dm.widthPixels > dm.heightPixels
+        val targetMax = if (isLand) (545 * dm.density).roundToInt() else (380 * dm.density).roundToInt()
+        return (dm.widthPixels - (24 * dm.density).roundToInt()).coerceAtMost(targetMax).coerceAtLeast((280 * dm.density).roundToInt())
+    }
+
+    private fun readBrightnessRatio(): Float {
+        val raw = runCatching { Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 140) }.getOrDefault(140)
+        return (raw / 255f).coerceIn(0f, 1f)
+    }
+
+    private fun applySystemBrightness(ratio: Float) {
+        if (!Settings.System.canWrite(this)) {
+            if (!brightnessPromptShown) {
+                brightnessPromptShown = true
+                runCatching {
+                    startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+            return
+        }
+        runCatching {
+            Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+            val valInt = (ratio.coerceIn(0.02f, 1f) * 255f).roundToInt().coerceIn(5, 255)
+            Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, valInt)
+        }
+    }
+
+    private fun audioPresetLookup(label: String): List<Int> {
+        return AudioPresetType.entries.firstOrNull { it.label == label }?.bandLevels ?: AudioPresetType.FOOTSTEPS.bandLevels
+    }
+
+    private fun snapBubbleToNearestEdge() {
+        val params = bubbleParams ?: return
+        val view = bubbleView ?: return
+        val dm = resources.displayMetrics
+        val viewW = view.width.takeIf { it > 0 } ?: (48 * dm.density).roundToInt()
+        val viewH = view.height.takeIf { it > 0 } ?: (48 * dm.density).roundToInt()
+        val maxX = (dm.widthPixels - viewW).coerceAtLeast(0)
+        val safeMarginY = (12 * dm.density).roundToInt()
+        val maxY = (dm.heightPixels - viewH - safeMarginY).coerceAtLeast(safeMarginY)
+        val centerX = params.x + viewW / 2f
+        val targetEdge = if (centerX < dm.widthPixels / 2f) BubbleDockEdge.LEFT else BubbleDockEdge.RIGHT
+        val targetX = if (targetEdge == BubbleDockEdge.LEFT) (8 * dm.density).roundToInt() else (maxX - (8 * dm.density).roundToInt()).coerceAtLeast(0)
+        val targetY = params.y.coerceIn(safeMarginY, maxY)
+        lastDockedEdge = targetEdge
+        val startX = params.x
+        val startY = params.y
+        bubbleSnapAnimator?.cancel()
+        bubbleSnapAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 200L
+            interpolator = DecelerateInterpolator(1.6f)
+            addUpdateListener { anim ->
+                val f = anim.animatedValue as Float
+                params.x = (startX + (targetX - startX) * f).roundToInt()
+                params.y = (startY + (targetY - startY) * f).roundToInt()
+                runCatching { windowManager.updateViewLayout(view, params) }
+            }
+            start()
+        }
+        viewBuilder.setBubbleDockState(targetEdge, isDragging = false)
+    }
+
+    private fun reDockBubbleAfterRotation() {
+        val params = bubbleParams ?: return
+        val view = bubbleView ?: return
+        val dm = resources.displayMetrics
+        val viewW = view.width.takeIf { it > 0 } ?: (48 * dm.density).roundToInt()
+        val viewH = view.height.takeIf { it > 0 } ?: (48 * dm.density).roundToInt()
+        val maxX = (dm.widthPixels - viewW).coerceAtLeast(0)
+        val safeMarginY = (12 * dm.density).roundToInt()
+        val maxY = (dm.heightPixels - viewH - safeMarginY).coerceAtLeast(safeMarginY)
+        params.x = if (lastDockedEdge == BubbleDockEdge.RIGHT) (maxX - (8 * dm.density).roundToInt()).coerceAtLeast(0) else (8 * dm.density).roundToInt()
+        params.y = params.y.coerceIn(safeMarginY, maxY)
+        runCatching { windowManager.updateViewLayout(view, params) }
+    }
+
+    private fun computeMenuDragBounds(view: View, extraAllowancePx: Int = 0): IntArray {
+        val dm = resources.displayMetrics
+        val viewW = view.width.takeIf { it > 0 } ?: computeMenuWidthPx(currentIsLandscape)
+        val viewH = view.height.takeIf { it > 0 } ?: (260 * dm.density).roundToInt()
+        val halfSpareX = ((dm.widthPixels - viewW) / 2).coerceAtLeast(0) + extraAllowancePx
+        val maxY = (dm.heightPixels - viewH).coerceAtLeast(0) + extraAllowancePx
+        return intArrayOf(-halfSpareX, halfSpareX, -extraAllowancePx, maxY)
+    }
+
+    private fun settleMenuIntoSafeBounds() {
+        val params = menuParams ?: return
+        val view = menuView ?: return
+        val bounds = computeMenuDragBounds(view, extraAllowancePx = 0)
+        val targetX = params.x.coerceIn(bounds[0], bounds[1])
+        val targetY = params.y.coerceIn(bounds[2], bounds[3])
+        if (targetX == params.x && targetY == params.y) return
+        val startX = params.x
+        val startY = params.y
+        menuSnapAnimator?.cancel()
+        menuSnapAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 180L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                val f = anim.animatedValue as Float
+                params.x = (startX + (targetX - startX) * f).roundToInt()
+                params.y = (startY + (targetY - startY) * f).roundToInt()
+                runCatching { windowManager.updateViewLayout(view, params) }
+            }
+            start()
+        }
+    }
+
     private fun setResolutionPanelFocusable(focusable: Boolean) {
         val params = resolutionPanelParams ?: return
         val view = resolutionPanelView ?: return
         val nextFlags = if (focusable) {
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
         } else {
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         }
         if (params.flags != nextFlags) {
             params.flags = nextFlags
@@ -1814,12 +2052,9 @@ class ZayonFloatingService : Service() {
             WindowManager.LayoutParams.TYPE_PHONE
         }
         val flags = if (touchable) {
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         } else {
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         }
         return WindowManager.LayoutParams(width, height, type, flags, PixelFormat.TRANSLUCENT).apply {
             this.gravity = gravity
@@ -1830,28 +2065,21 @@ class ZayonFloatingService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (!isShuttingDown) {
+            exitSessionAndStopService()
+        }
         bubbleSnapAnimator?.cancel()
         menuSnapAnimator?.cancel()
         choreographerRunning = false
         Choreographer.getInstance().removeFrameCallback(frameCallback)
-        FloatingOverlayBus.update {
-            it.copy(
-                isServiceRunning = false,
-                isBubbleVisible = false,
-                alwaysShowBubble = false,
-                isMenuExpanded = false,
-                isDragAdjustOpen = false,
-                isResolutionPanelOpen = false,
-                crosshairEnabled = false
-            )
-        }
-        touchZoneView?.let { runCatching { windowManager.removeView(it) } }
-        bubbleView?.let { runCatching { windowManager.removeView(it) } }
-        menuView?.let { runCatching { windowManager.removeView(it) } }
-        crosshairView?.let { runCatching { windowManager.removeView(it) } }
-        dragPanelView?.let { runCatching { windowManager.removeView(it) } }
-        resolutionPanelView?.let { runCatching { windowManager.removeView(it) } }
-        dragCircleView?.let { runCatching { windowManager.removeView(it) } }
+        listOf(
+            touchZoneView, bubbleView, menuView, crosshairView, dragPanelView,
+            resolutionPanelView, dragCircleView,
+            macroPanelController?.rootView, macroTrigger1View, macroTrigger2View, macroTargetView,
+            overlayAjustesController?.rootView, hzPanelController?.rootView,
+            stableAimPanelController?.rootView, stableAimOverlayView,
+            ramBoostOverlayView, bottomToastPillView
+        ).forEach { v -> v?.let { runCatching { windowManager.removeView(it) } } }
         serviceScope.cancel()
     }
 

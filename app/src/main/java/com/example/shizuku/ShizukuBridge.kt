@@ -457,4 +457,81 @@ object ShizukuBridge {
         _status.update { it.copy(lastCommandResult = result) }
         result
     }
+
+    suspend fun injectTap(x: Float, y: Float): Boolean = withContext(Dispatchers.IO) {
+        val service = privilegedService ?: run {
+            bindIfAuthorized()
+            return@withContext false
+        }
+        runCatching {
+            val res = service.injectTap(x, y)
+            res == "OK" || res.startsWith("SHELL:")
+        }.getOrDefault(false)
+    }
+
+    suspend fun setRefreshRateHz(hz: Int): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext "Conecte o Shizuku-Next para ajustar Hz."
+        val res = runCatching { service.setRefreshRateHz(hz) }.getOrElse { "Erro: ${it.message}" }
+        _status.update { it.copy(lastCommandResult = res) }
+        res
+    }
+
+    suspend fun resetRefreshRate(): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext "Shizuku-Next desconectado."
+        val res = runCatching { service.resetRefreshRate() }.getOrElse { "Erro: ${it.message}" }
+        _status.update { it.copy(lastCommandResult = res) }
+        res
+    }
+
+    suspend fun captureScreenshot(outputPath: String): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext "ERRO:Conecte o Shizuku-Next."
+        runCatching { service.captureScreenshot(outputPath) }.getOrElse { "ERRO:${it.message}" }
+    }
+
+    suspend fun startScreenRecording(outputPath: String): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext "ERRO:Conecte o Shizuku-Next."
+        runCatching { service.startScreenRecording(outputPath) }.getOrElse { "ERRO:${it.message}" }
+    }
+
+    suspend fun stopScreenRecording(): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext "PARADO"
+        runCatching { service.stopScreenRecording() }.getOrElse { "PARADO" }
+    }
+
+    suspend fun forceStopPackage(packageName: String): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext "Conecte o Shizuku-Next para encerrar apps."
+        runCatching { service.forceStopPackage(packageName) }.getOrElse { "Erro: ${it.message}" }
+    }
+
+    suspend fun setSystemAnimationScale(scale: Float): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext "Shizuku-Next não conectado."
+        runCatching { service.setSystemAnimationScale(scale) }.getOrElse { "Erro: ${it.message}" }
+    }
+
+    suspend fun setFixedPerformanceMode(enabled: Boolean): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext "Shizuku-Next não conectado."
+        runCatching { service.setFixedPerformanceMode(enabled) }.getOrElse { "Erro: ${it.message}" }
+    }
+
+    suspend fun setBatterySaverMode(enabled: Boolean): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext "Shizuku-Next não conectado."
+        runCatching { service.setBatterySaverMode(enabled) }.getOrElse { "Erro: ${it.message}" }
+    }
+
+    suspend fun applyGraphicsConsole(
+        packageName: String,
+        fpsLimit: Int,
+        downscaleFactor: Float,
+        gameModeCode: Int,
+        msaa4x: Boolean,
+        colorSaturation: Float,
+        colorMode: String
+    ): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext "Autorize e conecte o Shizuku-Next."
+        val res = runCatching {
+            service.applyGraphicsConsole(packageName, fpsLimit, downscaleFactor, gameModeCode, msaa4x, colorSaturation, colorMode)
+        }.getOrElse { "Erro: ${it.message}" }
+        _status.update { it.copy(lastCommandResult = res) }
+        res
+    }
 }

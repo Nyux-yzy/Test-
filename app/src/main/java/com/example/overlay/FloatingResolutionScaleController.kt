@@ -38,22 +38,22 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private const val RES_PANEL_BG_TOP = 0xEE08121E.toInt()
-private const val RES_PANEL_BG_BOTTOM = 0xF5050B14.toInt()
-private const val RES_PANEL_BORDER = 0xFF4CA8DF.toInt()
-private const val RES_BOX_BG = 0xAA07101B.toInt()
-private const val RES_BOX_ACTIVE_BG = 0xCC0D2338.toInt()
-private const val RES_BOX_BORDER = 0xFF284664.toInt()
-private const val RES_BOX_ACTIVE_BORDER = 0xFF7DD3FC.toInt()
-private const val RES_CYAN = 0xFF7DD3FC.toInt()
-private const val RES_CYAN_SOLID = 0xFF8BE0FF.toInt()
+private const val RES_PANEL_BG_TOP = 0xEE080D16.toInt()
+private const val RES_PANEL_BG_BOTTOM = 0xF5050810.toInt()
+private const val RES_PANEL_BORDER = 0xFFFF5FA2.toInt()
+private const val RES_BOX_BG = 0xAA0A101B.toInt()
+private const val RES_BOX_ACTIVE_BG = 0xCC3B1328.toInt()
+private const val RES_BOX_BORDER = 0xFF5C3352.toInt()
+private const val RES_BOX_ACTIVE_BORDER = 0xFFFF5FA2.toInt()
+private const val RES_CYAN = 0xFFFF5FA2.toInt()
+private const val RES_CYAN_SOLID = 0xFFFF5FA2.toInt()
 private const val RES_GREEN = 0xFF34D399.toInt()
 private const val RES_AMBER = 0xFFFBBF24.toInt()
 private const val RES_WARN_CORAL = 0xFFE89A84.toInt()
-private const val RES_CLOSE_CORAL = 0xFFE57368.toInt()
-private const val RES_TEXT = 0xFFF1F5F9.toInt()
-private const val RES_MUTED = 0xFF8AA2BA.toInt()
-private const val RES_DIM = 0xFF647D96.toInt()
+private const val RES_CLOSE_CORAL = 0xFFFF4D6D.toInt()
+private const val RES_TEXT = 0xFFF8FAFC.toInt()
+private const val RES_MUTED = 0xFF94A3B8.toInt()
+private const val RES_DIM = 0xFF64748B.toInt()
 
 private data class DevicePresetOption(
     val key: String,
@@ -454,7 +454,7 @@ private class PhoneRatioGlyphView(context: Context) : View(context) {
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = 0x2238BDF8
+        color = 0x22FF5FA2
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -579,14 +579,14 @@ private class ZayonDpiSwitchView(
         val radius = (h - pad * 2f) / 2f
         val rect = RectF(pad, pad, w - pad, h - pad)
 
-        trackPaint.color = if (isChecked) 0xFF265D88.toInt() else 0xFF132032.toInt()
+        trackPaint.color = if (isChecked) 0xFF6D1B44.toInt() else 0xFF1A1423.toInt()
         trackBorderPaint.color = if (isChecked) RES_CYAN else RES_BOX_BORDER
         canvas.drawRoundRect(rect, radius, radius, trackPaint)
         canvas.drawRoundRect(rect, radius, radius, trackBorderPaint)
 
         val thumbR = radius - 3.2f * density
         val thumbCx = if (isChecked) w - pad - radius else pad + radius
-        thumbPaint.color = if (isChecked) RES_CYAN_SOLID else RES_MUTED
+        thumbPaint.color = if (isChecked) 0xFFFFE4F0.toInt() else RES_MUTED
         canvas.drawCircle(thumbCx, h / 2f, thumbR, thumbPaint)
     }
 }
@@ -901,8 +901,8 @@ class FloatingResolutionScaleController(
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(0xCC0C2034.toInt())
-                setStroke(dp(1), 0xFF2E6B93.toInt())
+                setColor(0xCC240D1B.toInt())
+                setStroke(dp(1), 0xFF9C3665.toInt())
             }
             setOnClickListener {
                 val oldW = draftW
@@ -1174,7 +1174,7 @@ class FloatingResolutionScaleController(
         val saveBtn = TextView(context).apply {
             text = "✓  Salvar"
             gravity = Gravity.CENTER
-            setTextColor(0xFF041422.toInt())
+            setTextColor(0xFFFFFFFF.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             setTypeface(typeface, Typeface.BOLD)
@@ -1409,7 +1409,7 @@ class FloatingResolutionScaleController(
             )
             refs.icon.active = selected
             refs.titleTv.setTextColor(if (selected) RES_CYAN else RES_TEXT)
-            refs.subTv.setTextColor(if (selected) 0xFFB8D4EB.toInt() else RES_MUTED)
+            refs.subTv.setTextColor(if (selected) 0xFFFBCFE8.toInt() else RES_MUTED)
         }
 
         val gcdVal = gcd(draftW.coerceAtLeast(1), draftH.coerceAtLeast(1))

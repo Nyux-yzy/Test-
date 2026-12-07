@@ -6,9 +6,13 @@ data class DeviceTelemetry(
     val ramAvailableMb: Long = 0L,
     val ramUsagePercent: Int = 0,
     val cpuLoadPercent: Int = 0,
+    val gpuLoadPercent: Int = 0,
     val batteryLevel: Int = 0,
     val batteryTempCelsius: Float = 0f,
     val batteryVoltageMv: Int = 0,
+    val batteryCurrentMa: Int = 0,
+    val batteryPluggedType: Int = 0,
+    val batteryChargeTimeRemainingMs: Long = -1L,
     val isCharging: Boolean = false,
     val batteryHealthLabel: String = "Boa",
     val displayRefreshRateHz: Int = 60,
@@ -19,6 +23,12 @@ data class DeviceTelemetry(
     val storageTotalGb: Float = 0f,
     val networkTypeLabel: String = "Verificando...",
     val lastPingMs: Int? = null
+)
+
+data class BackgroundAppMemoryItem(
+    val packageName: String,
+    val appName: String,
+    val estimatedRamMb: Int
 )
 
 data class InstalledAppInfo(

@@ -15,4 +15,15 @@ interface IZayonPrivilegedService {
     String getDisplayOverrideStatus() = 11;
     String applyResolutionAndDensity(int widthPx, int heightPx, int densityDpi) = 12;
     String resetResolutionAndDensity() = 13;
+    String injectTap(float x, float y) = 14;
+    String setRefreshRateHz(int hz) = 15;
+    String resetRefreshRate() = 16;
+    String captureScreenshot(String outputPath) = 17;
+    String startScreenRecording(String outputPath) = 18;
+    String stopScreenRecording() = 19;
+    String forceStopPackage(String packageName) = 20;
+    String setSystemAnimationScale(float scale) = 21;
+    String setFixedPerformanceMode(boolean enabled) = 22;
+    String setBatterySaverMode(boolean enabled) = 23;
+    String applyGraphicsConsole(String packageName, int fpsLimit, float downscaleFactor, int gameModeCode, boolean msaa4x, float colorSaturation, String colorMode) = 24;
 }

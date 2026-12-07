@@ -96,9 +96,7 @@ fun ZayonHomeScreen(
     }
 
     fun launchWithFloating(profile: GameProfile) {
-        if (Settings.canDrawOverlays(context) &&
-            (overlayState.autoGameSpaceMode || overlayState.isServiceRunning)
-        ) {
+        if (Settings.canDrawOverlays(context)) {
             ZayonFloatingService.startForGameLaunch(
                 context = context,
                 packageName = profile.packageName,
@@ -115,9 +113,9 @@ fun ZayonHomeScreen(
         state.pinnedGames.filter { it.packageName != lastPlayedGame?.packageName }
     }
 
-    val clampedX = Math.max(1.0f, Math.min(5.0f, overlayState.sensiX))
-    val clampedY = Math.max(1.0f, Math.min(5.0f, overlayState.sensiY))
-    val sensiProgress = (((clampedX + clampedY) / 2f - 1.0f) / 4.0f).coerceIn(0.08f, 1f)
+    val clampedX = Math.max(0.5f, Math.min(20.0f, overlayState.sensiX))
+    val clampedY = Math.max(0.5f, Math.min(20.0f, overlayState.sensiY))
+    val sensiProgress = (((clampedX + clampedY) / 2f - 0.5f) / 19.5f).coerceIn(0.06f, 1f)
 
     Box(
         modifier = modifier

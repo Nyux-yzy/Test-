@@ -100,8 +100,8 @@ object ZayonTouchEngineApi {
         screenHeightPx: Int,
         density: Float
     ): ScaledSwipeResult {
-        val clampedX = Math.max(1.0f, Math.min(5.0f, sensiX))
-        val clampedY = Math.max(1.0f, Math.min(5.0f, sensiY))
+        val clampedX = Math.max(0.5f, Math.min(20.0f, sensiX))
+        val clampedY = Math.max(0.5f, Math.min(20.0f, sensiY))
         val isUpward = rawDy < 0f
         val dragMult = if (dragBoostEnabled && dragPercent > 0 && isUpward) {
             1.0f + (dragPercent.coerceIn(0, 100) / 100f) * 1.45f

@@ -14,8 +14,11 @@ import kotlin.system.exitProcess
 class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
 
     private val packageRegex = Regex("^[a-zA-Z0-9._]+$")
+    private var recordingProcess: Process? = null
+    private var recordingOutputPath: String? = null
 
     override fun destroy() {
+        stopRecordingInternal()
         exitProcess(0)
     }
 
@@ -475,6 +478,144 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         val sizeRes = execCommand(listOf("wm", "size", "reset"))
         val densityRes = execCommand(listOf("wm", "density", "reset"))
         return "Resolução e DPI restaurados ao nativo ($sizeRes / $densityRes)"
+    }
+
+    override fun injectTap(x: Float, y: Float): String {
+        val now = SystemClock.uptimeMillis()
+        val downOk = injectTouchMotionEvent(now, now, MotionEvent.ACTION_DOWN, x, y)
+        if (downOk) {
+            SystemClock.sleep(16)
+            injectTouchMotionEvent(now, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y)
+            return "OK"
+        }
+        val out = execCommand(listOf("input", "tap", x.roundToInt().toString(), y.roundToInt().toString()))
+        return "SHELL:$out"
+    }
+
+    override fun setRefreshRateHz(hz: Int): String {
+        val safeHz = hz.coerceIn(30, 240)
+        val f = String.format(Locale.US, "%.1f", safeHz.toFloat())
+        val r1 = execCommand(listOf("settings", "put", "system", "peak_refresh_rate", f))
+        val r2 = execCommand(listOf("settings", "put", "system", "min_refresh_rate", f))
+        return "Taxa ${safeHz}Hz aplicada ($r1 / $r2)"
+    }
+
+    override fun resetRefreshRate(): String {
+        execCommand(listOf("settings", "delete", "system", "peak_refresh_rate"))
+        execCommand(listOf("settings", "delete", "system", "min_refresh_rate"))
+        return "Taxa de Hz restaurada ao padrão"
+    }
+
+    override fun captureScreenshot(outputPath: String?): String {
+        val path = outputPath?.takeIf { it.isNotBlank() } ?: return "Caminho inválido"
+        val parent = java.io.File(path).parentFile
+        if (parent != null && !parent.exists()) {
+            execCommand(listOf("mkdir", "-p", parent.absolutePath))
+        }
+        val out = execCommand(listOf("screencap", "-p", path))
+        return if (java.io.File(path).exists()) "OK:$path" else "ERRO:$out"
+    }
+
+    override fun startScreenRecording(outputPath: String?): String {
+        val path = outputPath?.takeIf { it.isNotBlank() } ?: return "Caminho inválido"
+        stopRecordingInternal()
+        val parent = java.io.File(path).parentFile
+        if (parent != null && !parent.exists()) {
+            execCommand(listOf("mkdir", "-p", parent.absolutePath))
+        }
+        return runCatching {
+            val proc = ProcessBuilder("screenrecord", "--time-limit", "180", path)
+                .redirectErrorStream(true)
+                .start()
+            recordingProcess = proc
+            recordingOutputPath = path
+            "REC:$path"
+        }.getOrElse { err ->
+            "ERRO:${err.message ?: "screenrecord falhou"}"
+        }
+    }
+
+    override fun stopScreenRecording(): String {
+        val path = stopRecordingInternal()
+        return if (!path.isNullOrBlank()) "SAVED:$path" else "PARADO"
+    }
+
+    private fun stopRecordingInternal(): String? {
+        val proc = recordingProcess
+        val path = recordingOutputPath
+        recordingProcess = null
+        recordingOutputPath = null
+        if (proc != null) {
+            runCatching {
+                execCommand(listOf("pkill", "-2", "-f", "screenrecord"))
+            }
+            SystemClock.sleep(350)
+            runCatching { proc.destroy() }
+        }
+        return path
+    }
+
+    override fun forceStopPackage(packageName: String?): String {
+        val pkg = resolveTargetPackage(packageName) ?: return "Pacote inválido"
+        if (pkg == BuildConfig.APPLICATION_ID) return "Ignorado"
+        val out = execCommand(listOf("am", "force-stop", pkg))
+        return "Parado $pkg ($out)"
+    }
+
+    override fun setSystemAnimationScale(scale: Float): String {
+        val safe = scale.coerceIn(0f, 1.5f)
+        val arg = String.format(Locale.US, "%.2f", safe)
+        execCommand(listOf("settings", "put", "global", "window_animation_scale", arg))
+        execCommand(listOf("settings", "put", "global", "transition_animation_scale", arg))
+        execCommand(listOf("settings", "put", "global", "animator_duration_scale", arg))
+        return "Animação ${arg}x"
+    }
+
+    override fun setFixedPerformanceMode(enabled: Boolean): String {
+        val valStr = if (enabled) "1" else "0"
+        val out = execCommand(listOf("cmd", "power", "set-fixed-performance-mode-enabled", if (enabled) "true" else "false"))
+        execCommand(listOf("setprop", "debug.performance.tuning", valStr))
+        return "Desempenho fixo: ${if (enabled) "ON" else "OFF"} ($out)"
+    }
+
+    override fun setBatterySaverMode(enabled: Boolean): String {
+        val out = execCommand(listOf("cmd", "battery", "set-mode", if (enabled) "1" else "0"))
+        val out2 = execCommand(listOf("settings", "put", "global", "low_power", if (enabled) "1" else "0"))
+        return "Economia de bateria: ${if (enabled) "ON" else "OFF"} ($out / $out2)"
+    }
+
+    override fun applyGraphicsConsole(
+        packageName: String?,
+        fpsLimit: Int,
+        downscaleFactor: Float,
+        gameModeCode: Int,
+        msaa4x: Boolean,
+        colorSaturation: Float,
+        colorMode: String?
+    ): String {
+        val pkg = resolveTargetPackage(packageName) ?: return "Selecione um jogo"
+        val safeScale = downscaleFactor.coerceIn(0.5f, 1.0f)
+        val scaleArg = if (safeScale >= 0.99f) "disable" else String.format(Locale.US, "%.2f", safeScale)
+        val modeArg = when (gameModeCode) {
+            2 -> "performance"
+            3 -> "battery"
+            else -> "standard"
+        }
+        val fpsArg = if (fpsLimit <= 0) "" else ",fps=$fpsLimit"
+        val dsArg = if (safeScale >= 0.99f) "" else ",downscaleFactor=$scaleArg"
+        execCommand(listOf("cmd", "game", "mode", modeArg, pkg))
+        execCommand(listOf("cmd", "game", "downscale", scaleArg, pkg))
+        execCommand(listOf("cmd", "device_config", "put", "game_overlay", pkg, "mode=$gameModeCode$dsArg$fpsArg,loadingBoost=5000"))
+        execCommand(listOf("setprop", "debug.egl.force_msaa", if (msaa4x) "1" else "0"))
+        val sat = String.format(Locale.US, "%.2f", colorSaturation.coerceIn(0.5f, 2.0f))
+        execCommand(listOf("service", "call", "SurfaceFlinger", "1022", "f", sat))
+        val modeVal = when (colorMode?.uppercase(Locale.US)) {
+            "VIVID" -> "1"
+            "HIGH_CONTRAST" -> "2"
+            else -> "0"
+        }
+        execCommand(listOf("settings", "put", "system", "display_color_mode", modeVal))
+        return "Gráficos aplicados em $pkg ($modeArg • ${if (safeScale >= 0.99f) "100%" else "${(safeScale * 100).roundToInt()}%"})"
     }
 
     private fun resolveTargetPackage(packageName: String?): String? {

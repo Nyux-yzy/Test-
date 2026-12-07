@@ -6,11 +6,11 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -27,16 +27,18 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-private const val COL_BG = 0xEE070C12.toInt()
-private const val COL_CARD = 0xFF0E1621.toInt()
-private const val COL_CARD_ACTIVE = 0xFF102A40.toInt()
-private const val COL_CYAN = 0xFF7DD3FC.toInt()
-private const val COL_MINT = 0xFF38BDF8.toInt()
+private const val COL_BG = 0xEE080D16.toInt()
+private const val COL_CARD = 0xFF101622.toInt()
+private const val COL_CARD_ACTIVE = 0xFF3A1328.toInt()
+private const val COL_PINK = 0xFFFF5FA2.toInt()
+private const val COL_PINK_GLOW = 0xFFF472B6.toInt()
+private const val COL_CYAN = 0xFF38BDF8.toInt()
+private const val COL_MINT = 0xFF34D399.toInt()
 private const val COL_AMBER = 0xFFFBBF24.toInt()
 private const val COL_CORAL = 0xFFFF4D6D.toInt()
-private const val COL_TEXT = 0xFFF1F5F9.toInt()
+private const val COL_TEXT = 0xFFF8FAFC.toInt()
 private const val COL_TEXT_DIM = 0xFF94A3B8.toInt()
-private const val COL_BORDER = 0xFF26476A.toInt()
+private const val COL_BORDER = 0xFF5C3352.toInt()
 
 enum class BubbleDockEdge {
     LEFT,
@@ -46,12 +48,13 @@ enum class BubbleDockEdge {
 }
 
 private enum class HudDrawerSection(val title: String) {
+    CATALOG("Catálogo de Recursos (12/12 Instalados)"),
     SENSI("Sensibilidade X / Y"),
     GRAFICOS("Gráficos Reduzidos (Shizuku)"),
     CROSSHAIR("Mira Tática na Tela"),
     AJUSTES("Ajustes de Desempenho"),
     MONITOR("Monitor de Telemetria"),
-    AUDIO("Áudio & Equalizador")
+    AUDIO("Som do Jogo & Equalizador")
 }
 
 class FloatingModMenuViewBuilder(
@@ -76,6 +79,7 @@ class FloatingModMenuViewBuilder(
     private val onChangeSensiXY: (Float, Float) -> Unit,
     private val onSelectTouchArea: (TouchAreaMode) -> Unit,
     private val onToggleTouchZoneApi: (Boolean) -> Unit,
+    private val onToggleDragQuick: () -> Unit,
     private val onOpenDragAdjustPanel: () -> Unit,
     private val onDragPanelMove: (dx: Int, dy: Int) -> Unit,
     private val onChangeDragCircleConfig: (dragPercent: Int, circleSizeDp: Int, circleOpacity: Int) -> Unit,
@@ -100,7 +104,13 @@ class FloatingModMenuViewBuilder(
     private val onResolutionPanelMove: (dx: Int, dy: Int) -> Unit = { _, _ -> },
     private val onApplyResolutionScale: (widthPx: Int, heightPx: Int, dpi: Int, useRecommendedDpi: Boolean, presetKey: String) -> Unit = { _, _, _, _, _ -> },
     private val onCancelResolutionScale: () -> Unit = {},
-    private val onResetResolutionScale: () -> Unit = {}
+    private val onResetResolutionScale: () -> Unit = {},
+    private val onOpenMacroPanel: () -> Unit = {},
+    private val onOpenOverlayAjustesPanel: () -> Unit = {},
+    private val onOpenStableAimPanel: () -> Unit = {},
+    private val onOpenHzPanel: () -> Unit = {},
+    private val onToggleScreenRecord: () -> Unit = {},
+    private val onCaptureScreenshot: () -> Unit = {}
 ) {
     private val density = context.resources.displayMetrics.density
     private val spaceFont: Typeface? = runCatching {
@@ -115,14 +125,11 @@ class FloatingModMenuViewBuilder(
 
     private var activeDrawer: HudDrawerSection? = null
     private var menuMovementLocked: Boolean = true
+    private var menuVibrationEnabled: Boolean = true
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
-    // Bubble view refs
-    private lateinit var bubbleRootFrame: FrameLayout
-    private lateinit var bubbleContentRow: LinearLayout
-    private lateinit var bubbleEdgeBar: View
-    private lateinit var bubbleFpsTv: TextView
-    private var currentDockEdge: BubbleDockEdge = BubbleDockEdge.LEFT
+    // Circular "Z" bubble ref
+    private lateinit var bubbleCircleView: ZayonFloatingBubbleView
 
     // Wing HUD refs
     private lateinit var clockTv: TextView
@@ -131,7 +138,7 @@ class FloatingModMenuViewBuilder(
     private lateinit var cpuBarView: ZayonSegmentedBarView
     private lateinit var brightnessSlider: ZayonSciFiSlider
     private lateinit var volumeSlider: ZayonSciFiSlider
-    private lateinit var quickBannerTv: TextView
+    private lateinit var catalogBarTv: TextView
 
     // Hex buttons
     private val hexButtons = mutableMapOf<ZayonHexIcon, ZayonHexButtonView>()
@@ -172,80 +179,26 @@ class FloatingModMenuViewBuilder(
     private lateinit var touchZoneApiPill: TextView
     private lateinit var monitorReadoutTv: TextView
     private lateinit var statusBannerTv: TextView
-    private lateinit var escaleQuickPill: TextView
     private var resolutionController: FloatingResolutionScaleController? = null
     private var pendingResolutionState: SavedResolutionState? = null
 
     private fun dp(value: Int): Int = (value * density).roundToInt()
 
+    private fun performHapticIfEnabled(view: View) {
+        if (menuVibrationEnabled) {
+            runCatching { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }
+        }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     fun createBubbleView(): View {
-        bubbleRootFrame = FrameLayout(context).apply {
-            elevation = dp(8).toFloat()
+        bubbleCircleView = ZayonFloatingBubbleView(context, spaceFont).apply {
+            val st = FloatingOverlayBus.state.value
+            scalePercent = st.overlayBubbleScale
+            opacityPercent = st.overlayBubbleOpacity
+            isRecordingActive = st.isRecordingScreen
         }
 
-        bubbleContentRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(5), dp(10), dp(5))
-        }
-
-        val iconView = ImageView(context).apply {
-            setImageResource(R.drawable.ic_zayon_fg_1796507991511)
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            clipToOutline = true
-            background = roundedRect(0xFF080B12.toInt(), COL_CYAN, radiusDp = 16, strokeDp = 1f)
-        }
-        bubbleContentRow.addView(iconView, LinearLayout.LayoutParams(dp(30), dp(30)))
-
-        val textCol = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(7), 0, dp(2), 0)
-        }
-        val titleTv = TextView(context).apply {
-            text = "ZAYON"
-            setTextColor(COL_CYAN)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
-            typeface = spaceFont ?: Typeface.DEFAULT_BOLD
-            setTypeface(typeface, Typeface.BOLD)
-            letterSpacing = 0.06f
-        }
-        bubbleFpsTv = TextView(context).apply {
-            text = "60 FPS"
-            setTextColor(COL_MINT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-            typeface = monoFont ?: Typeface.MONOSPACE
-            setTypeface(typeface, Typeface.BOLD)
-        }
-        textCol.addView(titleTv)
-        textCol.addView(bubbleFpsTv)
-        bubbleContentRow.addView(textCol)
-
-        bubbleRootFrame.addView(
-            bubbleContentRow,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT
-            )
-        )
-
-        bubbleEdgeBar = View(context).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 2f * density
-                setColor(COL_CYAN)
-            }
-        }
-        bubbleRootFrame.addView(
-            bubbleEdgeBar,
-            FrameLayout.LayoutParams(dp(3), dp(22)).apply {
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            }
-        )
-
-        setBubbleDockState(BubbleDockEdge.LEFT, isDragging = false)
-
-        // Floating livre: arraste para reposicionar e toque para abrir o menu.
         val bubbleTouchSlop = ViewConfiguration.get(context).scaledTouchSlop
         var bubbleDownRawX = 0f
         var bubbleDownRawY = 0f
@@ -253,7 +206,7 @@ class FloatingModMenuViewBuilder(
         var bubbleLastRawY = 0f
         var bubbleMoved = false
 
-        bubbleRootFrame.setOnTouchListener { _, event ->
+        bubbleCircleView.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     bubbleDownRawX = event.rawX
@@ -269,7 +222,7 @@ class FloatingModMenuViewBuilder(
                     ) {
                         bubbleMoved = true
                         onDragBubbleStart()
-                        setBubbleDockState(BubbleDockEdge.FLOATING, isDragging = true)
+                        bubbleCircleView.isDraggingBubble = true
                     }
                     if (bubbleMoved) {
                         val dx = (event.rawX - bubbleLastRawX).roundToInt()
@@ -283,85 +236,29 @@ class FloatingModMenuViewBuilder(
                     true
                 }
                 MotionEvent.ACTION_UP -> {
+                    bubbleCircleView.isDraggingBubble = false
                     if (bubbleMoved) {
                         onDragBubbleEnd()
-                        setBubbleDockState(currentDockEdge, isDragging = false)
                     } else {
+                        performHapticIfEnabled(v)
                         onTapBubble()
                     }
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    if (bubbleMoved) {
-                        onDragBubbleEnd()
-                        setBubbleDockState(currentDockEdge, isDragging = false)
-                    }
+                    bubbleCircleView.isDraggingBubble = false
+                    if (bubbleMoved) onDragBubbleEnd()
                     true
                 }
                 else -> true
             }
         }
-        return bubbleRootFrame
+        return bubbleCircleView
     }
 
-    fun setBubbleDockState(edge: BubbleDockEdge, isDragging: Boolean) {
-        if (!::bubbleRootFrame.isInitialized) return
-        currentDockEdge = edge
-        val r = 24f * density
-        val rSmall = 6f * density
-        val radii = when (edge) {
-            BubbleDockEdge.LEFT -> floatArrayOf(rSmall, rSmall, r, r, r, r, rSmall, rSmall)
-            BubbleDockEdge.RIGHT -> floatArrayOf(r, r, rSmall, rSmall, rSmall, rSmall, r, r)
-            BubbleDockEdge.TOP -> floatArrayOf(rSmall, rSmall, rSmall, rSmall, r, r, r, r)
-            BubbleDockEdge.FLOATING -> floatArrayOf(r, r, r, r, r, r, r, r)
-        }
-        val bg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadii = radii
-            setColor(if (isDragging) 0xF50B1420.toInt() else 0xDD070C12.toInt())
-            setStroke((1.3f * density).roundToInt().coerceAtLeast(1), if (isDragging) 0xFF38BDF8.toInt() else COL_CYAN)
-        }
-        bubbleContentRow.background = bg
-
-        when (edge) {
-            BubbleDockEdge.LEFT -> {
-                bubbleContentRow.setPadding(dp(10), dp(5), dp(10), dp(5))
-                bubbleEdgeBar.visibility = View.VISIBLE
-                bubbleEdgeBar.layoutParams = FrameLayout.LayoutParams(dp(3), dp(22)).apply {
-                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    marginStart = dp(2)
-                }
-            }
-            BubbleDockEdge.RIGHT -> {
-                bubbleContentRow.setPadding(dp(10), dp(5), dp(10), dp(5))
-                bubbleEdgeBar.visibility = View.VISIBLE
-                bubbleEdgeBar.layoutParams = FrameLayout.LayoutParams(dp(3), dp(22)).apply {
-                    gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                    marginEnd = dp(2)
-                }
-            }
-            BubbleDockEdge.TOP -> {
-                bubbleContentRow.setPadding(dp(10), dp(6), dp(10), dp(5))
-                bubbleEdgeBar.visibility = View.VISIBLE
-                bubbleEdgeBar.layoutParams = FrameLayout.LayoutParams(dp(28), dp(3)).apply {
-                    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                    topMargin = dp(2)
-                }
-            }
-            BubbleDockEdge.FLOATING -> {
-                bubbleContentRow.setPadding(dp(9), dp(6), dp(11), dp(6))
-                bubbleEdgeBar.visibility = View.GONE
-            }
-        }
-
-        val targetScale = if (isDragging) 1.06f else 1.0f
-        val targetAlpha = if (isDragging) 1.0f else 0.90f
-        bubbleRootFrame.animate()
-            .scaleX(targetScale)
-            .scaleY(targetScale)
-            .alpha(targetAlpha)
-            .setDuration(110L)
-            .start()
+    fun setBubbleDockState(@Suppress("UNUSED_PARAMETER") edge: BubbleDockEdge, isDragging: Boolean) {
+        if (!::bubbleCircleView.isInitialized) return
+        bubbleCircleView.isDraggingBubble = isDragging
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -382,10 +279,8 @@ class FloatingModMenuViewBuilder(
             setPadding(dp(4), dp(8), dp(4), dp(4))
         }
 
-        // Main Chamfered Wing HUD (draggable from anywhere on the HUD while keeping hex taps active)
         val wingFrame = ZayonHudWingFrameLayout(context).apply {
-            setPadding(dp(14), dp(4), dp(14), dp(14))
-            // Locked by default: null disables drag interception so child controls remain clickable.
+            setPadding(dp(14), dp(4), dp(14), dp(12))
             onHudDragDelta = null
             onHudDragEnd = null
         }
@@ -395,11 +290,11 @@ class FloatingModMenuViewBuilder(
             gravity = Gravity.CENTER_HORIZONTAL
         }
 
-        // Top Clock Notch (visual drag anchor)
+        // Top Clock Notch + compact lock button
         val topNotchBar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(10), dp(2), dp(10), dp(4))
+            setPadding(dp(10), dp(2), dp(10), dp(6))
         }
         clockTv = TextView(context).apply {
             text = "◆  ${timeFormat.format(Date())}  ◆"
@@ -409,41 +304,31 @@ class FloatingModMenuViewBuilder(
             setTypeface(typeface, Typeface.BOLD)
             letterSpacing = 0.08f
         }
-        topNotchBar.addView(clockTv)
-        wingInnerCol.addView(topNotchBar)
-
-        // Large movement lock placed directly above the function grid.
-        val menuLockButton = TextView(context).apply {
+        val lockToggleTv = TextView(context).apply {
+            text = "🔒"
             gravity = Gravity.CENTER
-            setTextColor(COL_TEXT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-            typeface = spaceFont ?: Typeface.DEFAULT_BOLD
-            setTypeface(typeface, Typeface.BOLD)
-            letterSpacing = 0.06f
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 12, strokeDp = 1.2f)
-            text = "🔒  TRAVADO"
+            setTextColor(COL_TEXT_DIM)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setPadding(dp(8), dp(2), dp(8), dp(2))
             setOnClickListener {
+                performHapticIfEnabled(this)
                 menuMovementLocked = !menuMovementLocked
                 if (menuMovementLocked) {
                     wingFrame.onHudDragDelta = null
                     wingFrame.onHudDragEnd = null
+                    text = "🔒"
+                    setTextColor(COL_TEXT_DIM)
                 } else {
                     wingFrame.onHudDragDelta = { dx: Int, dy: Int -> onDragMenu(dx, dy) }
                     wingFrame.onHudDragEnd = { onDragMenuEnd() }
+                    text = "🔓"
+                    setTextColor(COL_PINK_GLOW)
                 }
-                text = if (menuMovementLocked) "🔒  TRAVADO" else "🔓  DESTRAVADO"
-                background = roundedRect(COL_CARD, COL_CYAN, radiusDp = 12, strokeDp = 1.2f)
             }
         }
-        wingInnerCol.addView(menuLockButton, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            dp(44)
-        ).apply {
-            bottomMargin = dp(8)
-            leftMargin = dp(6)
-            rightMargin = dp(6)
-        })
+        topNotchBar.addView(clockTv)
+        topNotchBar.addView(lockToggleTv)
+        wingInnerCol.addView(topNotchBar)
 
         if (isLandscape) {
             buildLandscapeHudBody(wingInnerCol)
@@ -451,50 +336,12 @@ class FloatingModMenuViewBuilder(
             buildPortraitHudBody(wingInnerCol)
         }
 
-        // Subtle status toast inside bottom of wing
-        quickBannerTv = TextView(context).apply {
-            text = "Zayon Game Space • Toque nos hexágonos"
-            gravity = Gravity.CENTER
-            setTextColor(COL_CYAN)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
-            typeface = monoFont ?: Typeface.MONOSPACE
-            setPadding(0, dp(2), 0, 0)
-        }
-        wingInnerCol.addView(quickBannerTv)
-
-        escaleQuickPill = TextView(context).apply {
-            text = "📐 Escala de Resolução"
-            gravity = Gravity.CENTER
-            setTextColor(COL_CYAN)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-            typeface = spaceFont ?: Typeface.DEFAULT_BOLD
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(12), dp(5), dp(12), dp(5))
-            background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 12, strokeDp = 1f)
-            setOnClickListener {
-                toggleDrawer(null)
-                resolutionController?.revertToSaved()
-                onOpenResolutionPanel()
-            }
-        }
-        wingInnerCol.addView(escaleQuickPill, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(4) })
-
-        wingFrame.addView(wingInnerCol)
-        mainCol.addView(wingFrame, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
-
-        // Bottom Diamond Grip Handle (drag or tap to toggle drawer / minimize)
-        val diamondRow = LinearLayout(context).apply {
+        // Bottom Brightness / Minimize / Volume row inside wing
+        val controlsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(2), dp(12), dp(2))
+            setPadding(dp(6), dp(8), dp(6), dp(2))
         }
-
         brightnessSlider = ZayonSciFiSlider(
             context = context,
             isBrightnessIcon = true,
@@ -509,36 +356,58 @@ class FloatingModMenuViewBuilder(
             initialProgress = (initialVolumeRatio * 100f).roundToInt(),
             onProgressChanged = { pct -> onChangeMediaVolume(pct / 100f) }
         )
-
-        val diamondGrip = TextView(context).apply {
-            text = "❖"
+        val centerMinBtn = TextView(context).apply {
+            text = "⌄"
             gravity = Gravity.CENTER
-            setTextColor(COL_CYAN)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            background = roundedRect(0xFF0A192D.toInt(), COL_CYAN, radiusDp = 8, strokeDp = 1.2f)
-            setPadding(dp(10), dp(4), dp(10), dp(4))
-        }
-        attachDragListener(diamondGrip) {
-            if (activeDrawer != null) {
-                toggleDrawer(null)
-            } else {
-                onMinimize()
+            setTextColor(COL_PINK)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            typeface = Typeface.DEFAULT_BOLD
+            background = roundedRect(COL_CARD, COL_PINK, radiusDp = 8, strokeDp = 1.2f)
+            setPadding(dp(10), dp(2), dp(10), dp(4))
+            setOnClickListener {
+                performHapticIfEnabled(this)
+                if (activeDrawer != null) toggleDrawer(null) else onMinimize()
             }
         }
-
-        diamondRow.addView(brightnessSlider, LinearLayout.LayoutParams(0, dp(26), 1f))
-        diamondRow.addView(diamondGrip, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { marginStart = dp(10); marginEnd = dp(10) })
-        diamondRow.addView(volumeSlider, LinearLayout.LayoutParams(0, dp(26), 1f))
-
-        mainCol.addView(diamondRow, LinearLayout.LayoutParams(
+        controlsRow.addView(brightnessSlider, LinearLayout.LayoutParams(0, dp(26), 1f))
+        controlsRow.addView(centerMinBtn, LinearLayout.LayoutParams(dp(34), dp(28)).apply {
+            marginStart = dp(10)
+            marginEnd = dp(10)
+        })
+        controlsRow.addView(volumeSlider, LinearLayout.LayoutParams(0, dp(26), 1f))
+        wingInnerCol.addView(controlsRow, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ))
 
-        // Expandable Sci-Fi Sub-Drawer (opens when clicking Sensi / Gráficos / Crosshair / Ajustes / Monitor / Áudio)
+        wingFrame.addView(wingInnerCol)
+        mainCol.addView(wingFrame, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+
+        // Bottom Expandable Drawer Handle ("CATÁLOGO DE RECURSOS (12/12 INSTALADOS)")
+        catalogBarTv = TextView(context).apply {
+            text = "▾  CATÁLOGO DE RECURSOS (12/12 INSTALADOS)"
+            gravity = Gravity.CENTER
+            setTextColor(COL_TEXT)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            typeface = spaceFont ?: Typeface.DEFAULT_BOLD
+            setTypeface(typeface, Typeface.BOLD)
+            letterSpacing = 0.08f
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+            background = roundedRect(COL_BG, COL_BORDER, radiusDp = 12, strokeDp = 1f)
+            setOnClickListener {
+                performHapticIfEnabled(this)
+                toggleDrawer(HudDrawerSection.CATALOG)
+            }
+        }
+        mainCol.addView(catalogBarTv, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(4) })
+
+        // Expandable Sub-Drawer
         drawerContainer = buildSubDrawer(isLandscape)
         drawerContainer.visibility = View.GONE
         mainCol.addView(drawerContainer, LinearLayout.LayoutParams(
@@ -549,6 +418,7 @@ class FloatingModMenuViewBuilder(
         rootFrame.addView(mainCol)
         mainMenuRoot = mainCol
 
+        // Full-Screen Pink-Themed Sensibility Overlay (0.50x..20.00x)
         val sensiOverlay = FrameLayout(context).apply {
             setBackgroundColor(0x99000000.toInt())
             visibility = View.GONE
@@ -557,7 +427,7 @@ class FloatingModMenuViewBuilder(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(16), dp(12), dp(16), dp(14))
-            background = roundedRect(COL_BG, COL_BORDER, radiusDp = 18, strokeDp = 1.4f)
+            background = roundedRect(COL_BG, COL_PINK, radiusDp = 18, strokeDp = 1.4f)
         }
         val sensiHeader = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -565,9 +435,9 @@ class FloatingModMenuViewBuilder(
             setPadding(dp(4), dp(2), dp(2), dp(10))
         }
         val sensiTitle = TextView(context).apply {
-            text = "SENSIBILIDADE"
+            text = "SENSIBILIDADE EXTREMA"
             setTextColor(COL_TEXT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f)
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             setTypeface(typeface, Typeface.BOLD)
         }
@@ -575,11 +445,12 @@ class FloatingModMenuViewBuilder(
         sensiHeader.addView(TextView(context).apply {
             text = "‹ VOLTAR"
             gravity = Gravity.CENTER
-            setTextColor(COL_CYAN)
+            setTextColor(COL_PINK_GLOW)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = roundedRect(COL_CARD, COL_CYAN, radiusDp = 9, strokeDp = 1f)
+            background = roundedRect(COL_CARD, COL_PINK, radiusDp = 9, strokeDp = 1f)
             setOnClickListener {
+                performHapticIfEnabled(this)
                 sensiOverlay.visibility = View.GONE
                 mainCol.visibility = View.VISIBLE
             }
@@ -596,19 +467,22 @@ class FloatingModMenuViewBuilder(
         sensiPanel.addView(sensiScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         sensiOverlay.addView(sensiPanel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
             gravity = Gravity.CENTER
-            setMargins(dp(18), dp(18), dp(18), dp(18))
+            setMargins(dp(16), dp(16), dp(16), dp(16))
         })
         rootFrame.addView(sensiOverlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         sensiScreenRoot = sensiOverlay
 
-        // Floating Top-Left Minimize Pill ("—") & Top-Right Coral Close Button ("✕") matching screenshot
+        // Top-Left Minimize Pill ("—") & Top-Right Close ("✕")
         val minBtn = TextView(context).apply {
             text = "—"
             gravity = Gravity.CENTER
             setTextColor(COL_TEXT)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            background = roundedRect(0xEE102036.toInt(), COL_CYAN, radiusDp = 14, strokeDp = 1.2f)
-            setOnClickListener { onMinimize() }
+            background = roundedRect(0xEE140C1C.toInt(), COL_PINK, radiusDp = 14, strokeDp = 1.2f)
+            setOnClickListener {
+                performHapticIfEnabled(this)
+                onMinimize()
+            }
         }
         rootFrame.addView(minBtn, FrameLayout.LayoutParams(dp(28), dp(28)).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -623,7 +497,10 @@ class FloatingModMenuViewBuilder(
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
             background = roundedRect(0xEE2B1018.toInt(), COL_CORAL, radiusDp = 14, strokeDp = 1.4f)
-            setOnClickListener { onCloseService() }
+            setOnClickListener {
+                performHapticIfEnabled(this)
+                onCloseService()
+            }
         }
         rootFrame.addView(closeBtn, FrameLayout.LayoutParams(dp(28), dp(28)).apply {
             gravity = Gravity.TOP or Gravity.END
@@ -640,7 +517,7 @@ class FloatingModMenuViewBuilder(
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        // Left Wing: 2 rows x 3 Hexagons
+        // Left Wing: 2 rows x 3 Hexagons matching video (Macro, Ajustes, Sensi / Resolução, Limpar RAM, Som do Jogo)
         val leftGrid = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -649,28 +526,26 @@ class FloatingModMenuViewBuilder(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        leftRow1.addView(createHexTile(ZayonHexIcon.SENSI, "Sensi") { toggleDrawer(HudDrawerSection.SENSI) }, hexCellLp())
-        leftRow1.addView(createHexTile(ZayonHexIcon.DRAG, "Drag") { onOpenDragAdjustPanel() }, hexCellLp())
-        leftRow1.addView(createHexTile(ZayonHexIcon.FOCO, "Foco") {
-            onToggleFocusMode(!FloatingOverlayBus.state.value.focusModeEnabled)
-        }, hexCellLp())
+        leftRow1.addView(createHexTile(ZayonHexIcon.MACRO, "Macro") { onOpenMacroPanel() }, hexCellLp())
+        leftRow1.addView(createHexTile(ZayonHexIcon.AJUSTES, "Ajustes") { onOpenOverlayAjustesPanel() }, hexCellLp())
+        leftRow1.addView(createHexTile(ZayonHexIcon.SENSI, "Sensi") { showSensiScreen() }, hexCellLp())
 
         val leftRow2 = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, 0)
         }
-        leftRow2.addView(createHexTile(ZayonHexIcon.GRAFICOS, "Gráficos") { toggleDrawer(HudDrawerSection.GRAFICOS) }, hexCellLp())
-        leftRow2.addView(createHexTile(ZayonHexIcon.CROSSHAIR, "Crosshair") {
-            val nowEnabled = !FloatingOverlayBus.state.value.crosshairEnabled
-            onToggleCrosshair(nowEnabled)
-            if (nowEnabled) toggleDrawer(HudDrawerSection.CROSSHAIR)
+        leftRow2.addView(createHexTile(ZayonHexIcon.RESOLUCAO, "Resolução") {
+            toggleDrawer(null)
+            resolutionController?.revertToSaved()
+            onOpenResolutionPanel()
         }, hexCellLp())
-        leftRow2.addView(createHexTile(ZayonHexIcon.MONITOR, "Monitor") { toggleDrawer(HudDrawerSection.MONITOR) }, hexCellLp())
+        leftRow2.addView(createHexTile(ZayonHexIcon.LIMPAR_RAM, "Limpar RAM") { onBoostRequested() }, hexCellLp())
+        leftRow2.addView(createHexTile(ZayonHexIcon.SOM_JOGO, "Som do Jogo") { toggleDrawer(HudDrawerSection.AUDIO) }, hexCellLp())
 
         leftGrid.addView(leftRow1)
         leftGrid.addView(leftRow2)
-        row.addView(leftGrid, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.1f))
+        row.addView(leftGrid, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.15f))
 
         // Center Gauge Column
         val centerCol = LinearLayout(context).apply {
@@ -686,8 +561,8 @@ class FloatingModMenuViewBuilder(
             gravity = Gravity.CENTER
             setPadding(0, dp(2), 0, 0)
         }
-        ramBarView = ZayonSegmentedBarView(context, "RAM", monoFont).apply { barColor = COL_CYAN }
-        cpuBarView = ZayonSegmentedBarView(context, "CPU", monoFont).apply { barColor = COL_MINT }
+        ramBarView = ZayonSegmentedBarView(context, "RAM", monoFont).apply { barColor = COL_PINK }
+        cpuBarView = ZayonSegmentedBarView(context, "CPU", monoFont).apply { barColor = COL_PINK_GLOW }
         barsRow.addView(ramBarView, LinearLayout.LayoutParams(dp(64), dp(24)).apply { marginEnd = dp(8) })
         barsRow.addView(cpuBarView, LinearLayout.LayoutParams(dp(64), dp(24)))
         centerCol.addView(barsRow)
@@ -697,7 +572,7 @@ class FloatingModMenuViewBuilder(
             LinearLayout.LayoutParams.WRAP_CONTENT
         ))
 
-        // Right Wing: 2 rows x 3 Hexagons
+        // Right Wing: 2 rows x 3 Hexagons matching video (Drag, Desligar, Stable Aim / Taxa de Hz, Gravar, Captura)
         val rightGrid = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -706,28 +581,28 @@ class FloatingModMenuViewBuilder(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        rightRow1.addView(createHexTile(ZayonHexIcon.IR_APP, "Ir ao App") { onOpenAppRequested() }, hexCellLp())
+        rightRow1.addView(createHexTile(ZayonHexIcon.DRAG, "Drag") { onToggleDragQuick() }.apply {
+            setOnLongClickListener {
+                performHapticIfEnabled(this)
+                onOpenDragAdjustPanel()
+                true
+            }
+        }, hexCellLp())
         rightRow1.addView(createHexTile(ZayonHexIcon.DESLIGAR, "Desligar") { onCloseService() }, hexCellLp())
-        rightRow1.addView(createHexTile(ZayonHexIcon.TURBO, "Turbo") { onBoostRequested() }, hexCellLp())
+        rightRow1.addView(createHexTile(ZayonHexIcon.STABLE_AIM, "Stable Aim") { onOpenStableAimPanel() }, hexCellLp())
 
         val rightRow2 = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, 0)
         }
-        rightRow2.addView(createHexTile(ZayonHexIcon.AJUSTES, "Ajustes") { toggleDrawer(HudDrawerSection.AJUSTES) }, hexCellLp())
-        rightRow2.addView(createHexTile(ZayonHexIcon.SHIZUKU, "Shizuku-Next") {
-            if (com.example.shizuku.ShizukuBridge.status.value.isReady) {
-                toggleDrawer(HudDrawerSection.GRAFICOS)
-            } else {
-                onRequestShizukuPermission()
-            }
-        }, hexCellLp())
-        rightRow2.addView(createHexTile(ZayonHexIcon.AUDIO_EQ, "Áudio EQ") { toggleDrawer(HudDrawerSection.AUDIO) }, hexCellLp())
+        rightRow2.addView(createHexTile(ZayonHexIcon.TAXA_HZ, "Taxa de Hz") { onOpenHzPanel() }, hexCellLp())
+        rightRow2.addView(createHexTile(ZayonHexIcon.GRAVAR, "Gravar") { onToggleScreenRecord() }, hexCellLp())
+        rightRow2.addView(createHexTile(ZayonHexIcon.CAPTURA, "Captura") { onCaptureScreenshot() }, hexCellLp())
 
         rightGrid.addView(rightRow1)
         rightGrid.addView(rightRow2)
-        row.addView(rightGrid, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.1f))
+        row.addView(rightGrid, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.15f))
 
         parent.addView(row, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -736,7 +611,6 @@ class FloatingModMenuViewBuilder(
     }
 
     private fun buildPortraitHudBody(parent: LinearLayout) {
-        // Top Telemetry Row (FPS Gauge + RAM / CPU bars)
         val topRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -750,22 +624,21 @@ class FloatingModMenuViewBuilder(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), 0, dp(4), 0)
         }
-        ramBarView = ZayonSegmentedBarView(context, "RAM", monoFont).apply { barColor = COL_CYAN }
-        cpuBarView = ZayonSegmentedBarView(context, "CPU", monoFont).apply { barColor = COL_MINT }
+        ramBarView = ZayonSegmentedBarView(context, "RAM", monoFont).apply { barColor = COL_PINK }
+        cpuBarView = ZayonSegmentedBarView(context, "CPU", monoFont).apply { barColor = COL_PINK_GLOW }
         barsCol.addView(ramBarView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(26)).apply { bottomMargin = dp(8) })
         barsCol.addView(cpuBarView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(26)))
         topRow.addView(barsCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         parent.addView(topRow)
 
-        // Compact 4x3 Hex Grid for portrait width
         val gridRow1 = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        gridRow1.addView(createHexTile(ZayonHexIcon.SENSI, "Sensi") { toggleDrawer(HudDrawerSection.SENSI) }, hexCellLp())
-        gridRow1.addView(createHexTile(ZayonHexIcon.DRAG, "Drag") { onOpenDragAdjustPanel() }, hexCellLp())
-        gridRow1.addView(createHexTile(ZayonHexIcon.GRAFICOS, "Gráficos") { toggleDrawer(HudDrawerSection.GRAFICOS) }, hexCellLp())
-        gridRow1.addView(createHexTile(ZayonHexIcon.CROSSHAIR, "Crosshair") {
-            val nowEnabled = !FloatingOverlayBus.state.value.crosshairEnabled
-            onToggleCrosshair(nowEnabled)
-            if (nowEnabled) toggleDrawer(HudDrawerSection.CROSSHAIR)
+        gridRow1.addView(createHexTile(ZayonHexIcon.MACRO, "Macro") { onOpenMacroPanel() }, hexCellLp())
+        gridRow1.addView(createHexTile(ZayonHexIcon.AJUSTES, "Ajustes") { onOpenOverlayAjustesPanel() }, hexCellLp())
+        gridRow1.addView(createHexTile(ZayonHexIcon.SENSI, "Sensi") { showSensiScreen() }, hexCellLp())
+        gridRow1.addView(createHexTile(ZayonHexIcon.RESOLUCAO, "Resolução") {
+            toggleDrawer(null)
+            resolutionController?.revertToSaved()
+            onOpenResolutionPanel()
         }, hexCellLp())
 
         val gridRow2 = LinearLayout(context).apply {
@@ -773,27 +646,25 @@ class FloatingModMenuViewBuilder(
             gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, 0)
         }
-        gridRow2.addView(createHexTile(ZayonHexIcon.AJUSTES, "Ajustes") { toggleDrawer(HudDrawerSection.AJUSTES) }, hexCellLp())
-        gridRow2.addView(createHexTile(ZayonHexIcon.SHIZUKU, "Shizuku-Next") {
-            if (com.example.shizuku.ShizukuBridge.status.value.isReady) {
-                toggleDrawer(HudDrawerSection.GRAFICOS)
-            } else {
-                onRequestShizukuPermission()
+        gridRow2.addView(createHexTile(ZayonHexIcon.LIMPAR_RAM, "Limpar RAM") { onBoostRequested() }, hexCellLp())
+        gridRow2.addView(createHexTile(ZayonHexIcon.SOM_JOGO, "Som Jogo") { toggleDrawer(HudDrawerSection.AUDIO) }, hexCellLp())
+        gridRow2.addView(createHexTile(ZayonHexIcon.DRAG, "Drag") { onToggleDragQuick() }.apply {
+            setOnLongClickListener {
+                performHapticIfEnabled(this)
+                onOpenDragAdjustPanel()
+                true
             }
         }, hexCellLp())
-        gridRow2.addView(createHexTile(ZayonHexIcon.AUDIO_EQ, "Áudio") { toggleDrawer(HudDrawerSection.AUDIO) }, hexCellLp())
-        gridRow2.addView(createHexTile(ZayonHexIcon.MONITOR, "Monitor") { toggleDrawer(HudDrawerSection.MONITOR) }, hexCellLp())
+        gridRow2.addView(createHexTile(ZayonHexIcon.STABLE_AIM, "Stable Aim") { onOpenStableAimPanel() }, hexCellLp())
 
         val gridRow3 = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, 0)
         }
-        gridRow3.addView(createHexTile(ZayonHexIcon.FOCO, "Foco") {
-            onToggleFocusMode(!FloatingOverlayBus.state.value.focusModeEnabled)
-        }, hexCellLp())
-        gridRow3.addView(createHexTile(ZayonHexIcon.TURBO, "Turbo") { onBoostRequested() }, hexCellLp())
-        gridRow3.addView(createHexTile(ZayonHexIcon.IR_APP, "Ir ao App") { onOpenAppRequested() }, hexCellLp())
+        gridRow3.addView(createHexTile(ZayonHexIcon.TAXA_HZ, "Taxa Hz") { onOpenHzPanel() }, hexCellLp())
+        gridRow3.addView(createHexTile(ZayonHexIcon.GRAVAR, "Gravar") { onToggleScreenRecord() }, hexCellLp())
+        gridRow3.addView(createHexTile(ZayonHexIcon.CAPTURA, "Captura") { onCaptureScreenshot() }, hexCellLp())
         gridRow3.addView(createHexTile(ZayonHexIcon.DESLIGAR, "Desligar") { onCloseService() }, hexCellLp())
 
         parent.addView(gridRow1)
@@ -810,7 +681,13 @@ class FloatingModMenuViewBuilder(
         label: String,
         onClick: () -> Unit
     ): ZayonHexButtonView {
-        val btn = ZayonHexButtonView(context, icon, label, bodyFont, monoFont, onClick)
+        val btn = ZayonHexButtonView(context, icon, label, bodyFont, monoFont) {
+            onClick()
+        }
+        btn.setOnClickListener { v ->
+            performHapticIfEnabled(v)
+            onClick()
+        }
         hexButtons[icon] = btn
         return btn
     }
@@ -818,7 +695,7 @@ class FloatingModMenuViewBuilder(
     private fun buildSubDrawer(isLandscape: Boolean): LinearLayout {
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundedRect(COL_BG, COL_BORDER, radiusDp = 16, strokeDp = 1.2f)
+            background = roundedRect(COL_BG, COL_PINK_GLOW, radiusDp = 16, strokeDp = 1.2f)
             setPadding(dp(16), dp(10), dp(16), dp(12))
         }
 
@@ -828,9 +705,9 @@ class FloatingModMenuViewBuilder(
             setPadding(0, 0, 0, dp(6))
         }
         drawerTitleTv = TextView(context).apply {
-            text = "Configurações"
-            setTextColor(COL_CYAN)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            text = "Catálogo"
+            setTextColor(COL_PINK_GLOW)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             setTypeface(typeface, Typeface.BOLD)
         }
@@ -839,7 +716,10 @@ class FloatingModMenuViewBuilder(
             setTextColor(COL_TEXT_DIM)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setPadding(dp(8), dp(4), dp(4), dp(4))
-            setOnClickListener { toggleDrawer(null) }
+            setOnClickListener {
+                performHapticIfEnabled(this)
+                toggleDrawer(null)
+            }
         }
         headerRow.addView(drawerTitleTv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         headerRow.addView(hideBtn)
@@ -848,6 +728,7 @@ class FloatingModMenuViewBuilder(
         val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
         val holder = FrameLayout(context)
 
+        val catalogSec = buildCatalogSection()
         val sensiSec = buildSensiSection(isLandscape)
         val graficosSec = buildGraphicsSection()
         val crosshairSec = buildCrosshairSection()
@@ -856,6 +737,7 @@ class FloatingModMenuViewBuilder(
         val audioSec = buildAudioSection()
 
         mapOf(
+            HudDrawerSection.CATALOG to catalogSec,
             HudDrawerSection.SENSI to sensiSec,
             HudDrawerSection.GRAFICOS to graficosSec,
             HudDrawerSection.CROSSHAIR to crosshairSec,
@@ -869,12 +751,53 @@ class FloatingModMenuViewBuilder(
         }
 
         scroll.addView(holder)
-        val maxDrawerHeight = if (isLandscape) dp(250) else dp(340)
+        val maxDrawerHeight = if (isLandscape) dp(235) else dp(320)
         box.addView(scroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             maxDrawerHeight
         ))
         return box
+    }
+
+    private fun buildCatalogSection(): LinearLayout {
+        val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val hint = TextView(context).apply {
+            text = "Toque em qualquer ferramenta avançada para configurar imediatamente."
+            setTextColor(COL_TEXT_DIM)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            typeface = bodyFont ?: Typeface.DEFAULT
+            setPadding(0, 0, 0, dp(8))
+        }
+        col.addView(hint)
+
+        fun addPair(leftLabel: String, onLeft: () -> Unit, rightLabel: String, onRight: () -> Unit) {
+            val r = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, 0, 0, dp(6))
+            }
+            fun mkBtn(txt: String, action: () -> Unit) = TextView(context).apply {
+                text = txt
+                gravity = Gravity.CENTER
+                setTextColor(COL_TEXT)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                typeface = bodyFont ?: Typeface.DEFAULT_BOLD
+                setTypeface(typeface, Typeface.BOLD)
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+                background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 10, strokeDp = 1f)
+                setOnClickListener {
+                    performHapticIfEnabled(this)
+                    action()
+                }
+            }
+            r.addView(mkBtn(leftLabel, onLeft), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+            r.addView(mkBtn(rightLabel, onRight), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            col.addView(r)
+        }
+
+        addPair("🎯 Ajustar Círculo Drag", { onOpenDragAdjustPanel() }, "🎨 Gráficos / Textura Leve", { toggleDrawer(HudDrawerSection.GRAFICOS) })
+        addPair("⊕ Crosshair Tática", { toggleDrawer(HudDrawerSection.CROSSHAIR) }, "📊 Monitor & Telemetria", { toggleDrawer(HudDrawerSection.MONITOR) })
+        addPair("⚡ Desempenho & Foco", { toggleDrawer(HudDrawerSection.AJUSTES) }, "🏠 Voltar ao Zayon App", { onOpenAppRequested() })
+        return col
     }
 
     private fun buildSensiSection(isLandscape: Boolean): LinearLayout {
@@ -889,11 +812,10 @@ class FloatingModMenuViewBuilder(
             background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 12, strokeDp = 1f)
         }
 
-        // LEFT: existing sensitivity-related switches and quick presets.
         val left = panel()
         left.addView(sectionLabel("RECURSO"))
         val intro = TextView(context).apply {
-            text = "Ajuste a resposta do toque para cada eixo."
+            text = "Ajuste a resposta do toque de 0.50x até 20.00x."
             setTextColor(COL_TEXT_DIM)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             typeface = bodyFont ?: Typeface.DEFAULT
@@ -910,9 +832,10 @@ class FloatingModMenuViewBuilder(
 
         left.addView(sectionLabel("PREDEFINIÇÕES"))
         val presets = listOf(
-            Triple("PADRÃO", 1.0f, 1.0f),
-            Triple("EQUILÍBRIO", 1.8f, 2.6f),
-            Triple("PRECISÃO", 2.3f, 2.61f)
+            Triple("PADRÃO 1.0x", 1.0f, 1.0f),
+            Triple("EQUILÍBRIO 4.0 / 6.0x", 4.0f, 6.0f),
+            Triple("EXTREMA 12.0 / 16.0x", 12.0f, 16.0f),
+            Triple("MÁXIMA 20.0x", 20.0f, 20.0f)
         )
         presets.forEach { (label, px, py) ->
             val preset = TextView(context).apply {
@@ -922,9 +845,12 @@ class FloatingModMenuViewBuilder(
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
                 typeface = spaceFont ?: Typeface.DEFAULT_BOLD
                 setTypeface(typeface, Typeface.BOLD)
-                setPadding(dp(8), dp(8), dp(8), dp(8))
+                setPadding(dp(8), dp(7), dp(8), dp(7))
                 background = roundedRect(COL_BG, COL_BORDER, radiusDp = 8, strokeDp = 1f)
-                setOnClickListener { onChangeSensiXY(px, py) }
+                setOnClickListener {
+                    performHapticIfEnabled(this)
+                    onChangeSensiXY(px, py)
+                }
             }
             left.addView(preset, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -932,7 +858,6 @@ class FloatingModMenuViewBuilder(
             ).apply { bottomMargin = dp(5) })
         }
 
-        // CENTER: visual touch-area preview and area selector.
         val center = panel()
         center.addView(sectionLabel("ÁREA DE TOQUE"))
         val preview = FrameLayout(context).apply {
@@ -949,7 +874,7 @@ class FloatingModMenuViewBuilder(
             setTextColor(COL_TEXT)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
             typeface = monoFont ?: Typeface.MONOSPACE
-            background = roundedRect(0xFF18324A.toInt(), COL_BORDER, radiusDp = 8, strokeDp = 1f)
+            background = roundedRect(0xFF281222.toInt(), COL_BORDER, radiusDp = 8, strokeDp = 1f)
         }
         sensiPreviewRightZone = TextView(context).apply {
             text = "DIREITA"
@@ -957,7 +882,7 @@ class FloatingModMenuViewBuilder(
             setTextColor(COL_TEXT)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
             typeface = monoFont ?: Typeface.MONOSPACE
-            background = roundedRect(0xFF18324A.toInt(), COL_BORDER, radiusDp = 8, strokeDp = 1f)
+            background = roundedRect(0xFF281222.toInt(), COL_BORDER, radiusDp = 8, strokeDp = 1f)
         }
         previewRow.addView(sensiPreviewLeftZone, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginEnd = dp(4) })
         previewRow.addView(sensiPreviewRightZone, LinearLayout.LayoutParams(0, dp(92), 1f).apply { marginStart = dp(4) })
@@ -1000,7 +925,10 @@ class FloatingModMenuViewBuilder(
                 typeface = bodyFont ?: Typeface.DEFAULT_BOLD
                 setPadding(dp(5), dp(9), dp(5), dp(9))
                 background = roundedRect(COL_BG, COL_BORDER, radiusDp = 8, strokeDp = 1f)
-                setOnClickListener { onSelectTouchArea(mode) }
+                setOnClickListener {
+                    performHapticIfEnabled(this)
+                    onSelectTouchArea(mode)
+                }
             }
             touchAreaButtons[mode] = button
             areaRow.addView(button, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -1017,32 +945,34 @@ class FloatingModMenuViewBuilder(
             typeface = bodyFont ?: Typeface.DEFAULT_BOLD
             setPadding(dp(8), dp(8), dp(8), dp(8))
             background = roundedRect(COL_BG, COL_BORDER, radiusDp = 8, strokeDp = 1f)
-            setOnClickListener { onToggleFocusMode(!FloatingOverlayBus.state.value.focusModeEnabled) }
+            setOnClickListener {
+                performHapticIfEnabled(this)
+                onToggleFocusMode(!FloatingOverlayBus.state.value.focusModeEnabled)
+            }
         }
         center.addView(sensiFocusAreaBtn, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(6) })
 
-        // RIGHT: independent X/Y values with direct decrement/increment controls.
         val right = panel()
-        right.addView(sectionLabel("SENSIBILIDADE"))
+        right.addView(sectionLabel("SENSIBILIDADE (0.50x – 20.00x)"))
         sensiLimitHintTv = TextView(context).apply {
-            text = "Escala disponível: 1.00x–5.00x"
-            setTextColor(COL_AMBER)
+            text = "Escala Extrema: 0.50x–20.00x"
+            setTextColor(COL_PINK_GLOW)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
             typeface = monoFont ?: Typeface.MONOSPACE
             setPadding(0, 0, 0, dp(8))
         }
         right.addView(sensiLimitHintTv)
 
-        val (xTv, xBar) = addSensiSliderRow(right, "Sensi X", COL_CYAN, FloatingOverlayBus.state.value.sensiX) { newX ->
+        val (xTv, xBar) = addSensiSliderRow(right, "Sensi X", COL_PINK, FloatingOverlayBus.state.value.sensiX) { newX ->
             onChangeSensiXY(newX, FloatingOverlayBus.state.value.sensiY)
         }
         sensiXValueTv = xTv
         sensiXSeekBar = xBar
 
-        val (yTv, yBar) = addSensiSliderRow(right, "Sensi Y", COL_MINT, FloatingOverlayBus.state.value.sensiY) { newY ->
+        val (yTv, yBar) = addSensiSliderRow(right, "Sensi Y", COL_CYAN, FloatingOverlayBus.state.value.sensiY) { newY ->
             onChangeSensiXY(FloatingOverlayBus.state.value.sensiX, newY)
         }
         sensiYValueTv = yTv
@@ -1052,13 +982,16 @@ class FloatingModMenuViewBuilder(
         val applyBtn = TextView(context).apply {
             text = "APLICAR SHIZUKU"
             gravity = Gravity.CENTER
-            setTextColor(0xFF001E24.toInt())
+            setTextColor(0xFF1A0510.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             setTypeface(typeface, Typeface.BOLD)
             setPadding(dp(6), dp(10), dp(6), dp(10))
-            background = roundedRect(COL_MINT, COL_MINT, radiusDp = 9, strokeDp = 0f)
-            setOnClickListener { onApplyShizukuSensi() }
+            background = roundedRect(COL_PINK, COL_PINK, radiusDp = 9, strokeDp = 0f)
+            setOnClickListener {
+                performHapticIfEnabled(this)
+                onApplyShizukuSensi()
+            }
         }
         val resetBtn = TextView(context).apply {
             text = "RESTAURAR"
@@ -1069,7 +1002,10 @@ class FloatingModMenuViewBuilder(
             setTypeface(typeface, Typeface.BOLD)
             setPadding(dp(6), dp(10), dp(6), dp(10))
             background = roundedRect(COL_BG, COL_BORDER, radiusDp = 9, strokeDp = 1f)
-            setOnClickListener { onResetShizukuSensi() }
+            setOnClickListener {
+                performHapticIfEnabled(this)
+                onResetShizukuSensi()
+            }
         }
         actions.addView(applyBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f).apply { marginEnd = dp(5) })
         actions.addView(resetBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -1112,7 +1048,10 @@ class FloatingModMenuViewBuilder(
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
                 typeface = monoFont ?: Typeface.MONOSPACE
                 setTypeface(typeface, Typeface.BOLD)
-                setOnClickListener { onSelectReducedGraphics(pct / 100f) }
+                setOnClickListener {
+                    performHapticIfEnabled(this)
+                    onSelectReducedGraphics(pct / 100f)
+                }
             }
             graphicsScaleButtons[pct] = btn
             graphicsRow.addView(btn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -1147,18 +1086,24 @@ class FloatingModMenuViewBuilder(
             setTypeface(typeface, Typeface.BOLD)
             setPadding(dp(6), dp(8), dp(6), dp(8))
             background = roundedRect(0x22FFB020, COL_AMBER, radiusDp = 9, strokeDp = 1f)
-            setOnClickListener { onRequestShizukuPermission() }
+            setOnClickListener {
+                performHapticIfEnabled(this)
+                onRequestShizukuPermission()
+            }
         }
         val editorBtn = TextView(context).apply {
             text = "🎨 EDITOR VISUAL"
             gravity = Gravity.CENTER
-            setTextColor(0xFF001E24.toInt())
+            setTextColor(0xFF1A0510.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             setTypeface(typeface, Typeface.BOLD)
             setPadding(dp(6), dp(8), dp(6), dp(8))
-            background = roundedRect(COL_CYAN, COL_CYAN, radiusDp = 9, strokeDp = 0f)
-            setOnClickListener { onOpenTexturaEditor() }
+            background = roundedRect(COL_PINK, COL_PINK, radiusDp = 9, strokeDp = 0f)
+            setOnClickListener {
+                performHapticIfEnabled(this)
+                onOpenTexturaEditor()
+            }
         }
         btnRow.addView(shizukuAuthBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
         btnRow.addView(editorBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.1f))
@@ -1184,7 +1129,10 @@ class FloatingModMenuViewBuilder(
                 gravity = Gravity.CENTER
                 setPadding(dp(4), dp(7), dp(4), dp(7))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                setOnClickListener { onSelectCrosshairStyle(style) }
+                setOnClickListener {
+                    performHapticIfEnabled(this)
+                    onSelectCrosshairStyle(style)
+                }
             }
             styleButtons[style] = btn
             styleRow.addView(btn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -1205,7 +1153,10 @@ class FloatingModMenuViewBuilder(
                 gravity = Gravity.CENTER
                 setPadding(dp(4), dp(7), dp(4), dp(7))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                setOnClickListener { onSelectCrosshairColor(opt) }
+                setOnClickListener {
+                    performHapticIfEnabled(this)
+                    onSelectCrosshairColor(opt)
+                }
             }
             colorButtons[opt] = btn
             colorRow.addView(btn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -1246,7 +1197,10 @@ class FloatingModMenuViewBuilder(
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                 typeface = bodyFont ?: Typeface.DEFAULT_BOLD
                 setTypeface(typeface, Typeface.BOLD)
-                setOnClickListener { onSetPerformanceMode(mode) }
+                setOnClickListener {
+                    performHapticIfEnabled(this)
+                    onSetPerformanceMode(mode)
+                }
             }
             modeButtons[mode] = btn
             modeRow.addView(btn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -1268,7 +1222,7 @@ class FloatingModMenuViewBuilder(
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         monitorReadoutTv = TextView(context).apply {
             text = "FPS: 60 • TEMP: --°C • PING: -- ms • RAM: --% • CPU: --%"
-            setTextColor(COL_CYAN)
+            setTextColor(COL_PINK_GLOW)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = monoFont ?: Typeface.MONOSPACE
             setPadding(dp(8), dp(8), dp(8), dp(8))
@@ -1285,7 +1239,7 @@ class FloatingModMenuViewBuilder(
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = monoFont ?: Typeface.MONOSPACE
             setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = roundedRect(0x2200FF9D, COL_MINT, radiusDp = 10, strokeDp = 1f)
+            background = roundedRect(0x2234D399, COL_MINT, radiusDp = 10, strokeDp = 1f)
         }
         col.addView(statusBannerTv)
         return col
@@ -1311,7 +1265,10 @@ class FloatingModMenuViewBuilder(
                 gravity = Gravity.CENTER
                 setPadding(dp(6), dp(8), dp(6), dp(8))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                setOnClickListener { onSelectAudioPreset(preset) }
+                setOnClickListener {
+                    performHapticIfEnabled(this)
+                    onSelectAudioPreset(preset)
+                }
             }
             presetButtons[preset] = btn
             presetRow.addView(btn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -1323,13 +1280,16 @@ class FloatingModMenuViewBuilder(
         val testBtn = TextView(context).apply {
             text = "🔊 TESTAR SOM DE PASSOS"
             gravity = Gravity.CENTER
-            setTextColor(0xFF002614.toInt())
+            setTextColor(0xFF1A0510.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             setTypeface(typeface, Typeface.BOLD)
             setPadding(dp(10), dp(9), dp(10), dp(9))
-            background = roundedRect(COL_MINT, COL_MINT, radiusDp = 10, strokeDp = 0f)
-            setOnClickListener { onPlayTestAudio() }
+            background = roundedRect(COL_PINK, COL_PINK, radiusDp = 10, strokeDp = 0f)
+            setOnClickListener {
+                performHapticIfEnabled(this)
+                onPlayTestAudio()
+            }
         }
         col.addView(testBtn)
         return col
@@ -1347,12 +1307,18 @@ class FloatingModMenuViewBuilder(
         activeDrawer = next
         if (next == null) {
             drawerContainer.visibility = View.GONE
+            if (::catalogBarTv.isInitialized) {
+                catalogBarTv.text = "▾  CATÁLOGO DE RECURSOS (12/12 INSTALADOS)"
+            }
         } else {
             drawerTitleTv.text = next.title
             drawerSections.forEach { (sec, view) ->
                 view.visibility = if (sec == next) View.VISIBLE else View.GONE
             }
             drawerContainer.visibility = View.VISIBLE
+            if (::catalogBarTv.isInitialized) {
+                catalogBarTv.text = "▴  CATÁLOGO DE RECURSOS (12/12 INSTALADOS)"
+            }
         }
         refreshHexActiveStates(FloatingOverlayBus.state.value)
     }
@@ -1385,9 +1351,6 @@ class FloatingModMenuViewBuilder(
     }
 
     fun updateTelemetry(telemetry: DeviceTelemetry, liveFps: Int, boostMessage: String?) {
-        if (::bubbleFpsTv.isInitialized) {
-            bubbleFpsTv.text = "$liveFps FPS"
-        }
         if (::clockTv.isInitialized) {
             clockTv.text = "◆  ${timeFormat.format(Date())}  ◆"
         }
@@ -1397,7 +1360,9 @@ class FloatingModMenuViewBuilder(
             ramBarView.percent = telemetry.ramUsagePercent
             cpuBarView.percent = telemetry.cpuLoadPercent
         }
-        hexButtons[ZayonHexIcon.HZ_RATE]?.badgeText = "${telemetry.displayRefreshRateHz}"
+        val hzLabel = "${FloatingOverlayBus.state.value.sessionHzOverride ?: telemetry.displayRefreshRateHz}"
+        hexButtons[ZayonHexIcon.TAXA_HZ]?.badgeText = hzLabel
+        hexButtons[ZayonHexIcon.HZ_RATE]?.badgeText = hzLabel
 
         if (::monitorReadoutTv.isInitialized) {
             val pingTxt = telemetry.lastPingMs?.let { "${it}ms" } ?: "--"
@@ -1407,12 +1372,15 @@ class FloatingModMenuViewBuilder(
         if (::statusBannerTv.isInitialized && boostMessage != null) {
             statusBannerTv.text = boostMessage
         }
-        if (::quickBannerTv.isInitialized && boostMessage != null) {
-            quickBannerTv.text = boostMessage
-        }
     }
 
     fun syncState(state: FloatingOverlayState, brightnessRatio: Float, volumeRatio: Float) {
+        menuVibrationEnabled = state.overlayMenuVibration
+        if (::bubbleCircleView.isInitialized) {
+            bubbleCircleView.scalePercent = state.overlayBubbleScale
+            bubbleCircleView.opacityPercent = state.overlayBubbleOpacity
+            bubbleCircleView.isRecordingActive = state.isRecordingScreen
+        }
         if (::brightnessSlider.isInitialized) {
             brightnessSlider.progress = (brightnessRatio * 100f).roundToInt()
         }
@@ -1426,58 +1394,42 @@ class FloatingModMenuViewBuilder(
             val selected = mode == state.performanceMode
             tv.background = roundedRect(
                 if (selected) COL_CARD_ACTIVE else COL_CARD,
-                if (selected) COL_CYAN else COL_BORDER,
+                if (selected) COL_PINK else COL_BORDER,
                 radiusDp = 10,
                 strokeDp = 1f
             )
-            tv.setTextColor(if (selected) COL_CYAN else COL_TEXT_DIM)
+            tv.setTextColor(if (selected) COL_PINK_GLOW else COL_TEXT_DIM)
         }
 
-        // The centered Sensi-only menu does not create every control from the
-        // legacy drawer. Guard each lateinit independently so the first bus
-        // emission cannot crash before those legacy views are constructed.
-        if (::touchBoostPill.isInitialized) {
-            updateTogglePill(touchBoostPill, state.touchBoostEnabled)
-        }
-        if (::focusModePill.isInitialized) {
-            updateTogglePill(focusModePill, state.focusModeEnabled)
-        }
-        if (::crosshairPill.isInitialized) {
-            updateTogglePill(crosshairPill, state.crosshairEnabled)
-        }
-        if (::crispPixelsPill.isInitialized) {
-            updateTogglePill(crispPixelsPill, state.texturaCrispPixels)
-        }
-        if (::steppedDistPill.isInitialized) {
-            updateTogglePill(steppedDistPill, state.texturaSteppedDistance)
-        }
-        if (::preserveSensiPill.isInitialized) {
-            updateTogglePill(preserveSensiPill, state.texturaPreserveSensiAndHud)
-        }
-        if (::forceGpuPill.isInitialized) {
-            updateTogglePill(forceGpuPill, state.texturaForceGpu)
-        }
+        if (::touchBoostPill.isInitialized) updateTogglePill(touchBoostPill, state.touchBoostEnabled)
+        if (::focusModePill.isInitialized) updateTogglePill(focusModePill, state.focusModeEnabled)
+        if (::crosshairPill.isInitialized) updateTogglePill(crosshairPill, state.crosshairEnabled)
+        if (::crispPixelsPill.isInitialized) updateTogglePill(crispPixelsPill, state.texturaCrispPixels)
+        if (::steppedDistPill.isInitialized) updateTogglePill(steppedDistPill, state.texturaSteppedDistance)
+        if (::preserveSensiPill.isInitialized) updateTogglePill(preserveSensiPill, state.texturaPreserveSensiAndHud)
+        if (::forceGpuPill.isInitialized) updateTogglePill(forceGpuPill, state.texturaForceGpu)
+
         if (::sensiFocusAreaBtn.isInitialized) {
             val focused = state.focusModeEnabled
             sensiFocusAreaBtn.text = if (focused) "◎  FOCO ATIVO" else "◎  FOCO"
             sensiFocusAreaBtn.background = roundedRect(
                 if (focused) COL_CARD_ACTIVE else COL_BG,
-                if (focused) COL_CYAN else COL_BORDER,
+                if (focused) COL_PINK else COL_BORDER,
                 radiusDp = 8,
                 strokeDp = 1f
             )
-            sensiFocusAreaBtn.setTextColor(if (focused) COL_CYAN else COL_TEXT_DIM)
+            sensiFocusAreaBtn.setTextColor(if (focused) COL_PINK_GLOW else COL_TEXT_DIM)
         }
 
         styleButtons.forEach { (style, tv) ->
             val selected = style == state.crosshairStyle
             tv.background = roundedRect(
                 if (selected) COL_CARD_ACTIVE else COL_CARD,
-                if (selected) COL_CYAN else COL_BORDER,
+                if (selected) COL_PINK else COL_BORDER,
                 radiusDp = 9,
                 strokeDp = 1f
             )
-            tv.setTextColor(if (selected) COL_CYAN else COL_TEXT_DIM)
+            tv.setTextColor(if (selected) COL_PINK_GLOW else COL_TEXT_DIM)
         }
 
         colorButtons.forEach { (opt, tv) ->
@@ -1494,25 +1446,27 @@ class FloatingModMenuViewBuilder(
         presetButtons.forEach { (preset, tv) ->
             val selected = preset.label == state.audioPresetLabel
             tv.background = roundedRect(
-                if (selected) 0xFF004F30.toInt() else COL_CARD,
-                if (selected) COL_MINT else COL_BORDER,
+                if (selected) COL_CARD_ACTIVE else COL_CARD,
+                if (selected) COL_PINK else COL_BORDER,
                 radiusDp = 9,
                 strokeDp = 1f
             )
-            tv.setTextColor(if (selected) COL_MINT else COL_TEXT_DIM)
+            tv.setTextColor(if (selected) COL_PINK_GLOW else COL_TEXT_DIM)
         }
 
         val shizukuStatus = com.example.shizuku.ShizukuBridge.status.value
         val shizukuReady = shizukuStatus.isReady
-        val maxScaleProg = 400
+        val minScale = 0.5f
+        val maxScale = 20.0f
+        val maxScaleProg = ((maxScale - minScale) * 100f).roundToInt()
 
         if (::shizukuAuthBtn.isInitialized) {
             if (shizukuReady) {
                 shizukuAuthBtn.text = "✓ SHIZUKU-NEXT (${shizukuStatus.uidLabel})"
                 shizukuAuthBtn.setTextColor(COL_MINT)
-                shizukuAuthBtn.background = roundedRect(0x2238BDF8, COL_MINT, radiusDp = 10, strokeDp = 1f)
+                shizukuAuthBtn.background = roundedRect(0x2234D399, COL_MINT, radiusDp = 10, strokeDp = 1f)
             } else {
-                shizukuAuthBtn.text = "🔓 SHIZUKU-NEXT (SENSI 5X + GPU)"
+                shizukuAuthBtn.text = "🔓 SHIZUKU-NEXT (SENSI 20X + GPU)"
                 shizukuAuthBtn.setTextColor(COL_AMBER)
                 shizukuAuthBtn.background = roundedRect(0x22FBBF24, COL_AMBER, radiusDp = 10, strokeDp = 1f)
             }
@@ -1523,19 +1477,19 @@ class FloatingModMenuViewBuilder(
             val selected = abs(currentScalePct - pct) <= 3
             tv.background = roundedRect(
                 if (selected) COL_CARD_ACTIVE else COL_CARD,
-                if (selected) COL_CYAN else COL_BORDER,
+                if (selected) COL_PINK else COL_BORDER,
                 radiusDp = 9,
                 strokeDp = 1f
             )
-            tv.setTextColor(if (selected) COL_CYAN else COL_TEXT_DIM)
+            tv.setTextColor(if (selected) COL_PINK_GLOW else COL_TEXT_DIM)
         }
 
         if (::sensiLimitHintTv.isInitialized) {
             if (shizukuReady) {
-                sensiLimitHintTv.text = "Shizuku-Next 1.00x–5.00x ativo (sem alterar DPI/tela)"
+                sensiLimitHintTv.text = "Shizuku-Next 0.50x–20.00x ativo"
                 sensiLimitHintTv.setTextColor(COL_MINT)
             } else {
-                sensiLimitHintTv.text = "Escala 1.00x–5.00x pronta (autorize Shizuku-Next para sistema)"
+                sensiLimitHintTv.text = "Escala Extrema 0.50x–20.00x (autorize Shizuku)"
                 sensiLimitHintTv.setTextColor(COL_AMBER)
             }
         }
@@ -1543,12 +1497,12 @@ class FloatingModMenuViewBuilder(
         if (::sensiXSeekBar.isInitialized && ::sensiYSeekBar.isInitialized) {
             if (sensiXSeekBar.max != maxScaleProg) sensiXSeekBar.max = maxScaleProg
             if (sensiYSeekBar.max != maxScaleProg) sensiYSeekBar.max = maxScaleProg
-            val clampedX = Math.max(1.0f, Math.min(5.0f, state.sensiX))
-            val clampedY = Math.max(1.0f, Math.min(5.0f, state.sensiY))
-            sensiXValueTv.text = String.format("%.2fx", clampedX)
-            sensiYValueTv.text = String.format("%.2fx", clampedY)
-            val targetXProg = ((clampedX - 1.0f) * 100f).roundToInt().coerceIn(0, maxScaleProg)
-            val targetYProg = ((clampedY - 1.0f) * 100f).roundToInt().coerceIn(0, maxScaleProg)
+            val clampedX = state.sensiX.coerceIn(minScale, maxScale)
+            val clampedY = state.sensiY.coerceIn(minScale, maxScale)
+            sensiXValueTv.text = String.format(Locale.US, "%.2fx", clampedX)
+            sensiYValueTv.text = String.format(Locale.US, "%.2fx", clampedY)
+            val targetXProg = ((clampedX - minScale) * 100f).roundToInt().coerceIn(0, maxScaleProg)
+            val targetYProg = ((clampedY - minScale) * 100f).roundToInt().coerceIn(0, maxScaleProg)
             if (sensiXSeekBar.progress != targetXProg) sensiXSeekBar.progress = targetXProg
             if (sensiYSeekBar.progress != targetYProg) sensiYSeekBar.progress = targetYProg
         }
@@ -1557,56 +1511,31 @@ class FloatingModMenuViewBuilder(
             val selected = mode == state.touchAreaMode
             tv.background = roundedRect(
                 if (selected) COL_CARD_ACTIVE else COL_CARD,
-                if (selected) COL_CYAN else COL_BORDER,
+                if (selected) COL_PINK else COL_BORDER,
                 radiusDp = 8,
                 strokeDp = 1f
             )
-            tv.setTextColor(if (selected) COL_CYAN else COL_TEXT_DIM)
+            tv.setTextColor(if (selected) COL_PINK_GLOW else COL_TEXT_DIM)
         }
         if (::sensiPreviewLeftZone.isInitialized && ::sensiPreviewRightZone.isInitialized) {
             val leftSelected = state.touchAreaMode == TouchAreaMode.LEFT_SIDE || state.touchAreaMode == TouchAreaMode.FULL_SCREEN
             val rightSelected = state.touchAreaMode == TouchAreaMode.RIGHT_SIDE || state.touchAreaMode == TouchAreaMode.FULL_SCREEN
             sensiPreviewLeftZone.background = roundedRect(
-                if (leftSelected) 0xFF214D68.toInt() else COL_BG,
-                if (leftSelected) COL_CYAN else COL_BORDER,
+                if (leftSelected) 0xFF4A1834.toInt() else COL_BG,
+                if (leftSelected) COL_PINK else COL_BORDER,
                 radiusDp = 8,
                 strokeDp = 1f
             )
             sensiPreviewRightZone.background = roundedRect(
-                if (rightSelected) 0xFF214D68.toInt() else COL_BG,
-                if (rightSelected) COL_MINT else COL_BORDER,
+                if (rightSelected) 0xFF193C56.toInt() else COL_BG,
+                if (rightSelected) COL_CYAN else COL_BORDER,
                 radiusDp = 8,
                 strokeDp = 1f
             )
         }
 
-        if (::touchZoneApiPill.isInitialized) {
-            updateTogglePill(touchZoneApiPill, state.touchZoneApiEnabled)
-        }
-        if (::touchBoostPill.isInitialized) {
-            updateTogglePill(touchBoostPill, state.touchBoostEnabled)
-        }
-        if (::sensiFocusAreaBtn.isInitialized) {
-            val focusOn = state.focusModeEnabled
-            sensiFocusAreaBtn.background = roundedRect(
-                if (focusOn) COL_CARD_ACTIVE else COL_BG,
-                if (focusOn) COL_CYAN else COL_BORDER,
-                radiusDp = 8,
-                strokeDp = 1f
-            )
-            sensiFocusAreaBtn.setTextColor(if (focusOn) COL_CYAN else COL_TEXT_DIM)
-        }
-
-        if (::escaleQuickPill.isInitialized) {
-            val activeEscala = state.isResolutionPanelOpen
-            escaleQuickPill.background = roundedRect(
-                if (activeEscala) COL_CARD_ACTIVE else COL_CARD,
-                if (activeEscala) COL_CYAN else COL_BORDER,
-                radiusDp = 12,
-                strokeDp = 1f
-            )
-            escaleQuickPill.setTextColor(if (activeEscala) COL_CYAN else COL_TEXT)
-        }
+        if (::touchZoneApiPill.isInitialized) updateTogglePill(touchZoneApiPill, state.touchZoneApiEnabled)
+        if (::touchBoostPill.isInitialized) updateTogglePill(touchBoostPill, state.touchBoostEnabled)
 
         syncDragPanel(state)
     }
@@ -1656,87 +1585,42 @@ class FloatingModMenuViewBuilder(
     }
 
     private fun refreshHexActiveStates(state: FloatingOverlayState) {
-        val shizukuReady = com.example.shizuku.ShizukuBridge.status.value.isReady
-        hexButtons[ZayonHexIcon.SENSI]?.isActive = activeDrawer == HudDrawerSection.SENSI
+        hexButtons[ZayonHexIcon.MACRO]?.apply {
+            isActive = state.macroEnabled || state.isMacroPanelOpen
+            accentColor = COL_PINK
+        }
+        hexButtons[ZayonHexIcon.AJUSTES]?.apply {
+            isActive = state.isOverlayAjustesOpen
+            accentColor = COL_PINK
+        }
+        hexButtons[ZayonHexIcon.SENSI]?.apply {
+            isActive = activeDrawer == HudDrawerSection.SENSI || (sensiScreenRoot?.visibility == View.VISIBLE)
+            accentColor = COL_PINK
+        }
+        hexButtons[ZayonHexIcon.RESOLUCAO]?.apply {
+            isActive = state.isResolutionPanelOpen
+            accentColor = COL_PINK
+        }
+        hexButtons[ZayonHexIcon.SOM_JOGO]?.apply {
+            isActive = activeDrawer == HudDrawerSection.AUDIO
+            accentColor = COL_PINK
+        }
         hexButtons[ZayonHexIcon.DRAG]?.apply {
             isActive = state.dragBoostEnabled || state.isDragAdjustOpen
-            accentColor = if (state.isDragAdjustOpen) COL_CYAN else COL_MINT
+            accentColor = COL_PINK
         }
-        hexButtons[ZayonHexIcon.AJUSTES]?.isActive = activeDrawer == HudDrawerSection.AJUSTES
-        hexButtons[ZayonHexIcon.GRAFICOS]?.isActive =
-            activeDrawer == HudDrawerSection.GRAFICOS || state.reducedGraphicsScale < 0.98f
-        hexButtons[ZayonHexIcon.CROSSHAIR]?.apply {
-            isActive = state.crosshairEnabled || activeDrawer == HudDrawerSection.CROSSHAIR
-            accentColor = if (state.crosshairEnabled) COL_MINT else COL_CYAN
+        hexButtons[ZayonHexIcon.STABLE_AIM]?.apply {
+            isActive = state.stableAimEnabled || state.isStableAimPanelOpen
+            accentColor = COL_PINK
         }
-        hexButtons[ZayonHexIcon.MONITOR]?.isActive = activeDrawer == HudDrawerSection.MONITOR
-        hexButtons[ZayonHexIcon.FOCO]?.apply {
-            isActive = state.focusModeEnabled
-            accentColor = COL_MINT
+        hexButtons[ZayonHexIcon.TAXA_HZ]?.apply {
+            isActive = state.sessionHzOverride != null || state.isHzPanelOpen
+            accentColor = COL_PINK
         }
-        hexButtons[ZayonHexIcon.SHIZUKU]?.apply {
-            isActive = shizukuReady
-            accentColor = if (shizukuReady) COL_MINT else COL_AMBER
-        }
-        hexButtons[ZayonHexIcon.AUDIO_EQ]?.isActive = activeDrawer == HudDrawerSection.AUDIO
-        hexButtons[ZayonHexIcon.TURBO]?.apply {
-            isActive = state.performanceMode == "Turbo Pro"
-            accentColor = COL_CYAN
-        }
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private fun attachDragListener(target: View, onClick: (() -> Unit)? = null) {
-        val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-        var downRawX = 0f
-        var downRawY = 0f
-        var lastUsedRawX = 0f
-        var lastUsedRawY = 0f
-        var moved = false
-
-        target.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downRawX = event.rawX
-                    downRawY = event.rawY
-                    lastUsedRawX = event.rawX
-                    lastUsedRawY = event.rawY
-                    moved = false
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    if (!moved && hypot(event.rawX - downRawX, event.rawY - downRawY) > touchSlop) {
-                        moved = true
-                        lastUsedRawX = event.rawX
-                        lastUsedRawY = event.rawY
-                    }
-                    if (moved) {
-                        val dx = (event.rawX - lastUsedRawX).roundToInt()
-                        val dy = (event.rawY - lastUsedRawY).roundToInt()
-                        if (dx != 0 || dy != 0) {
-                            lastUsedRawX += dx
-                            lastUsedRawY += dy
-                            onDragMenu(dx, dy)
-                        }
-                    }
-                    true
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (!moved) {
-                        onClick?.invoke()
-                    } else {
-                        onDragMenuEnd()
-                    }
-                    true
-                }
-                MotionEvent.ACTION_CANCEL -> {
-                    if (moved) {
-                        onDragMenuEnd()
-                    }
-                    true
-                }
-                else -> false
-            }
+        hexButtons[ZayonHexIcon.GRAVAR]?.apply {
+            isActive = state.isRecordingScreen
+            accentColor = COL_CORAL
+            cornerDotColor = if (state.isRecordingScreen) 0xFFFF3B5C.toInt() else 0
         }
     }
 
@@ -1745,7 +1629,8 @@ class FloatingModMenuViewBuilder(
         title: String,
         accentColor: Int,
         initialValue: Float,
-        maxScale: Float = 5.0f,
+        minScale: Float = 0.5f,
+        maxScale: Float = 20.0f,
         onChanged: (Float) -> Unit
     ): Pair<TextView, SeekBar> {
         val header = LinearLayout(context).apply {
@@ -1760,7 +1645,7 @@ class FloatingModMenuViewBuilder(
             typeface = bodyFont ?: Typeface.DEFAULT
         }
         val valueTv = TextView(context).apply {
-            text = String.format("%.2fx", initialValue)
+            text = String.format(Locale.US, "%.2fx", initialValue.coerceIn(minScale, maxScale))
             setTextColor(accentColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             typeface = monoFont ?: Typeface.MONOSPACE
@@ -1770,18 +1655,18 @@ class FloatingModMenuViewBuilder(
         header.addView(valueTv)
         parent.addView(header)
 
-        val clampedInit = Math.max(1.0f, Math.min(maxScale, initialValue))
-        val maxProg = ((maxScale - 1.0f) * 100f).roundToInt().coerceAtLeast(100)
+        val clampedInit = initialValue.coerceIn(minScale, maxScale)
+        val maxProg = ((maxScale - minScale) * 100f).roundToInt().coerceAtLeast(100)
         val seekBar = SeekBar(context).apply {
             max = maxProg
-            progress = ((clampedInit - 1.0f) * 100f).roundToInt().coerceIn(0, maxProg)
+            progress = ((clampedInit - minScale) * 100f).roundToInt().coerceIn(0, maxProg)
             progressTintList = android.content.res.ColorStateList.valueOf(accentColor)
             thumbTintList = android.content.res.ColorStateList.valueOf(COL_TEXT)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser) {
-                        val value = Math.max(1.0f, Math.min(maxScale, 1.0f + (progress / 100f)))
-                        valueTv.text = String.format("%.2fx", value)
+                        val value = (minScale + (progress / 100f)).coerceIn(minScale, maxScale)
+                        valueTv.text = String.format(Locale.US, "%.2fx", value)
                         onChanged(value)
                     }
                 }
@@ -1803,13 +1688,14 @@ class FloatingModMenuViewBuilder(
             setTypeface(typeface, Typeface.BOLD)
             background = roundedRect(COL_BG, COL_BORDER, radiusDp = 8, strokeDp = 1f)
             setOnClickListener {
-                val current = 1.0f + seekBar.progress / 100f
-                onChanged((current + delta).coerceIn(1.0f, maxScale))
+                performHapticIfEnabled(this)
+                val current = minScale + seekBar.progress / 100f
+                onChanged((current + delta).coerceIn(minScale, maxScale))
             }
         }
-        sliderRow.addView(stepButton("−", -0.1f), LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(6) })
+        sliderRow.addView(stepButton("−", -0.25f), LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(6) })
         sliderRow.addView(seekBar, LinearLayout.LayoutParams(0, dp(38), 1f))
-        sliderRow.addView(stepButton("+", 0.1f), LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(6) })
+        sliderRow.addView(stepButton("+", 0.25f), LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(6) })
         parent.addView(sliderRow, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -1828,7 +1714,10 @@ class FloatingModMenuViewBuilder(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 10, strokeDp = 0.8f)
-            setOnClickListener { onToggle() }
+            setOnClickListener {
+                performHapticIfEnabled(this)
+                onToggle()
+            }
         }
         val label = TextView(context).apply {
             text = title
@@ -1855,10 +1744,10 @@ class FloatingModMenuViewBuilder(
 
     private fun updateTogglePill(pill: TextView, enabled: Boolean) {
         pill.text = if (enabled) "ATIVO" else "OFF"
-        pill.setTextColor(if (enabled) COL_MINT else COL_TEXT_DIM)
+        pill.setTextColor(if (enabled) COL_PINK_GLOW else COL_TEXT_DIM)
         pill.background = roundedRect(
-            if (enabled) 0xFF003B26.toInt() else COL_CARD,
-            if (enabled) COL_MINT else COL_BORDER,
+            if (enabled) COL_CARD_ACTIVE else COL_CARD,
+            if (enabled) COL_PINK else COL_BORDER,
             radiusDp = 10,
             strokeDp = 1f
         )

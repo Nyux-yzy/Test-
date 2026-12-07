@@ -236,7 +236,7 @@ fun SystemScreen(
                         SystemShortcutItem(
                             icon = Icons.Rounded.QueryStats,
                             title = "Acesso de Uso de Apps",
-                            statusText = if (state.hasUsagePermission) "Concedido" else "Opcional (detecção automática de jogo)",
+                            statusText = if (state.hasUsagePermission) "Concedido" else "Opcional (apps pesados e saída do jogo)",
                             isActive = state.hasUsagePermission,
                             buttonLabel = "Configurar",
                             onClick = {
@@ -562,8 +562,8 @@ fun SystemScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Game Space automático", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                                Text("Ativa a bolha ao abrir jogos fixados", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Flutuante ao entrar pelo Game Space", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Ativa apenas ao abrir jogos pelo Zayon Space e fecha ao sair", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Switch(
                                 checked = state.autoGameSpaceMode,

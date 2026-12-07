@@ -122,13 +122,6 @@ fun FloatingModMenuControlCard(
             if (event == Lifecycle.Event.ON_RESUME) {
                 canDrawOverlays = Settings.canDrawOverlays(context)
                 hasUsageAccess = UsageAccessHelper.hasUsageStatsPermission(context)
-                if (overlayState.autoGameSpaceMode &&
-                    canDrawOverlays &&
-                    (hasUsageAccess || ShizukuBridge.status.value.isReady) &&
-                    !FloatingOverlayBus.state.value.isServiceRunning
-                ) {
-                    ZayonFloatingService.startWatcher(context)
-                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -304,7 +297,7 @@ fun FloatingModMenuControlCard(
                 }
             }
 
-            // Auto-Open on Game Launch settings
+            // Launch-only behavior info + Auto-expand option
             val canDetectExternal = hasUsageAccess || shizukuStatus.isReady
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -313,16 +306,12 @@ fun FloatingModMenuControlCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Abrir Flutuante ao Iniciar Jogo",
+                        text = "Ativar Flutuante ao Entrar pelo Game Space",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = if (canDetectExternal) {
-                            "Detecção ativa pelo Espaço ou Launcher"
-                        } else {
-                            "Ative Acesso de Uso para detectar jogos abertos fora do Zayon"
-                        },
+                        text = "Abre apenas quando você inicia o jogo pelo Zayon Space e fecha ao sair",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -333,9 +322,6 @@ fun FloatingModMenuControlCard(
                         FloatingOverlayBus.update { it.copy(autoGameSpaceMode = enabled) }
                         scope.launch {
                             prefs.setAutoGameSpaceConfig(enabled, overlayState.autoExpandOnGameOpen)
-                        }
-                        if (enabled && canDrawOverlays && canDetectExternal && !overlayState.isServiceRunning) {
-                            ZayonFloatingService.startWatcher(context)
                         }
                     },
                     modifier = Modifier.testTag("auto_game_space_switch")
@@ -400,19 +386,30 @@ fun FloatingModMenuControlCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = String.format("%.2fx", Math.max(1.0f, Math.min(5.0f, overlayState.sensiX))),
+                        text = String.format("%.2fx", Math.max(0.5f, Math.min(20.0f, overlayState.sensiX))),
                         style = ZayonMonoStyles.metricSmall,
                         color = primaryColor
                     )
                 }
                 Slider(
-                    value = Math.max(1.0f, Math.min(5.0f, overlayState.sensiX)),
+                    value = Math.max(0.5f, Math.min(20.0f, overlayState.sensiX)),
                     onValueChange = { rawX ->
-                        val newX = Math.max(1.0f, Math.min(5.0f, rawX))
+                        val newX = Math.max(0.5f, Math.min(20.0f, rawX))
                         FloatingOverlayBus.update { it.copy(sensiX = newX) }
-                        scope.launch { prefs.setSensiXY(newX, overlayState.sensiY) }
+                        scope.launch {
+                            prefs.setSensiXY(newX, overlayState.sensiY)
+                            if (shizukuStatus.isReady) {
+                                ShizukuBridge.applyDragCurve(
+                                    sensiX = newX,
+                                    sensiY = overlayState.sensiY,
+                                    dragEnabled = overlayState.dragBoostEnabled,
+                                    dragIntensity = overlayState.dragBoostIntensity,
+                                    touchBoost = true
+                                )
+                            }
+                        }
                     },
-                    valueRange = 1.0f..5.0f,
+                    valueRange = 0.5f..20.0f,
                     modifier = Modifier.testTag("card_sensi_x_slider")
                 )
 
@@ -427,19 +424,30 @@ fun FloatingModMenuControlCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = String.format("%.2fx", Math.max(1.0f, Math.min(5.0f, overlayState.sensiY))),
+                        text = String.format("%.2fx", Math.max(0.5f, Math.min(20.0f, overlayState.sensiY))),
                         style = ZayonMonoStyles.metricSmall,
                         color = secondaryColor
                     )
                 }
                 Slider(
-                    value = Math.max(1.0f, Math.min(5.0f, overlayState.sensiY)),
+                    value = Math.max(0.5f, Math.min(20.0f, overlayState.sensiY)),
                     onValueChange = { rawY ->
-                        val newY = Math.max(1.0f, Math.min(5.0f, rawY))
+                        val newY = Math.max(0.5f, Math.min(20.0f, rawY))
                         FloatingOverlayBus.update { it.copy(sensiY = newY) }
-                        scope.launch { prefs.setSensiXY(overlayState.sensiX, newY) }
+                        scope.launch {
+                            prefs.setSensiXY(overlayState.sensiX, newY)
+                            if (shizukuStatus.isReady) {
+                                ShizukuBridge.applyDragCurve(
+                                    sensiX = overlayState.sensiX,
+                                    sensiY = newY,
+                                    dragEnabled = overlayState.dragBoostEnabled,
+                                    dragIntensity = overlayState.dragBoostIntensity,
+                                    touchBoost = true
+                                )
+                            }
+                        }
                     },
-                    valueRange = 1.0f..5.0f,
+                    valueRange = 0.5f..20.0f,
                     modifier = Modifier.testTag("card_sensi_y_slider")
                 )
 

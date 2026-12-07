@@ -59,13 +59,14 @@ fun GameProfileSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
-    val maxSensi = 5.0f
+    val minSensi = 0.5f
+    val maxSensi = 20.0f
 
     var selectedMode by remember(profile) { mutableStateOf(profile.modeEnum) }
     var targetFps by remember(profile) { mutableIntStateOf(profile.targetFps) }
     var resScale by remember(profile) { mutableIntStateOf(profile.resolutionScale) }
-    var sensiX by remember(profile) { mutableFloatStateOf(Math.max(1.0f, Math.min(5.0f, profile.sensiX))) }
-    var sensiY by remember(profile) { mutableFloatStateOf(Math.max(1.0f, Math.min(5.0f, profile.sensiY))) }
+    var sensiX by remember(profile) { mutableFloatStateOf(Math.max(minSensi, Math.min(maxSensi, profile.sensiX))) }
+    var sensiY by remember(profile) { mutableFloatStateOf(Math.max(minSensi, Math.min(maxSensi, profile.sensiY))) }
     var aimStability by remember(profile) { mutableStateOf(profile.aimStability) }
     var focusMode by remember(profile) { mutableStateOf(profile.focusModeEnabled) }
     var audioPreset by remember(profile) { mutableStateOf(profile.audioPresetEnum) }
@@ -79,8 +80,8 @@ fun GameProfileSheet(
         targetFps = targetFps,
         resolutionScale = resScale,
         touchSensitivity = ((sensiX + sensiY) / 2f),
-        sensiX = Math.max(1.0f, Math.min(5.0f, sensiX)),
-        sensiY = Math.max(1.0f, Math.min(5.0f, sensiY)),
+        sensiX = Math.max(minSensi, Math.min(maxSensi, sensiX)),
+        sensiY = Math.max(minSensi, Math.min(maxSensi, sensiY)),
         aimStability = aimStability,
         focusModeEnabled = focusMode,
         audioPreset = audioPreset.name
@@ -213,12 +214,12 @@ fun GameProfileSheet(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
                     Triple("Padrão 1.0", 1.0f, 1.0f),
-                    Triple("Capa 1.8 / 2.6", 1.8f, 2.6f),
-                    Triple("Ultra 3.5 / 4.5", 3.5f, 4.5f),
-                    Triple("Máx 5.0 / 5.0", 5.0f, 5.0f)
+                    Triple("Capa 2.5 / 4.0", 2.5f, 4.0f),
+                    Triple("Extrema 8.0 / 12.0", 8.0f, 12.0f),
+                    Triple("Ultra 20.0", 20.0f, 20.0f)
                 ).forEach { (label, px, py) ->
-                    val targetX = Math.max(1.0f, Math.min(5.0f, px))
-                    val targetY = Math.max(1.0f, Math.min(5.0f, py))
+                    val targetX = Math.max(minSensi, Math.min(maxSensi, px))
+                    val targetY = Math.max(minSensi, Math.min(maxSensi, py))
                     FilterChip(
                         selected = kotlin.math.abs(sensiX - targetX) < 0.05f && kotlin.math.abs(sensiY - targetY) < 0.05f,
                         onClick = {
@@ -247,9 +248,9 @@ fun GameProfileSheet(
                 )
             }
             Slider(
-                value = Math.max(1.0f, Math.min(5.0f, sensiX)),
-                onValueChange = { sensiX = Math.max(1.0f, Math.min(5.0f, it)) },
-                valueRange = 1.0f..maxSensi,
+                value = Math.max(minSensi, Math.min(maxSensi, sensiX)),
+                onValueChange = { sensiX = Math.max(minSensi, Math.min(maxSensi, it)) },
+                valueRange = minSensi..maxSensi,
                 modifier = Modifier.testTag("sensi_x_slider")
             )
 
@@ -270,9 +271,9 @@ fun GameProfileSheet(
                 )
             }
             Slider(
-                value = Math.max(1.0f, Math.min(5.0f, sensiY)),
-                onValueChange = { sensiY = Math.max(1.0f, Math.min(5.0f, it)) },
-                valueRange = 1.0f..maxSensi,
+                value = Math.max(minSensi, Math.min(maxSensi, sensiY)),
+                onValueChange = { sensiY = Math.max(minSensi, Math.min(maxSensi, it)) },
+                valueRange = minSensi..maxSensi,
                 modifier = Modifier.testTag("sensi_y_slider")
             )
 

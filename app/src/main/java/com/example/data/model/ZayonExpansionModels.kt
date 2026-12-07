@@ -110,3 +110,18 @@ enum class AppLanguageOption(val tag: String, val label: String) {
         }
     }
 }
+
+@Serializable
+data class GraphicsConsoleConfig(
+    val refreshRateHz: Int = 0,
+    val colorSaturation: Float = 1.0f,
+    val colorMode: String = "NATURAL",
+    val gameScalePct: Int = 100,
+    val fpsLimit: Int = 0,
+    val msaa4x: Boolean = false,
+    val gameMode: String = "PERFORMANCE",
+    val fixedPerfMode: Boolean = false,
+    val systemAnimScale: String = "NORMAL",
+    val batterySaver: Boolean = false,
+    val fastChargingBoost: Boolean = false
+)

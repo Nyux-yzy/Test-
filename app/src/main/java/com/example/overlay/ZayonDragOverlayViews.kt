@@ -22,12 +22,12 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private const val DRAG_BG_TOP = 0xEA0D1D31.toInt()
-private const val DRAG_BG_BOTTOM = 0xF006101E.toInt()
-private const val DRAG_ICE_CYAN = 0xFF7DD3FC.toInt()
-private const val DRAG_ICE_BORDER = 0xFF2B6B94.toInt()
-private const val DRAG_TEXT_WHITE = 0xFFF1F5F9.toInt()
-private const val DRAG_TEXT_MUTED = 0xFF8AA4BE.toInt()
+private const val DRAG_BG_TOP = 0xEE080D16.toInt()
+private const val DRAG_BG_BOTTOM = 0xF5050810.toInt()
+private const val DRAG_ICE_CYAN = 0xFFFF5FA2.toInt()
+private const val DRAG_ICE_BORDER = 0xFF9C3665.toInt()
+private const val DRAG_TEXT_WHITE = 0xFFF8FAFC.toInt()
+private const val DRAG_TEXT_MUTED = 0xFF94A3B8.toInt()
 
 /**
  * Chamfered translucent dark-navy card matching the Zayon "AJUSTES DE DRAG" panel.
@@ -203,7 +203,7 @@ class ZayonDragStepperSlider(
         strokeCap = Paint.Cap.ROUND
     }
     private val thumbFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFE0F4FF.toInt()
+        color = 0xFFFFE4F0.toInt()
         style = Paint.Style.FILL
     }
     private val thumbStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -479,8 +479,8 @@ class ZayonDragCircleView(
         if (r <= 4f) return
 
         fillPaint.color = when {
-            isEditMode -> 0xFF38BDF8.toInt()
-            isAssistEnabled -> 0xFF38BDF8.toInt()
+            isEditMode -> 0xFFFF5FA2.toInt()
+            isAssistEnabled -> 0xFFFF5FA2.toInt()
             else -> 0xFF94A3B8.toInt()
         }
         fillPaint.alpha = (opacityFraction * (if (isEditMode) 48f else 28f)).roundToInt().coerceIn(8, 120)
@@ -636,7 +636,7 @@ fun buildZayonDragAdjustPanel(
     val confirmBtn = TextView(context).apply {
         text = "✓"
         gravity = Gravity.CENTER
-        setTextColor(0xFF041422.toInt())
+        setTextColor(0xFF1A0510.toInt())
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         typeface = Typeface.DEFAULT_BOLD
         background = GradientDrawable().apply {

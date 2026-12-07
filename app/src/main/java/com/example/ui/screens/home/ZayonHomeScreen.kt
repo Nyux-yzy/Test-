@@ -158,7 +158,7 @@ fun ZayonHomeScreen(
                         Surface(
                             onClick = onOpenProfile,
                             shape = CircleShape,
-                            color = Color(0xFF0E141C),
+                            color = Color(0xFF151827),
                             modifier = Modifier
                                 .size(44.dp)
                                 .border(1.dp, Color(0xFF283A4E), CircleShape)
@@ -177,7 +177,7 @@ fun ZayonHomeScreen(
                 }
             }
 
-            // Zayon Touch Optimize Brand Hero
+            // Nexora brand hero
             item(key = "brand_hero") {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -189,13 +189,13 @@ fun ZayonHomeScreen(
                     ZayonOrbEmblem(size = 84.dp)
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "TOUCH OPTIMIZE",
+                            text = "NEXORA • GAME OPTIMIZE",
                             style = ZayonMonoStyles.metricSmall,
                             color = MaterialTheme.colorScheme.primary,
                             letterSpacing = 2.4.sp
                         )
                         Text(
-                            text = "Z A Y O N",
+                            text = "N E X O R A",
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onBackground,
@@ -306,9 +306,9 @@ fun ZayonHomeScreen(
                     Surface(
                         onClick = viewModel::openAddAppSheet,
                         shape = RoundedCornerShape(18.dp),
-                        color = Color(0xFF0E141C),
+                        color = Color(0xFF151827),
                         modifier = Modifier
-                            .border(1.dp, Color(0xFF223042), RoundedCornerShape(18.dp))
+                            .border(1.dp, Color(0xFF343650), RoundedCornerShape(18.dp))
                             .testTag("add_game_button")
                     ) {
                         Row(
@@ -453,7 +453,7 @@ private fun LastPlayedHeroCard(
             .testTag("last_played_card_${profile.packageName}")
     ) {
         Image(
-            painter = painterResource(id = R.drawable.img_zayon_hero_1796507991541),
+            painter = painterResource(id = R.drawable.nexora_hero),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
@@ -551,7 +551,7 @@ private fun OtherLibraryGameRow(
     val shape = RoundedCornerShape(20.dp)
     Surface(
         shape = shape,
-        color = Color(0xFF0C1118),
+        color = Color(0xFF10121C),
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)

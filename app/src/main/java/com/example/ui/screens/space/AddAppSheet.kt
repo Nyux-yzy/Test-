@@ -79,7 +79,7 @@ fun AddAppSheet(
                 verticalArrangement = Arrangement.spacedBy(if (isWideLandscape) 8.dp else 12.dp)
             ) {
                 Text(
-                    text = "Adicionar ao Espaço Zayon",
+                    text = "Adicionar ao Nexora",
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )

@@ -21,15 +21,15 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private const val DRAG_BG_TOP = 0xEE080D16.toInt()
-private const val DRAG_BG_BOTTOM = 0xF5050810.toInt()
-private const val DRAG_ICE_CYAN = 0xFFFF5FA2.toInt()
-private const val DRAG_ICE_BORDER = 0xFF9C3665.toInt()
+private const val DRAG_BG_TOP = 0xEE0B0A14.toInt()
+private const val DRAG_BG_BOTTOM = 0xF50A0A14.toInt()
+private const val DRAG_ICE_CYAN = 0xFFB49AFF.toInt()
+private const val DRAG_ICE_BORDER = 0xFF6D5CC4.toInt()
 private const val DRAG_TEXT_WHITE = 0xFFF8FAFC.toInt()
 private const val DRAG_TEXT_MUTED = 0xFF94A3B8.toInt()
 
 /**
- * Chamfered translucent dark-navy card matching the Zayon "AJUSTES DE DRAG" panel.
+ * Chamfered translucent dark-navy card matching the Nexora "AJUSTES DE DRAG" panel.
  */
 class ZayonDragPanelFrameLayout(context: Context) : FrameLayout(context) {
 
@@ -158,7 +158,7 @@ class ZayonDragPanelFrameLayout(context: Context) : FrameLayout(context) {
 }
 
 /**
- * Custom Zayon slider with circular '-' / '+' steppers, ice-cyan track, and diamond thumb.
+ * Custom Nexora slider with circular '-' / '+' steppers, violet track, and diamond thumb.
  */
 @SuppressLint("ClickableViewAccessibility")
 class ZayonDragStepperSlider(
@@ -202,7 +202,7 @@ class ZayonDragStepperSlider(
         strokeCap = Paint.Cap.ROUND
     }
     private val thumbFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFFFE4F0.toInt()
+        color = 0xFFEDE7FF.toInt()
         style = Paint.Style.FILL
     }
     private val thumbStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -423,8 +423,8 @@ class ZayonDragCircleView(
         if (r <= 4f) return
 
         fillPaint.color = when {
-            isEditMode -> 0xFFFF5FA2.toInt()
-            isAssistEnabled -> 0xFFFF5FA2.toInt()
+            isEditMode -> 0xFFB49AFF.toInt()
+            isAssistEnabled -> 0xFFB49AFF.toInt()
             else -> 0xFF94A3B8.toInt()
         }
         fillPaint.alpha = (opacityFraction * (if (isEditMode) 48f else 28f)).roundToInt().coerceIn(8, 120)
@@ -485,11 +485,11 @@ class ZayonDragAdjustPanelController(
     ) {
         val density = rootView.resources.displayMetrics.density
         enableBtn.text = if (dragEnabled) "ATIVO" else "OFF"
-        enableBtn.setTextColor(if (dragEnabled) 0xFFF472B6.toInt() else DRAG_TEXT_MUTED)
+        enableBtn.setTextColor(if (dragEnabled) 0xFFD0C3FF.toInt() else DRAG_TEXT_MUTED)
         enableBtn.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 8f * density
-            setColor(if (dragEnabled) 0xFF3A1328.toInt() else 0xFF101622.toInt())
+            setColor(if (dragEnabled) 0xFF2A2345.toInt() else 0xFF151827.toInt())
             setStroke((1f * density).roundToInt().coerceAtLeast(1), if (dragEnabled) DRAG_ICE_CYAN else DRAG_ICE_BORDER)
         }
 
@@ -591,7 +591,7 @@ fun buildZayonDragAdjustPanel(
     val confirmBtn = TextView(context).apply {
         text = "✓"
         gravity = Gravity.CENTER
-        setTextColor(0xFF1A0510.toInt())
+        setTextColor(0xFF130F22.toInt())
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         typeface = Typeface.DEFAULT_BOLD
         background = GradientDrawable().apply {
@@ -615,7 +615,7 @@ fun buildZayonDragAdjustPanel(
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 10f * density
-            setColor(0xFF101622.toInt())
+            setColor(0xFF151827.toInt())
             setStroke(dp(1), DRAG_ICE_BORDER)
         }
     }

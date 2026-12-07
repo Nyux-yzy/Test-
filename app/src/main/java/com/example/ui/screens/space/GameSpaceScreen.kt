@@ -45,6 +45,7 @@ import android.provider.Settings
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -102,49 +103,92 @@ fun GameSpaceScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item(key = "space_mode_switcher") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp))
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = state.isConsoleMode,
-                            onClick = { viewModel.toggleConsoleMode(true) },
-                            label = { Text("Console Nexora") },
-                            modifier = Modifier.testTag("mode_console_chip")
-                        )
-                        FilterChip(
-                            selected = !state.isConsoleMode,
-                            onClick = { viewModel.toggleConsoleMode(false) },
-                            label = { Text("Lista") },
-                            modifier = Modifier.testTag("mode_list_chip")
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        IconButton(
-                            onClick = viewModel::refreshInstalledApps,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("refresh_apps_button")
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Atualizar aplicativos instalados",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = "GAME SPACE  /  BIBLIOTECA",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${state.pinnedGames.size} jogos configurados",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                IconButton(
+                                    onClick = viewModel::refreshInstalledApps,
+                                    modifier = Modifier.testTag("refresh_apps_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = "Atualizar aplicativos instalados",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                FilledTonalButton(
+                                    onClick = viewModel::openAddAppSheet,
+                                    modifier = Modifier.testTag("add_game_button")
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Adicionar")
+                                }
+                            }
                         }
-                        FilledTonalButton(
-                            onClick = viewModel::openAddAppSheet,
-                            modifier = Modifier.testTag("add_game_button")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(MaterialTheme.colorScheme.background)
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add Jogo")
+                            listOf(
+                                Triple(true, "Console Nexora", "mode_console_chip"),
+                                Triple(false, "Lista", "mode_list_chip")
+                            ).forEach { (consoleMode, label, tag) ->
+                                val selected = state.isConsoleMode == consoleMode
+                                Surface(
+                                    onClick = { viewModel.toggleConsoleMode(consoleMode) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                    else Color.Transparent,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag(tag)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(vertical = 11.dp)
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                            else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

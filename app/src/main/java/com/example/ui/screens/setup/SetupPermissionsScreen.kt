@@ -392,8 +392,8 @@ private fun SetupPermissionRowCard(
     highlightAccent: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
     onClick: () -> Unit
 ) {
-    val secondaryColor = MaterialTheme.colorScheme.secondary
-    val shape = RoundedCornerShape(18.dp)
+    val accent = if (isActive) MaterialTheme.colorScheme.secondary else highlightAccent
+    val shape = RoundedCornerShape(20.dp)
 
     Surface(
         shape = shape,
@@ -402,76 +402,96 @@ private fun SetupPermissionRowCard(
             .fillMaxWidth()
             .border(
                 width = 1.dp,
-                color = if (isActive) secondaryColor.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant,
+                color = if (isActive) accent.copy(alpha = 0.52f)
+                else MaterialTheme.colorScheme.outlineVariant,
                 shape = shape
             )
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isActive) secondaryColor.copy(alpha = 0.16f)
-                        else highlightAccent.copy(alpha = 0.14f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(accent.copy(alpha = 0.15f))
+                ) {
+                    Icon(
+                        imageVector = if (isActive) Icons.Rounded.CheckCircle else icon,
+                        contentDescription = null,
+                        tint = accent
                     )
-            ) {
-                Icon(
-                    imageVector = if (isActive) Icons.Rounded.CheckCircle else icon,
-                    contentDescription = null,
-                    tint = if (isActive) secondaryColor else highlightAccent
-                )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
+                }
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = if (isActive) "PRONTO" else "AÇÃO",
+                    style = NexoraMonoStyles.metricSmall,
+                    color = accent
                 )
             }
-
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             if (isActive) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = secondaryColor.copy(alpha = 0.16f)
+                    shape = RoundedCornerShape(13.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "ATIVO",
-                        style = NexoraMonoStyles.metricSmall,
-                        color = secondaryColor,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = buttonLabel,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
                 }
             } else {
                 Button(
                     onClick = onClick,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(13.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = highlightAccent,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
+                        .fillMaxWidth()
                         .height(44.dp)
                         .testTag(testTag)
                 ) {
-                    Text(buttonLabel, style = MaterialTheme.typography.labelMedium)
+                    Text(buttonLabel, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }

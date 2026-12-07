@@ -135,7 +135,7 @@ class FloatingModMenuViewBuilder(
     private var menuVibrationEnabled: Boolean = true
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
-    // Circular "Z" bubble ref
+    // Nexora monogram bubble ref
     private lateinit var bubbleCircleView: NexoraFloatingBubbleView
 
     // Wing HUD refs
@@ -316,7 +316,7 @@ class FloatingModMenuViewBuilder(
             setPadding(dp(10), dp(2), dp(10), dp(6))
         }
         clockTv = TextView(context).apply {
-            text = "◆  ${timeFormat.format(Date())}  ◆"
+            text = "NEXORA  /  ${timeFormat.format(Date())}"
             setTextColor(COL_TEXT)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = monoFont ?: Typeface.MONOSPACE
@@ -407,7 +407,7 @@ class FloatingModMenuViewBuilder(
 
         // Bottom Expandable Drawer Handle ("CATÁLOGO DE RECURSOS (12/12 INSTALADOS)")
         catalogBarTv = TextView(context).apply {
-            text = "▾  CATÁLOGO DE RECURSOS (12/12 INSTALADOS)"
+            text = "▾  CONTROLES  •  12/12 ATIVOS"
             gravity = Gravity.CENTER
             setTextColor(COL_TEXT)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)

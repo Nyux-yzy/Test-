@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -59,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.PreferencesRepository
 import com.example.shizuku.ShizukuBridge
 import com.example.ui.components.WhiteCircleArrowButton
+import com.example.ui.components.NexoraOrbEmblem
 import com.example.ui.components.NexoraHeroBlueSurface
 import com.example.ui.screens.system.SystemViewModel
 import com.example.ui.theme.ElectricCyan
@@ -161,132 +163,100 @@ fun NexoraProfileScreen(
             }
         }
 
-        // Centered Glowing Avatar Orb + Status Badge + Configure Permissions Pill
         item(key = "profile_orb_status") {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(116.dp)
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp))
                 ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val center = Offset(size.width / 2f, size.height / 2f)
-                        val r = size.minDimension / 2f
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    ElectricCyan.copy(alpha = 0.25f),
-                                    Color.Transparent
-                                ),
-                                center = center,
-                                radius = r
-                            ),
-                            radius = r,
-                            center = center
-                        )
-                        drawCircle(
-                            color = Color(0xFF151827),
-                            radius = r * 0.80f,
-                            center = center
-                        )
-                        drawCircle(
-                            color = Color(0xFF2B4157),
-                            radius = r * 0.80f,
-                            center = center,
-                            style = Stroke(width = 1.5.dp.toPx())
-                        )
-                        drawCircle(
-                            color = ElectricCyan.copy(alpha = 0.45f),
-                            radius = r * 0.60f,
-                            center = center,
-                            style = Stroke(
-                                width = 1.2.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
-                            )
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Outlined.Person,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(34.dp)
-                    )
-                }
-
-                // Segmented ticks under orb
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    repeat(7) { idx ->
-                        Box(
-                            modifier = Modifier
-                                .width(14.dp)
-                                .height(3.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (idx < (perfScore / 15)) MaterialTheme.colorScheme.primary
-                                    else Color(0xFF263344)
-                                )
-                        )
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFF0E1F2D),
-                        modifier = Modifier.border(
-                            1.dp,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                            RoundedCornerShape(14.dp)
-                        )
+                    Row(
+                        modifier = Modifier.padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
+                        NexoraOrbEmblem(size = 66.dp)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "NEXORA  /  SYSTEM STATUS",
+                                style = NexoraMonoStyles.metricSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                letterSpacing = 1.3.sp
+                            )
+                            Text(
+                                text = if (shizukuStatus.isReady) "Acesso avançado pronto" else "Perfil do dispositivo",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (shizukuStatus.isReady) "Shizuku conectado • ${shizukuStatus.uidLabel}"
+                                else "Modo padrão • nível $level de desempenho",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            LinearProgressIndicator(
+                                progress = { (perfScore / 100f).coerceIn(0f, 1f) },
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.outlineVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(CircleShape)
+                            )
+                        }
                         Text(
-                            text = if (shizukuStatus.isReady) "SHIZUKU-NEXT" else "MODO PADRÃO",
-                            style = NexoraMonoStyles.metricSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            text = "$perfScore",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
-                    Text(
-                        text = if (shizukuStatus.isReady) "Shizuku: Ativo" else "Shizuku: Inativo",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (shizukuStatus.isReady) NexoraEmerald else ThermalAmber
-                    )
                 }
 
                 Surface(
                     onClick = onOpenSetup,
-                    shape = RoundedCornerShape(24.dp),
-                    color = Color(0xFF1A150E),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier
-                        .border(1.dp, ThermalAmber.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
+                        .fillMaxWidth()
                         .testTag("profile_permissions_cta")
                 ) {
                     Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.VerifiedUser,
                             contentDescription = null,
-                            tint = ThermalAmber,
-                            modifier = Modifier.size(18.dp)
+                            tint = MaterialTheme.colorScheme.primary
                         )
-                        Text(
-                            text = "PERMISSÕES & SHIZUKU-NEXT",
-                            style = NexoraMonoStyles.metricSmall,
-                            color = ThermalAmber,
-                            letterSpacing = 1.2.sp
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Permissões e acesso",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = "Gerenciar permissões e Shizuku",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = "Abrir permissões",
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 }

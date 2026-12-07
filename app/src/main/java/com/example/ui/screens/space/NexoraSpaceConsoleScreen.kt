@@ -107,9 +107,9 @@ private enum class ConsoleRailTab(val icon: ImageVector, val label: String) {
 }
 
 private val CONSOLE_CYAN = Color(0xFF5EEAD4)
-private val CONSOLE_BG = Color(0xFF06090D)
-private val CONSOLE_PANEL = Color(0xFF0C1016)
-private val CONSOLE_BORDER = Color(0xFF1D2735)
+private val CONSOLE_BG = Color(0xFF080711)
+private val CONSOLE_PANEL = Color(0xFF11101C)
+private val CONSOLE_BORDER = Color(0xFF302A43)
 private val CONSOLE_GREEN = Color(0xFF22C55E)
 private val CONSOLE_AMBER = Color(0xFFF59E0B)
 
@@ -191,9 +191,9 @@ fun NexoraSpaceConsoleScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
-                    .width(if (isCompactPortrait) 60.dp else 72.dp)
+                    .width(if (isCompactPortrait) 58.dp else 164.dp)
                     .fillMaxHeight()
-                    .background(Color(0xFF070A0F))
+                    .background(Color(0xFF0D0B17))
                     .padding(vertical = 12.dp)
             ) {
                 NexoraOrbEmblem(size = if (isCompactPortrait) 40.dp else 46.dp)
@@ -206,30 +206,35 @@ fun NexoraSpaceConsoleScreen(
                         val selected = activeTab == tab
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (selected) Color(0xFF241C3A) else Color.Transparent)
+                                .clickable { activeTab = tab }
+                                .testTag("console_rail_${tab.name}")
+                                .padding(horizontal = if (isCompactPortrait) 0.dp else 10.dp, vertical = 8.dp)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .width(3.dp)
-                                    .height(22.dp)
+                                    .height(30.dp)
                                     .clip(RoundedCornerShape(2.dp))
                                     .background(if (selected) CONSOLE_CYAN else Color.Transparent)
                             )
-                            Spacer(modifier = Modifier.width(if (isCompactPortrait) 6.dp else 10.dp))
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(if (isCompactPortrait) 38.dp else 44.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(if (selected) Color(0xFF132638) else Color.Transparent)
-                                    .clickable { activeTab = tab }
-                                    .testTag("console_rail_${tab.name}")
-                            ) {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = tab.label,
-                                    tint = if (selected) CONSOLE_CYAN else Color(0xFF6B7C90),
-                                    modifier = Modifier.size(22.dp)
+                            Spacer(modifier = Modifier.width(if (isCompactPortrait) 5.dp else 10.dp))
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                tint = if (selected) CONSOLE_CYAN else Color(0xFF7C7891),
+                                modifier = Modifier.size(22.dp)
+                            )
+                            if (!isCompactPortrait) {
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = tab.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) Color.White else Color(0xFF9C97AF)
                                 )
                             }
                         }

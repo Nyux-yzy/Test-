@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -141,8 +142,8 @@ enum class NexoraMainTab(
     val unselectedIcon: ImageVector,
     val testTag: String
 ) {
-    PROFILE("Perfil", Icons.Rounded.GridView, Icons.Rounded.GridView, "nav_tab_profile"),
-    HOME("Início", Icons.Rounded.Home, Icons.Outlined.Home, "nav_tab_home")
+    HOME("Início", Icons.Rounded.Home, Icons.Outlined.Home, "nav_tab_home"),
+    PROFILE("Perfil", Icons.Rounded.GridView, Icons.Rounded.GridView, "nav_tab_profile")
 }
 
 @Composable
@@ -152,61 +153,63 @@ fun NexoraFloatingBottomPillBar(
     modifier: Modifier = Modifier
 ) {
     Box(
-        contentAlignment = Alignment.Center,
         modifier = modifier
+            .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(bottom = 14.dp, start = 24.dp, end = 24.dp)
+            .padding(horizontal = 18.dp, vertical = 8.dp)
     ) {
         Surface(
-            shape = RoundedCornerShape(34.dp),
-            color = Color(0xEB0E141C),
-            shadowElevation = 14.dp,
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xF20D0B17),
+            shadowElevation = 20.dp,
             modifier = Modifier
-                .border(1.dp, Color(0xFF233244), RoundedCornerShape(34.dp))
+                .fillMaxWidth()
+                .border(1.dp, Color(0xFF393052), RoundedCornerShape(24.dp))
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(7.dp)
             ) {
                 NexoraMainTab.entries.forEach { tab ->
                     val selected = tab == selectedTab
-                    val pillShape = RoundedCornerShape(26.dp)
+                    val shape = RoundedCornerShape(18.dp)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                         modifier = Modifier
-                            .height(46.dp)
-                            .clip(pillShape)
+                            .weight(1f)
+                            .height(52.dp)
+                            .clip(shape)
                             .background(
-                                if (selected) Color(0xFF1A2533) else Color.Transparent
+                                if (selected) MaterialTheme.colorScheme.primaryContainer
+                                else Color.Transparent
                             )
                             .clickable { onSelectTab(tab) }
-                            .padding(horizontal = if (selected) 18.dp else 16.dp)
+                            .padding(horizontal = 12.dp)
                             .testTag(tab.testTag)
                     ) {
                         Icon(
                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                             contentDescription = tab.label,
-                            tint = if (selected) MaterialTheme.colorScheme.primary else Color(0xFF7D8B9D),
-                            modifier = Modifier.size(22.dp)
+                            tint = if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(21.dp)
                         )
-                        if (selected) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = tab.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = tab.label.uppercase(),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
         }
     }
 }
-
 @Composable
 fun WhiteCircleArrowButton(
     onClick: () -> Unit,

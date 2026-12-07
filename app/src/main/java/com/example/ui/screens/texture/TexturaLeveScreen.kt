@@ -86,6 +86,7 @@ import com.example.overlay.FloatingOverlayBus
 import com.example.shizuku.ShizukuBridge
 import com.example.ui.components.GameAppIcon
 import com.example.ui.theme.NexoraMonoStyles
+import com.example.ui.components.NexoraOrbEmblem
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -223,83 +224,99 @@ fun TexturaLeveScreen(
         }
     }
 
-    val cyanAccent = Color(0xFF38BDF8)
+    val cyanAccent = Color(0xFFB49AFF)
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF06090E))
+            .background(MaterialTheme.colorScheme.background)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top bar matching video 00:00-00:02
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFF12171F),
-                    modifier = Modifier
-                        .size(42.dp)
-                        .border(1.dp, Color(0xFF212B38), RoundedCornerShape(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
+                    Surface(
                         onClick = onBack,
+                        shape = RoundedCornerShape(15.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier
-                            .fillMaxSize()
+                            .size(44.dp)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(15.dp))
                             .testTag("textura_back_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Voltar",
-                            tint = Color.White
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Voltar",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    NexoraOrbEmblem(size = 44.dp)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "NEXORA  /  GRAPHICS",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Text(
+                            text = "Textura & Modo Leve",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                    if (activeGame != null) {
+                        Text(
+                            text = activeGame.appName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                Text(
-                    text = "Textura & Modo Leve",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    modifier = Modifier.weight(1f)
-                )
-
-                // Segmented tab pill: Textura | Modo Leve
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFF0D1219),
+                Row(
                     modifier = Modifier
-                        .border(1.dp, Color(0xFF202B38), RoundedCornerShape(16.dp))
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(17.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        TexturaSubTab.entries.forEach { tab ->
-                            val selected = activeTab == tab
-                            Surface(
-                                onClick = { activeTab = tab },
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (selected) cyanAccent else Color.Transparent,
-                                modifier = Modifier
-                                    .height(34.dp)
-                                    .testTag("textura_subtab_${tab.name}")
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 14.dp)
-                                ) {
-                                    Text(
-                                        text = tab.label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (selected) Color(0xFF04131E) else Color(0xFF8C9BB0)
-                                    )
-                                }
+                    TexturaSubTab.entries.forEach { tab ->
+                        val selected = activeTab == tab
+                        Surface(
+                            onClick = { activeTab = tab },
+                            shape = RoundedCornerShape(13.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .testTag("textura_subtab_${tab.name}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = tab.label.uppercase(),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
@@ -565,7 +582,7 @@ private fun TextureComparisonPreviewCard(
                 Text(
                     text = "DEPOIS",
                     style = NexoraMonoStyles.metricSmall,
-                    color = Color(0xFF38BDF8),
+                    color = Color(0xFFB49AFF),
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
@@ -742,7 +759,7 @@ private fun ModoLeveComparisonPreviewCard(
                 Text(
                     text = "DEPOIS",
                     style = NexoraMonoStyles.metricSmall,
-                    color = Color(0xFF38BDF8),
+                    color = Color(0xFFB49AFF),
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
@@ -881,7 +898,7 @@ private fun TargetGameActivationBar(
                 Text(
                     text = "Trocar",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF38BDF8),
+                    color = Color(0xFFB49AFF),
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable {
@@ -948,7 +965,7 @@ private fun TexturaControlsPanel(
                         text = preset.label,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) Color(0xFF04131E) else Color.White,
+                        color = if (selected) Color(0xFF17142A) else Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

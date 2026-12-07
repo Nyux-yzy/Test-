@@ -124,157 +124,126 @@ fun NexoraHomeScreen(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Top "Início" Header matching Screenshot 3
+            // Nexora command header
             item(key = "home_header") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Início",
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = "SENSI X / Y",
-                                style = NexoraMonoStyles.metricSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                letterSpacing = 1.2.sp
-                            )
-                            Text(
-                                text = String.format("%.2fx • %.2fx", clampedX, clampedY),
-                                style = NexoraMonoStyles.metricSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Surface(
-                            onClick = onOpenProfile,
-                            shape = CircleShape,
-                            color = Color(0xFF151827),
-                            modifier = Modifier
-                                .size(44.dp)
-                                .border(1.dp, Color(0xFF283A4E), CircleShape)
-                                .testTag("home_profile_shortcut")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Person,
-                                    contentDescription = "Abrir Perfil",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Nexora brand hero
-            item(key = "brand_hero") {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp)
-                ) {
-                    NexoraOrbEmblem(size = 84.dp)
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "NEXORA • GAME OPTIMIZE",
+                            text = "NEXORA  /  GAME CONTROL",
                             style = NexoraMonoStyles.metricSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            letterSpacing = 2.4.sp
+                            color = MaterialTheme.colorScheme.secondary,
+                            letterSpacing = 1.8.sp
                         )
                         Text(
-                            text = "N E X O R A",
+                            text = "Painel de jogo",
                             style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            letterSpacing = 4.sp
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
                         )
-                        Text(
-                            text = if (shizukuStatus.isReady) {
-                                "Shizuku-Next • ${shizukuStatus.uidLabel}"
-                            } else {
-                                "Game Space • v2.4"
-                            },
-                            style = NexoraMonoStyles.metricSmall,
-                            color = if (shizukuStatus.isReady) NexoraEmerald else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    }
+                    Surface(
+                        onClick = onOpenProfile,
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                            .testTag("home_profile_shortcut")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Icon(
+                                imageVector = Icons.Outlined.Person,
+                                contentDescription = "Abrir Perfil",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                 }
             }
 
-            // Blue Gradient "Entrar Game Space ->" Card matching Screenshot 3
-            item(key = "enter_game_space_card") {
+            item(key = "brand_hero") {
                 NexoraHeroBlueSurface(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(26.dp))
                         .clickable { onEnterGameSpace() }
-                        .testTag("enter_game_space_card")
+                        .testTag("enter_game_space_card"),
+                    cornerRadius = 26.dp
                 ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        NexoraOrbEmblem(size = 64.dp)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(50.dp)
-                                    .clip(RoundedCornerShape(15.dp))
-                                    .background(Color(0xFF1A3752))
-                                    .border(1.dp, Color(0xFF2D5375), RoundedCornerShape(15.dp))
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.RocketLaunch,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Entrar",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = "Game Space",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                            }
-
-                            WhiteCircleArrowButton(
-                                onClick = onEnterGameSpace,
-                                contentDescription = "Entrar no Game Space",
-                                testTag = "enter_game_space_button"
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
+                            Text(
+                                text = "SESSÃO NEXORA",
+                                style = NexoraMonoStyles.metricSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                letterSpacing = 1.5.sp
+                            )
+                            Text(
+                                text = "Game Space",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = if (shizukuStatus.isReady) "Sistema conectado • pronto para jogar"
+                                else "Biblioteca, desempenho e controles em um só lugar",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFC9C5D8)
+                            )
                         }
+                        WhiteCircleArrowButton(
+                            onClick = onEnterGameSpace,
+                            contentDescription = "Entrar no Game Space",
+                            testTag = "enter_game_space_button"
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+            }
 
-
+            item(key = "sensi_status_strip") {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "TOQUE  /  SENSI X·Y",
+                            style = NexoraMonoStyles.metricSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            letterSpacing = 1.1.sp
+                        )
+                        Text(
+                            text = String.format("%.2fx   •   %.2fx", clampedX, clampedY),
+                            style = NexoraMonoStyles.metricSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }

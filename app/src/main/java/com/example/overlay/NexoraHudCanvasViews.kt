@@ -39,7 +39,7 @@ internal const val HUD_HEX_FILL = 0xAA101622.toInt()
 internal const val HUD_HEX_ACTIVE = 0xCC281E4A.toInt()
 
 /**
- * Circular "Z" floating bubble matching the violet-violet HUD design.
+ * Circular Nexora monogram bubble matching the violet-and-cyan HUD design.
  */
 class NexoraFloatingBubbleView(
     context: Context,
@@ -150,8 +150,7 @@ class NexoraFloatingBubbleView(
 }
 
 /**
- * Chamfered futuristic Nexora-style translucent HUD panel with raised top clock notch
- * and angled sci-fi wings in violet + midnight.
+ * Rounded Nexora command surface with a crisp accent rail and midnight glass finish.
  */
 class NexoraHudWingFrameLayout(context: Context) : FrameLayout(context) {
 
@@ -271,51 +270,46 @@ class NexoraHudWingFrameLayout(context: Context) : FrameLayout(context) {
         if (w <= 0f || h <= 0f) return
 
         val pad = 2f * density
-        val topNotchDrop = 14f * density
-        val bottomNotchLift = 12f * density
-        val sideChamferX = min(22f * density, w * 0.06f)
-        val sideChamferY = min(24f * density, h * 0.14f)
-        val centerHalfW = min(88f * density, w * 0.24f)
-        val notchSlope = 18f * density
-        val bottomHalfW = min(114f * density, w * 0.29f)
-
-        val cx = w / 2f
         val left = pad
-        val right = w - pad
         val top = pad
+        val right = w - pad
         val bottom = h - pad
+        val radius = 20f * density
+        val surfaceRect = RectF(left, top, right, bottom)
 
         path.reset()
-        path.moveTo(left + sideChamferX, top + topNotchDrop)
-        path.lineTo(cx - centerHalfW - notchSlope, top + topNotchDrop)
-        path.lineTo(cx - centerHalfW, top)
-        path.lineTo(cx + centerHalfW, top)
-        path.lineTo(cx + centerHalfW + notchSlope, top + topNotchDrop)
-        path.lineTo(right - sideChamferX, top + topNotchDrop)
-        path.lineTo(right, top + topNotchDrop + sideChamferY)
-        path.lineTo(right, bottom - bottomNotchLift - sideChamferY)
-        path.lineTo(right - sideChamferX, bottom - bottomNotchLift)
-        path.lineTo(cx + bottomHalfW + notchSlope, bottom - bottomNotchLift)
-        path.lineTo(cx + bottomHalfW, bottom)
-        path.lineTo(cx - bottomHalfW, bottom)
-        path.lineTo(cx - bottomHalfW - notchSlope, bottom - bottomNotchLift)
-        path.lineTo(left + sideChamferX, bottom - bottomNotchLift)
-        path.lineTo(left, bottom - bottomNotchLift - sideChamferY)
-        path.lineTo(left, top + topNotchDrop + sideChamferY)
-        path.close()
-
+        path.addRoundRect(surfaceRect, radius, radius, Path.Direction.CW)
         canvas.drawPath(path, fillPaint)
         canvas.drawPath(path, borderPaint)
 
-        val midY = h * 0.5f
-        val tabH = 14f * density
-        val tabW = 3f * density
-        canvas.drawRect(left, midY - tabH, left + tabW, midY + tabH, accentPaint)
-        canvas.drawRect(right - tabW, midY - tabH, right, midY + tabH, accentPaint)
+        // Slim brand rails replace the former wing cutouts.
+        val railY = top + 8f * density
+        accentPaint.color = HUD_VIOLET_GLOW
+        canvas.drawRoundRect(
+            left + 18f * density,
+            railY,
+            left + 58f * density,
+            railY + 3f * density,
+            2f * density,
+            2f * density,
+            accentPaint
+        )
+        accentPaint.color = HUD_CYAN
+        canvas.drawRoundRect(
+            right - 58f * density,
+            railY,
+            right - 18f * density,
+            railY + 3f * density,
+            2f * density,
+            2f * density,
+            accentPaint
+        )
+        accentPaint.color = HUD_VIOLET_GLOW
 
+        val cx = w / 2f
         innerTickPath.reset()
-        innerTickPath.moveTo(cx - centerHalfW + 8f * density, top + 4f * density)
-        innerTickPath.lineTo(cx + centerHalfW - 8f * density, top + 4f * density)
+        innerTickPath.moveTo(left + 22f * density, bottom - 5f * density)
+        innerTickPath.lineTo(right - 22f * density, bottom - 5f * density)
         canvas.drawPath(innerTickPath, borderPaint)
 
         super.onDraw(canvas)
@@ -323,7 +317,7 @@ class NexoraHudWingFrameLayout(context: Context) : FrameLayout(context) {
 }
 
 /**
- * Center radial segmented FPS arc gauge in Violet-Violet matching the video HUD.
+ * Center radial segmented FPS arc gauge in violet and cyan.
  */
 class NexoraFpsGaugeView(
     context: Context,

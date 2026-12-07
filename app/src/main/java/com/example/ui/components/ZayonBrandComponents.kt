@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.HyperMint
 import com.example.ui.theme.ZayonHeroBlueBottom
 import com.example.ui.theme.ZayonHeroBlueTop
 
@@ -58,7 +59,7 @@ fun ZayonOrbEmblem(
             val center = Offset(this.size.width / 2f, this.size.height / 2f)
             val radius = this.size.minDimension / 2f
 
-            // Ambient radial ice-blue halo
+            // Soft violet halo around the Nexora mark
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
@@ -76,7 +77,7 @@ fun ZayonOrbEmblem(
             // Dark metallic inner circle
             drawCircle(
                 brush = Brush.verticalGradient(
-                    colors = listOf(Color(0xFF141B24), Color(0xFF06080B))
+                    colors = listOf(Color(0xFF171629), Color(0xFF090A12))
                 ),
                 radius = radius * 0.84f,
                 center = center
@@ -84,25 +85,25 @@ fun ZayonOrbEmblem(
 
             // Crisp hairline border
             drawCircle(
-                color = Color(0xFF283A4E),
+                color = Color(0xFF4A4568),
                 radius = radius * 0.84f,
                 center = center,
                 style = Stroke(width = 1.5.dp.toPx())
             )
 
-            // Stylized Z glyph matching Zayon Touch Optimize mark
+            // Angular N monogram framed as a Nexora orbit
             val w = radius * 0.62f
             val h = radius * 0.56f
-            val zPath = Path().apply {
-                moveTo(center.x - w * 0.52f, center.y - h * 0.50f)
-                lineTo(center.x + w * 0.56f, center.y - h * 0.50f)
-                lineTo(center.x - w * 0.54f, center.y + h * 0.50f)
-                lineTo(center.x + w * 0.54f, center.y + h * 0.50f)
+            val nPath = Path().apply {
+                moveTo(center.x - w * 0.52f, center.y + h * 0.50f)
+                lineTo(center.x - w * 0.52f, center.y - h * 0.50f)
+                lineTo(center.x + w * 0.52f, center.y + h * 0.50f)
+                lineTo(center.x + w * 0.52f, center.y - h * 0.50f)
             }
             drawPath(
-                path = zPath,
+                path = nPath,
                 brush = Brush.linearGradient(
-                    colors = listOf(Color.White, ElectricCyan)
+                    colors = listOf(ElectricCyan, HyperMint)
                 ),
                 style = Stroke(
                     width = (radius * 0.14f).coerceAtLeast(2.5f),
@@ -126,10 +127,10 @@ fun ZayonHeroBlueSurface(
             .clip(shape)
             .background(
                 brush = Brush.linearGradient(
-                    colors = listOf(ZayonHeroBlueTop, Color(0xFF0C1D2D), ZayonHeroBlueBottom)
+                    colors = listOf(ZayonHeroBlueTop, Color(0xFF171428), ZayonHeroBlueBottom)
                 )
             )
-            .border(1.dp, Color(0xFF22425E), shape),
+            .border(1.dp, Color(0xFF4A426B), shape),
         content = content
     )
 }

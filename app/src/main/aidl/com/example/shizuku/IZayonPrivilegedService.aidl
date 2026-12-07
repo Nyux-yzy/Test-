@@ -30,4 +30,5 @@ interface IZayonPrivilegedService {
     String applyFullGraphicsProfile(String packageName, int fpsLimit, float downscaleFactor, int gameModeCode, boolean msaa4x, float colorSaturation, String colorMode, float textureLodBias, String driverMode, boolean disableVsync) = 26;
     String injectDragSwipeHold(float startX, float startY, float endX, float endY, int moveDurationMs, int holdDurationMs, int initialDelayMs) = 27;
     String setStableAimTuning(boolean enabled, int stablePercent) = 28;
+    String configureBurikGlesLayer(String packageName, String mode) = 29;
 }

@@ -30,15 +30,43 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
 
-      - name: Generate debug signing key
+      # Prefer an owner-managed secret for a durable debug signing identity.
+      - name: Restore signing key from secret
+        id: signing-secret
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.ZAYON_DEBUG_KEYSTORE_BASE64 }}
         run: |
-          keytool -genkeypair -v \
-            -keystore debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > debug.keystore
+            chmod 600 debug.keystore
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Restore cached debug signing key
+        id: signing-cache
+        if: steps.signing-secret.outputs.present != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: debug.keystore
+          key: zayon-debug-signing-burik-v1
+
+      - name: Generate debug signing key only on first cache miss
+        if: steps.signing-secret.outputs.present != 'true' && steps.signing-cache.outputs.cache-hit != 'true'
+        run: |
+          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          chmod 600 debug.keystore
+
+      - name: Save debug signing key for subsequent builds
+        if: steps.signing-secret.outputs.present != 'true' && steps.signing-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: debug.keystore
+          key: zayon-debug-signing-burik-v1
+
+      - name: Check signing certificate
+        run: keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey
 
       - name: Build debug APK
         run: ./gradlew --no-daemon :app:assembleDebug

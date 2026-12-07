@@ -1,10 +1,10 @@
-# Zayon Touch Engine
+# Nexora Touch Engine
 
 Projeto Android independente (Kotlin) com painel experimental de sensibilidade X/Y e verificação de permissão Shizuku.
 
 ## Abrir
 1. Extraia o ZIP.
-2. Abra a pasta `ZayonTouchEngine` no Android Studio.
+2. Abra a pasta `NexoraTouchEngine` no Android Studio.
 3. Aguarde a sincronização do Gradle.
 4. Compile e instale em um dispositivo Android compatível.
 5. Inicie o Shizuku separadamente e conceda a permissão pelo botão do app.

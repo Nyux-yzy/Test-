@@ -53,7 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AudioPresetType
 import com.example.ui.components.FloatingHudPreview
 import com.example.ui.components.FloatingModMenuControlCard
-import com.example.ui.theme.ZayonMonoStyles
+import com.example.ui.theme.NexoraMonoStyles
 import kotlin.math.roundToInt
 
 private val BAND_LABELS = listOf("60 Hz", "230 Hz", "910 Hz", "3.6 kHz", "14 kHz")
@@ -209,7 +209,7 @@ fun AudioHudScreen(
                                 )
                                 Text(
                                     text = String.format("%+.1f dB", db),
-                                    style = ZayonMonoStyles.metricSmall,
+                                    style = NexoraMonoStyles.metricSmall,
                                     color = if (db >= 0f) secondaryColor else primaryColor
                                 )
                             }
@@ -242,7 +242,7 @@ fun AudioHudScreen(
                         )
                         Text(
                             text = "${(state.mediaVolumeRatio * 100).roundToInt()}%",
-                            style = ZayonMonoStyles.metricSmall,
+                            style = NexoraMonoStyles.metricSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }

@@ -21,9 +21,9 @@ import kotlin.math.roundToInt
 
 private const val MOD_BG = 0xF00A0A14.toInt()
 private const val MOD_CARD = 0xFF151827.toInt()
-private const val MOD_PINK = 0xFFB49AFF.toInt()
-private const val MOD_PINK_GLOW = 0xFFD0C3FF.toInt()
-private const val MOD_PINK_BORDER = 0xFF6D5CC4.toInt()
+private const val MOD_VIOLET = 0xFFB49AFF.toInt()
+private const val MOD_VIOLET_GLOW = 0xFFD0C3FF.toInt()
+private const val MOD_VIOLET_BORDER = 0xFF6D5CC4.toInt()
 private const val MOD_CYAN = 0xFF5EEAD4.toInt()
 private const val MOD_GREEN = 0xFF34D399.toInt()
 private const val MOD_TEXT = 0xFFF8FAFC.toInt()
@@ -34,7 +34,7 @@ private const val MOD_MUTED = 0xFF94A3B8.toInt()
  * Can be dragged when positioning mode is active, or tapped to inject tap at target coordinates.
  */
 @SuppressLint("ClickableViewAccessibility")
-class ZayonMacroTriggerView(
+class NexoraMacroTriggerView(
     context: Context,
     private val triggerLabel: String,
     private val monoFont: Typeface?,
@@ -127,7 +127,7 @@ class ZayonMacroTriggerView(
         bgPaint.alpha = (alphaInt * 0.85f).roundToInt()
         canvas.drawCircle(cx, cy, r, bgPaint)
 
-        ringPaint.color = if (isPositioningMode) MOD_CYAN else MOD_PINK
+        ringPaint.color = if (isPositioningMode) MOD_CYAN else MOD_VIOLET
         ringPaint.alpha = alphaInt
         canvas.drawCircle(cx, cy, r, ringPaint)
 
@@ -144,7 +144,7 @@ class ZayonMacroTriggerView(
  * Draggable Macro Target reticle ("ALVO") placed on screen where macro tap hits.
  */
 @SuppressLint("ClickableViewAccessibility")
-class ZayonMacroTargetView(
+class NexoraMacroTargetView(
     context: Context,
     private val monoFont: Typeface?,
     private val onDragDelta: (dx: Int, dy: Int) -> Unit
@@ -162,11 +162,11 @@ class ZayonMacroTargetView(
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 2f * density
-        color = MOD_PINK
+        color = MOD_VIOLET
     }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = MOD_PINK_GLOW
+        color = MOD_VIOLET_GLOW
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
@@ -223,7 +223,7 @@ class ZayonMacroTargetView(
         val cx = w / 2f
         val cy = h / 2f
         val r = min(w, h) * 0.36f
-        strokePaint.color = if (isPositioningMode) MOD_CYAN else MOD_PINK
+        strokePaint.color = if (isPositioningMode) MOD_CYAN else MOD_VIOLET
         strokePaint.alpha = if (isPositioningMode) 240 else 150
         canvas.drawCircle(cx, cy, r, strokePaint)
         canvas.drawLine(cx - r * 1.25f, cy, cx + r * 1.25f, cy, strokePaint)
@@ -242,7 +242,7 @@ class ZayonMacroTargetView(
  *   so fingers slide freely up/down/around the screen while Shizuku applies stabilization.
  */
 @SuppressLint("ClickableViewAccessibility")
-class ZayonStableAimOverlayView(
+class NexoraStableAimOverlayView(
     context: Context,
     private val onDragCircle: (dx: Int, dy: Int) -> Unit = { _, _ -> }
 ) : View(context) {
@@ -274,7 +274,7 @@ class ZayonStableAimOverlayView(
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.6f * density
-        color = MOD_PINK
+        color = MOD_VIOLET
     }
     private val innerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -283,7 +283,7 @@ class ZayonStableAimOverlayView(
     }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = MOD_PINK
+        color = MOD_VIOLET
     }
     private val pulsePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -344,11 +344,11 @@ class ZayonStableAimOverlayView(
         val r = (min(w, h) / 2f) - 3f * density
         if (r <= 4f) return
 
-        fillPaint.color = if (isEditMode) MOD_CYAN else MOD_PINK
+        fillPaint.color = if (isEditMode) MOD_CYAN else MOD_VIOLET
         fillPaint.alpha = (alphaInt * (if (isEditMode) 0.16f else 0.08f)).roundToInt().coerceIn(6, 65)
         canvas.drawCircle(cx, cy, r, fillPaint)
 
-        ringPaint.color = if (isEditMode) MOD_CYAN else MOD_PINK
+        ringPaint.color = if (isEditMode) MOD_CYAN else MOD_VIOLET
         ringPaint.strokeWidth = (if (isEditMode) 2.1f else 1.6f) * density
         ringPaint.alpha = alphaInt
         innerPaint.alpha = (alphaInt * 0.78f).roundToInt()
@@ -380,7 +380,7 @@ class ZayonStableAimOverlayView(
 /**
  * Centered animated RAM Cleaning circular HUD dialog matching video 00:30.
  */
-class ZayonRamBoostOverlayView(
+class NexoraRamBoostOverlayView(
     context: Context,
     spaceFont: Typeface?,
     monoFont: Typeface?,
@@ -413,7 +413,7 @@ class ZayonRamBoostOverlayView(
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 18f * density
                 setColor(MOD_BG)
-                setStroke(dp(1), MOD_PINK)
+                setStroke(dp(1), MOD_VIOLET)
             }
         }
 
@@ -431,7 +431,7 @@ class ZayonRamBoostOverlayView(
         }
         freedTv = TextView(context).apply {
             text = "Liberando processos..."
-            setTextColor(MOD_PINK_GLOW)
+            setTextColor(MOD_VIOLET_GLOW)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = bodyFont ?: Typeface.DEFAULT
         }
@@ -464,11 +464,11 @@ class ZayonRamBoostOverlayView(
             style = Paint.Style.STROKE
             strokeWidth = 6f * density
             strokeCap = Paint.Cap.ROUND
-            color = MOD_PINK
+            color = MOD_VIOLET
         }
         private val zPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
-            color = MOD_PINK
+            color = MOD_VIOLET
             textSize = 22f * density
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             isFakeBoldText = true
@@ -499,7 +499,7 @@ class ZayonRamBoostOverlayView(
 /**
  * Compact dark bottom notification pill matching the video toasts ("● RAM limpa: +X.X GB", "● Drag ON").
  */
-class ZayonBottomToastPillView(
+class NexoraBottomToastPillView(
     context: Context,
     bodyFont: Typeface?
 ) : LinearLayout(context) {
@@ -516,13 +516,13 @@ class ZayonBottomToastPillView(
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 20f * density
             setColor(0xEE11121D.toInt())
-            setStroke(dp(1), MOD_PINK_BORDER)
+            setStroke(dp(1), MOD_VIOLET_BORDER)
         }
 
         dotView = View(context).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(MOD_PINK)
+                setColor(MOD_VIOLET)
             }
         }
         addView(dotView, LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(8) })
@@ -538,7 +538,7 @@ class ZayonBottomToastPillView(
         addView(messageTv)
     }
 
-    fun showMessage(message: String, dotColor: Int = MOD_PINK) {
+    fun showMessage(message: String, dotColor: Int = MOD_VIOLET) {
         messageTv.text = message
         dotView.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
@@ -549,13 +549,13 @@ class ZayonBottomToastPillView(
     private fun dp(v: Int): Int = (v * density).roundToInt()
 }
 
-class ZayonOverlayAjustesController(
+class NexoraOverlayAjustesController(
     val rootView: View,
-    private val previewBubble: ZayonFloatingBubbleView,
+    private val previewBubble: NexoraFloatingBubbleView,
     private val sizeValueTv: TextView,
-    private val sizeSlider: ZayonDragStepperSlider,
+    private val sizeSlider: NexoraDragStepperSlider,
     private val opacityValueTv: TextView,
-    private val opacitySlider: ZayonDragStepperSlider,
+    private val opacitySlider: NexoraDragStepperSlider,
     private val vibrationBtn: TextView
 ) {
     fun sync(scalePct: Int, opacityPct: Int, vibration: Boolean) {
@@ -568,17 +568,17 @@ class ZayonOverlayAjustesController(
         previewBubble.scalePercent = safeScale
         previewBubble.opacityPercent = safeOpacity
         vibrationBtn.text = if (vibration) "ATIVO" else "OFF"
-        vibrationBtn.setTextColor(if (vibration) MOD_PINK_GLOW else MOD_MUTED)
+        vibrationBtn.setTextColor(if (vibration) MOD_VIOLET_GLOW else MOD_MUTED)
         vibrationBtn.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 8f * rootView.resources.displayMetrics.density
             setColor(if (vibration) 0xFF2A2345.toInt() else MOD_CARD)
-            setStroke((1f * rootView.resources.displayMetrics.density).roundToInt().coerceAtLeast(1), if (vibration) MOD_PINK else MOD_PINK_BORDER)
+            setStroke((1f * rootView.resources.displayMetrics.density).roundToInt().coerceAtLeast(1), if (vibration) MOD_VIOLET else MOD_VIOLET_BORDER)
         }
     }
 }
 
-fun buildZayonOverlayAjustesPanel(
+fun buildNexoraOverlayAjustesPanel(
     context: Context,
     spaceFont: Typeface?,
     monoFont: Typeface?,
@@ -590,7 +590,7 @@ fun buildZayonOverlayAjustesPanel(
     onConfigChanged: (scalePct: Int, opacityPct: Int, vibration: Boolean) -> Unit,
     onResetDefault: () -> Unit,
     onClose: () -> Unit
-): ZayonOverlayAjustesController {
+): NexoraOverlayAjustesController {
     val density = context.resources.displayMetrics.density
     fun dp(v: Int): Int = (v * density).roundToInt()
 
@@ -598,7 +598,7 @@ fun buildZayonOverlayAjustesPanel(
     var curOpacity = initialOpacityPct.coerceIn(20, 100)
     var curVibration = initialVibration
 
-    val root = ZayonDragPanelFrameLayout(context).apply {
+    val root = NexoraDragPanelFrameLayout(context).apply {
         setPadding(dp(16), dp(14), dp(16), dp(14))
         onPanelDragDelta = onPanelDrag
     }
@@ -609,9 +609,9 @@ fun buildZayonOverlayAjustesPanel(
 
     val previewHolder = FrameLayout(context).apply {
         setPadding(dp(8), dp(8), dp(8), dp(8))
-        background = roundedBg(density, MOD_CARD, MOD_PINK_BORDER, 12f)
+        background = roundedBg(density, MOD_CARD, MOD_VIOLET_BORDER, 12f)
     }
-    val previewBubble = ZayonFloatingBubbleView(context, spaceFont).apply {
+    val previewBubble = NexoraFloatingBubbleView(context, spaceFont).apply {
         scalePercent = curScale
         opacityPercent = curOpacity
     }
@@ -624,7 +624,7 @@ fun buildZayonOverlayAjustesPanel(
         bottomMargin = dp(8)
     })
 
-    val (sizeTv, sizeSlider) = addPinkSlider(
+    val (sizeTv, sizeSlider) = addVioletSlider(
         context, col, spaceFont, monoFont,
         "Tamanho da bola", 60, 150, 5, curScale, "%"
     ) { v ->
@@ -633,7 +633,7 @@ fun buildZayonOverlayAjustesPanel(
         onConfigChanged(curScale, curOpacity, curVibration)
     }
 
-    val (opTv, opSlider) = addPinkSlider(
+    val (opTv, opSlider) = addVioletSlider(
         context, col, spaceFont, monoFont,
         "Opacidade da bola", 20, 100, 5, curOpacity, "%"
     ) { v ->
@@ -646,7 +646,7 @@ fun buildZayonOverlayAjustesPanel(
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(10), dp(8), dp(10), dp(8))
-        background = roundedBg(density, MOD_CARD, MOD_PINK_BORDER, 10f)
+        background = roundedBg(density, MOD_CARD, MOD_VIOLET_BORDER, 10f)
     }
     val vibLabel = TextView(context).apply {
         text = "Vibração do menu"
@@ -679,32 +679,32 @@ fun buildZayonOverlayAjustesPanel(
         typeface = spaceFont ?: Typeface.DEFAULT_BOLD
         setTypeface(typeface, Typeface.BOLD)
         setPadding(dp(10), dp(9), dp(10), dp(9))
-        background = roundedBg(density, MOD_CARD, MOD_PINK_BORDER, 10f)
+        background = roundedBg(density, MOD_CARD, MOD_VIOLET_BORDER, 10f)
         setOnClickListener { onResetDefault() }
     }
     col.addView(resetBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
     root.addView(col)
-    return ZayonOverlayAjustesController(root, previewBubble, sizeTv, sizeSlider, opTv, opSlider, vibBtn).also {
+    return NexoraOverlayAjustesController(root, previewBubble, sizeTv, sizeSlider, opTv, opSlider, vibBtn).also {
         it.sync(curScale, curOpacity, curVibration)
     }
 }
 
-class ZayonMacroPanelController(
+class NexoraMacroPanelController(
     val rootView: View,
     private val enableBtn: TextView,
     private val sizeTv: TextView,
-    private val sizeSlider: ZayonDragStepperSlider,
+    private val sizeSlider: NexoraDragStepperSlider,
     private val opTv: TextView,
-    private val opSlider: ZayonDragStepperSlider,
+    private val opSlider: NexoraDragStepperSlider,
     private val trigger2Btn: TextView,
     private val posModeBtn: TextView
 ) {
     fun sync(enabled: Boolean, sizeDp: Int, opacityPct: Int, trigger2Enabled: Boolean, positioning: Boolean) {
         val density = rootView.resources.displayMetrics.density
         enableBtn.text = if (enabled) "ATIVO" else "OFF"
-        enableBtn.setTextColor(if (enabled) MOD_PINK_GLOW else MOD_MUTED)
-        enableBtn.background = roundedBg(density, if (enabled) 0xFF2A2345.toInt() else MOD_CARD, if (enabled) MOD_PINK else MOD_PINK_BORDER, 8f)
+        enableBtn.setTextColor(if (enabled) MOD_VIOLET_GLOW else MOD_MUTED)
+        enableBtn.background = roundedBg(density, if (enabled) 0xFF2A2345.toInt() else MOD_CARD, if (enabled) MOD_VIOLET else MOD_VIOLET_BORDER, 8f)
 
         sizeTv.text = "${sizeDp}dp"
         sizeSlider.currentValue = sizeDp.coerceIn(36, 96)
@@ -712,16 +712,16 @@ class ZayonMacroPanelController(
         opSlider.currentValue = opacityPct.coerceIn(15, 100)
 
         trigger2Btn.text = if (trigger2Enabled) "✓ Gatilho 2 Ativo" else "+ Adicionar Gatilho 2"
-        trigger2Btn.setTextColor(if (trigger2Enabled) MOD_PINK_GLOW else MOD_TEXT)
-        trigger2Btn.background = roundedBg(density, if (trigger2Enabled) 0xFF2A2345.toInt() else MOD_CARD, if (trigger2Enabled) MOD_PINK else MOD_PINK_BORDER, 10f)
+        trigger2Btn.setTextColor(if (trigger2Enabled) MOD_VIOLET_GLOW else MOD_TEXT)
+        trigger2Btn.background = roundedBg(density, if (trigger2Enabled) 0xFF2A2345.toInt() else MOD_CARD, if (trigger2Enabled) MOD_VIOLET else MOD_VIOLET_BORDER, 10f)
 
         posModeBtn.text = if (positioning) "✓ Concluir Posição" else "Posicionar Botões na Tela"
         posModeBtn.setTextColor(if (positioning) 0xFF130F22.toInt() else MOD_TEXT)
-        posModeBtn.background = roundedBg(density, if (positioning) MOD_PINK else MOD_CARD, MOD_PINK, 10f)
+        posModeBtn.background = roundedBg(density, if (positioning) MOD_VIOLET else MOD_CARD, MOD_VIOLET, 10f)
     }
 }
 
-fun buildZayonMacroPanel(
+fun buildNexoraMacroPanel(
     context: Context,
     spaceFont: Typeface?,
     monoFont: Typeface?,
@@ -736,7 +736,7 @@ fun buildZayonMacroPanel(
     onToggleTrigger2: (Boolean) -> Unit,
     onTogglePositioning: () -> Unit,
     onClose: () -> Unit
-): ZayonMacroPanelController {
+): NexoraMacroPanelController {
     val density = context.resources.displayMetrics.density
     fun dp(v: Int): Int = (v * density).roundToInt()
 
@@ -745,7 +745,7 @@ fun buildZayonMacroPanel(
     var curOpacity = initialOpacityPct.coerceIn(15, 100)
     var curTrigger2 = initialTrigger2
 
-    val root = ZayonDragPanelFrameLayout(context).apply {
+    val root = NexoraDragPanelFrameLayout(context).apply {
         setPadding(dp(16), dp(14), dp(16), dp(14))
         onPanelDragDelta = onPanelDrag
     }
@@ -756,7 +756,7 @@ fun buildZayonMacroPanel(
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(10), dp(8), dp(10), dp(8))
-        background = roundedBg(density, MOD_CARD, MOD_PINK_BORDER, 10f)
+        background = roundedBg(density, MOD_CARD, MOD_VIOLET_BORDER, 10f)
     }
     val enableLbl = TextView(context).apply {
         text = "Ativar Macro na tela"
@@ -781,7 +781,7 @@ fun buildZayonMacroPanel(
         bottomMargin = dp(8)
     })
 
-    val (sizeTv, sizeSlider) = addPinkSlider(
+    val (sizeTv, sizeSlider) = addVioletSlider(
         context, col, spaceFont, monoFont,
         "Tamanho do botão", 36, 96, 4, curSize, "dp"
     ) { v ->
@@ -789,7 +789,7 @@ fun buildZayonMacroPanel(
         onConfigChanged(curSize, curOpacity)
     }
 
-    val (opTv, opSlider) = addPinkSlider(
+    val (opTv, opSlider) = addVioletSlider(
         context, col, spaceFont, monoFont,
         "Opacidade", 15, 100, 5, curOpacity, "%"
     ) { v ->
@@ -823,22 +823,22 @@ fun buildZayonMacroPanel(
     col.addView(posBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
     root.addView(col)
-    return ZayonMacroPanelController(root, enableBtn, sizeTv, sizeSlider, opTv, opSlider, trig2Btn, posBtn).also {
+    return NexoraMacroPanelController(root, enableBtn, sizeTv, sizeSlider, opTv, opSlider, trig2Btn, posBtn).also {
         it.sync(curEnabled, curSize, curOpacity, curTrigger2, false)
     }
 }
 
-class ZayonStableAimPanelController(
+class NexoraStableAimPanelController(
     val rootView: View,
     private val enableBtn: TextView,
     private val pctTv: TextView,
-    private val pctSlider: ZayonDragStepperSlider,
+    private val pctSlider: NexoraDragStepperSlider,
     private val sizeTv: TextView,
-    private val sizeSlider: ZayonDragStepperSlider,
+    private val sizeSlider: NexoraDragStepperSlider,
     private val opTv: TextView,
-    private val opSlider: ZayonDragStepperSlider,
+    private val opSlider: NexoraDragStepperSlider,
     private val delayTv: TextView,
-    private val delaySlider: ZayonDragStepperSlider,
+    private val delaySlider: NexoraDragStepperSlider,
     private val motorStatusTv: TextView
 ) {
     fun sync(
@@ -851,8 +851,8 @@ class ZayonStableAimPanelController(
     ) {
         val density = rootView.resources.displayMetrics.density
         enableBtn.text = if (enabled) "ATIVO" else "OFF"
-        enableBtn.setTextColor(if (enabled) MOD_PINK_GLOW else MOD_MUTED)
-        enableBtn.background = roundedBg(density, if (enabled) 0xFF2A2345.toInt() else MOD_CARD, if (enabled) MOD_PINK else MOD_PINK_BORDER, 8f)
+        enableBtn.setTextColor(if (enabled) MOD_VIOLET_GLOW else MOD_MUTED)
+        enableBtn.background = roundedBg(density, if (enabled) 0xFF2A2345.toInt() else MOD_CARD, if (enabled) MOD_VIOLET else MOD_VIOLET_BORDER, 8f)
         pctTv.text = "${pct}%"
         pctSlider.currentValue = pct.coerceIn(0, 100)
         sizeTv.text = "${sizeDp}dp"
@@ -878,7 +878,7 @@ class ZayonStableAimPanelController(
     }
 }
 
-fun buildZayonStableAimPanel(
+fun buildNexoraStableAimPanel(
     context: Context,
     spaceFont: Typeface?,
     monoFont: Typeface?,
@@ -892,7 +892,7 @@ fun buildZayonStableAimPanel(
     onConfigChanged: (enabled: Boolean, pct: Int, sizeDp: Int, opacityPct: Int, delayMs: Int) -> Unit,
     onClose: () -> Unit,
     onOpenMotorSettings: () -> Unit = {}
-): ZayonStableAimPanelController {
+): NexoraStableAimPanelController {
     val density = context.resources.displayMetrics.density
     fun dp(v: Int): Int = (v * density).roundToInt()
 
@@ -902,7 +902,7 @@ fun buildZayonStableAimPanel(
     var curOp = initialOpacityPct.coerceIn(10, 100)
     var curDelay = initialDelayMs.coerceIn(0, 300)
 
-    val root = ZayonDragPanelFrameLayout(context).apply {
+    val root = NexoraDragPanelFrameLayout(context).apply {
         setPadding(dp(16), dp(14), dp(16), dp(14))
         onPanelDragDelta = onPanelDrag
     }
@@ -913,7 +913,7 @@ fun buildZayonStableAimPanel(
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(10), dp(8), dp(10), dp(8))
-        background = roundedBg(density, MOD_CARD, MOD_PINK_BORDER, 10f)
+        background = roundedBg(density, MOD_CARD, MOD_VIOLET_BORDER, 10f)
     }
     val enableLbl = TextView(context).apply {
         text = "Ativar Estabilização"
@@ -938,19 +938,19 @@ fun buildZayonStableAimPanel(
         bottomMargin = dp(8)
     })
 
-    val (pctTv, pctSlider) = addPinkSlider(context, col, spaceFont, monoFont, "STABLE", 0, 100, 5, curPct, "%") { v ->
+    val (pctTv, pctSlider) = addVioletSlider(context, col, spaceFont, monoFont, "STABLE", 0, 100, 5, curPct, "%") { v ->
         curPct = v
         onConfigChanged(curEnabled, curPct, curSize, curOp, curDelay)
     }
-    val (sizeTv, sizeSlider) = addPinkSlider(context, col, spaceFont, monoFont, "Tamanho do círculo", 60, 220, 10, curSize, "dp") { v ->
+    val (sizeTv, sizeSlider) = addVioletSlider(context, col, spaceFont, monoFont, "Tamanho do círculo", 60, 220, 10, curSize, "dp") { v ->
         curSize = v
         onConfigChanged(curEnabled, curPct, curSize, curOp, curDelay)
     }
-    val (opTv, opSlider) = addPinkSlider(context, col, spaceFont, monoFont, "Opacidade", 10, 100, 5, curOp, "%") { v ->
+    val (opTv, opSlider) = addVioletSlider(context, col, spaceFont, monoFont, "Opacidade", 10, 100, 5, curOp, "%") { v ->
         curOp = v
         onConfigChanged(curEnabled, curPct, curSize, curOp, curDelay)
     }
-    val (delayTv, delaySlider) = addPinkSlider(context, col, spaceFont, monoFont, "Atraso inicial", 0, 300, 10, curDelay, "ms") { v ->
+    val (delayTv, delaySlider) = addVioletSlider(context, col, spaceFont, monoFont, "Atraso inicial", 0, 300, 10, curDelay, "ms") { v ->
         curDelay = v
         onConfigChanged(curEnabled, curPct, curSize, curOp, curDelay)
     }
@@ -976,14 +976,14 @@ fun buildZayonStableAimPanel(
     col.addView(hintTv)
 
     root.addView(col)
-    return ZayonStableAimPanelController(
+    return NexoraStableAimPanelController(
         root, enableBtn, pctTv, pctSlider, sizeTv, sizeSlider, opTv, opSlider, delayTv, delaySlider, motorStatusTv
     ).also {
         it.sync(curEnabled, curPct, curSize, curOp, curDelay)
     }
 }
 
-class ZayonTaxaHzPanelController(
+class NexoraTaxaHzPanelController(
     val rootView: View,
     private val optionsCol: LinearLayout,
     private val spaceFont: Typeface?,
@@ -1009,8 +1009,8 @@ class ZayonTaxaHzPanelController(
                 setPadding(dp(12), dp(10), dp(12), dp(10))
                 background = roundedBg(
                     density,
-                    if (isSelected) MOD_PINK else MOD_CARD,
-                    if (isSelected) MOD_PINK else MOD_PINK_BORDER,
+                    if (isSelected) MOD_VIOLET else MOD_CARD,
+                    if (isSelected) MOD_VIOLET else MOD_VIOLET_BORDER,
                     10f
                 )
                 setOnClickListener { onSelectHz(hzValue) }
@@ -1025,18 +1025,18 @@ class ZayonTaxaHzPanelController(
     }
 }
 
-fun buildZayonTaxaHzDialog(
+fun buildNexoraTaxaHzDialog(
     context: Context,
     spaceFont: Typeface?,
     monoFont: Typeface?,
     onPanelDrag: (dx: Int, dy: Int) -> Unit,
     onSelectHz: (Int?) -> Unit,
     onClose: () -> Unit
-): ZayonTaxaHzPanelController {
+): NexoraTaxaHzPanelController {
     val density = context.resources.displayMetrics.density
     fun dp(v: Int): Int = (v * density).roundToInt()
 
-    val root = ZayonDragPanelFrameLayout(context).apply {
+    val root = NexoraDragPanelFrameLayout(context).apply {
         setPadding(dp(16), dp(14), dp(16), dp(10))
         onPanelDragDelta = onPanelDrag
     }
@@ -1046,7 +1046,7 @@ fun buildZayonTaxaHzDialog(
     col.addView(optionsCol)
     root.addView(col)
 
-    return ZayonTaxaHzPanelController(root, optionsCol, spaceFont, monoFont, onSelectHz).also {
+    return NexoraTaxaHzPanelController(root, optionsCol, spaceFont, monoFont, onSelectHz).also {
         it.syncRates(listOf(120, 90, 60), null)
     }
 }
@@ -1083,7 +1083,7 @@ private fun buildModalHeader(
         gravity = Gravity.CENTER
         setTextColor(MOD_TEXT)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        background = roundedBg(density, 0xFF211B36.toInt(), MOD_PINK_BORDER, 8f)
+        background = roundedBg(density, 0xFF211B36.toInt(), MOD_VIOLET_BORDER, 8f)
         setOnClickListener { onClose() }
     }
     headerRow.addView(gripTv)
@@ -1092,7 +1092,7 @@ private fun buildModalHeader(
     return headerRow
 }
 
-private fun addPinkSlider(
+private fun addVioletSlider(
     context: Context,
     col: LinearLayout,
     spaceFont: Typeface?,
@@ -1104,7 +1104,7 @@ private fun addPinkSlider(
     initVal: Int,
     suffix: String,
     onChanged: (Int) -> Unit
-): Pair<TextView, ZayonDragStepperSlider> {
+): Pair<TextView, NexoraDragStepperSlider> {
     val density = context.resources.displayMetrics.density
     fun dp(v: Int): Int = (v * density).roundToInt()
 
@@ -1121,7 +1121,7 @@ private fun addPinkSlider(
     }
     val valTv = TextView(context).apply {
         text = "$initVal$suffix"
-        setTextColor(MOD_PINK_GLOW)
+        setTextColor(MOD_VIOLET_GLOW)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         typeface = monoFont ?: Typeface.MONOSPACE
         setTypeface(typeface, Typeface.BOLD)
@@ -1130,7 +1130,7 @@ private fun addPinkSlider(
     labelRow.addView(valTv)
     col.addView(labelRow)
 
-    val slider = ZayonDragStepperSlider(
+    val slider = NexoraDragStepperSlider(
         context = context,
         minValue = minVal,
         maxValue = maxVal,

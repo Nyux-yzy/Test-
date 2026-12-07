@@ -46,7 +46,7 @@ import com.example.data.model.GameProfile
 import com.example.data.model.PerformanceMode
 import com.example.shizuku.ShizukuBridge
 import com.example.ui.components.GameAppIcon
-import com.example.ui.theme.ZayonMonoStyles
+import com.example.ui.theme.NexoraMonoStyles
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -202,7 +202,7 @@ fun GameProfileSheet(
                 )
                 Text(
                     text = "Perfil salvo • aplicação experimental",
-                    style = ZayonMonoStyles.metricSmall,
+                    style = NexoraMonoStyles.metricSmall,
                     color = if (shizukuStatus.isReady) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary
                 )
             }
@@ -243,7 +243,7 @@ fun GameProfileSheet(
                 )
                 Text(
                     text = String.format("%.2fx", sensiX),
-                    style = ZayonMonoStyles.metricSmall,
+                    style = NexoraMonoStyles.metricSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
@@ -266,7 +266,7 @@ fun GameProfileSheet(
                 )
                 Text(
                     text = String.format("%.2fx", sensiY),
-                    style = ZayonMonoStyles.metricSmall,
+                    style = NexoraMonoStyles.metricSmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
             }

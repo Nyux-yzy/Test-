@@ -59,17 +59,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.PreferencesRepository
 import com.example.shizuku.ShizukuBridge
 import com.example.ui.components.WhiteCircleArrowButton
-import com.example.ui.components.ZayonHeroBlueSurface
+import com.example.ui.components.NexoraHeroBlueSurface
 import com.example.ui.screens.system.SystemViewModel
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ThermalAmber
-import com.example.ui.theme.ZayonEmerald
-import com.example.ui.theme.ZayonMonoStyles
+import com.example.ui.theme.NexoraEmerald
+import com.example.ui.theme.NexoraMonoStyles
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
-fun ZayonProfileScreen(
+fun NexoraProfileScreen(
     viewModel: SystemViewModel,
     onOpenSystemSettings: () -> Unit,
     onOpenSetup: () -> Unit,
@@ -250,7 +250,7 @@ fun ZayonProfileScreen(
                     ) {
                         Text(
                             text = if (shizukuStatus.isReady) "SHIZUKU-NEXT" else "MODO PADRÃO",
-                            style = ZayonMonoStyles.metricSmall,
+                            style = NexoraMonoStyles.metricSmall,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
@@ -259,7 +259,7 @@ fun ZayonProfileScreen(
                         text = if (shizukuStatus.isReady) "Shizuku: Ativo" else "Shizuku: Inativo",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (shizukuStatus.isReady) ZayonEmerald else ThermalAmber
+                        color = if (shizukuStatus.isReady) NexoraEmerald else ThermalAmber
                     )
                 }
 
@@ -284,7 +284,7 @@ fun ZayonProfileScreen(
                         )
                         Text(
                             text = "PERMISSÕES & SHIZUKU-NEXT",
-                            style = ZayonMonoStyles.metricSmall,
+                            style = NexoraMonoStyles.metricSmall,
                             color = ThermalAmber,
                             letterSpacing = 1.2.sp
                         )
@@ -294,8 +294,8 @@ fun ZayonProfileScreen(
         }
 
         // Blue Gradient "Acesso Nexora" Card matching Screenshot 1
-        item(key = "acesso_zayon_card") {
-            ZayonHeroBlueSurface(
+        item(key = "acesso_nexora_card") {
+            NexoraHeroBlueSurface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable {
@@ -327,7 +327,7 @@ fun ZayonProfileScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Security,
                                 contentDescription = null,
-                                tint = if (shizukuStatus.isReady) ZayonEmerald else MaterialTheme.colorScheme.primary
+                                tint = if (shizukuStatus.isReady) NexoraEmerald else MaterialTheme.colorScheme.primary
                             )
                         }
 
@@ -346,7 +346,7 @@ fun ZayonProfileScreen(
                                     else -> "Instalar Shizuku-Next • ${telemetry.networkTypeLabel}"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (shizukuStatus.isReady) ZayonEmerald else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (shizukuStatus.isReady) NexoraEmerald else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
@@ -384,13 +384,13 @@ fun ZayonProfileScreen(
                             Text(
                                 text = if (shizukuStatus.isReady) "Shizuku Ativo • contando em tempo real" else "Shizuku Inativo • contador pausado",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (shizukuStatus.isReady) ZayonEmerald else ThermalAmber
+                                color = if (shizukuStatus.isReady) NexoraEmerald else ThermalAmber
                             )
                         }
                         Text(
                             text = sessionFormatted,
-                            style = ZayonMonoStyles.metricSmall,
-                            color = if (shizukuStatus.isReady) ZayonEmerald else Color.White,
+                            style = NexoraMonoStyles.metricSmall,
+                            color = if (shizukuStatus.isReady) NexoraEmerald else Color.White,
                             modifier = Modifier.testTag("profile_shizuku_session_timer")
                         )
                     }
@@ -407,7 +407,7 @@ fun ZayonProfileScreen(
                             )
                             Text(
                                 text = "LV $level",
-                                style = ZayonMonoStyles.metricSmall,
+                                style = NexoraMonoStyles.metricSmall,
                                 color = Color.White
                             )
                         }
@@ -442,7 +442,7 @@ fun ZayonProfileScreen(
                             )
                             Text(
                                 text = "$perfScore / 100",
-                                style = ZayonMonoStyles.metricSmall,
+                                style = NexoraMonoStyles.metricSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -517,7 +517,7 @@ fun ZayonProfileScreen(
                 ) {
                     Text(
                         text = Build.MODEL.take(14),
-                        style = ZayonMonoStyles.metricSmall,
+                        style = NexoraMonoStyles.metricSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
@@ -570,7 +570,7 @@ fun ZayonProfileScreen(
                                 )
                                 Text(
                                     text = "CPU ${telemetry.cpuLoadPercent}%",
-                                    style = ZayonMonoStyles.metricSmall,
+                                    style = NexoraMonoStyles.metricSmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -684,7 +684,7 @@ fun ZayonProfileScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Speed,
                                     contentDescription = null,
-                                    tint = ZayonEmerald,
+                                    tint = NexoraEmerald,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -696,7 +696,7 @@ fun ZayonProfileScreen(
                             )
                             Text(
                                 text = String.format("%.1f°C • %s", telemetry.batteryTempCelsius, telemetry.batteryHealthLabel),
-                                style = ZayonMonoStyles.metricSmall,
+                                style = NexoraMonoStyles.metricSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }

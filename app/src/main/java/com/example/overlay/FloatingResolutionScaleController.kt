@@ -69,7 +69,7 @@ private data class DevicePresetOption(
 /**
  * Chamfered dark-navy translucent floating panel matching the Nexora "Escala de resolução" dialog.
  */
-class ZayonResolutionPanelFrameLayout(context: Context) : FrameLayout(context) {
+class NexoraResolutionPanelFrameLayout(context: Context) : FrameLayout(context) {
 
     private val density = context.resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -541,7 +541,7 @@ private class SafetySealView(context: Context) : View(context) {
     }
 }
 
-private class ZayonDpiSwitchView(
+private class NexoraDpiSwitchView(
     context: Context,
     initialChecked: Boolean,
     private val onToggle: (Boolean) -> Unit
@@ -636,7 +636,7 @@ class FloatingResolutionScaleController(
     private lateinit var dpiMinusBtn: TextView
     private lateinit var dpiPlusBtn: TextView
     private lateinit var lockGlyph: LockGlyphView
-    private lateinit var dpiSwitch: ZayonDpiSwitchView
+    private lateinit var dpiSwitch: NexoraDpiSwitchView
     private lateinit var autoDpiHintTv: TextView
     private lateinit var dpiRangeTv: TextView
     private lateinit var phoneRatioGlyph: PhoneRatioGlyphView
@@ -717,7 +717,7 @@ class FloatingResolutionScaleController(
     )
 
     private fun buildView(): View {
-        val outerFrame = ZayonResolutionPanelFrameLayout(context).apply {
+        val outerFrame = NexoraResolutionPanelFrameLayout(context).apply {
             setPadding(dp(18), dp(14), dp(18), dp(14))
             onPanelDragDelta = onPanelDrag
         }
@@ -1092,7 +1092,7 @@ class FloatingResolutionScaleController(
         }
         recTextCol.addView(recTitleTv)
         recTextCol.addView(autoDpiHintTv)
-        dpiSwitch = ZayonDpiSwitchView(context, useRecommendedDpi) { checked ->
+        dpiSwitch = NexoraDpiSwitchView(context, useRecommendedDpi) { checked ->
             useRecommendedDpi = checked
             if (useRecommendedDpi) {
                 draftDpi = computeRecommendedDpi(draftW, draftH)

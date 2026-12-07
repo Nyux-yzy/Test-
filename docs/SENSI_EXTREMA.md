@@ -10,11 +10,11 @@
 ### PreferencesRepository.kt — setSensiXY
 Clamp: `0.5f..20.0f`
 
-### ZayonPrivilegedService.kt
+### NexoraPrivilegedService.kt
 - `applyTouchSensitivity` / `applyDragCurve`: clamp `0.5f..20.0f`
 - `applyTouchBoostInternal`: weighted alto → pointer_speed 7 + tap_timeout baixo
 
-### ZayonFloatingService.kt — onChangeSensiXY
+### NexoraFloatingService.kt — onChangeSensiXY
 Ao mover o slider, chamar **na hora**:
 ```kotlin
 ShizukuBridge.applyDragCurve(sensiX, sensiY, dragEnabled, dragIntensity, touchBoost = true)
@@ -28,8 +28,8 @@ ShizukuBridge.applyDragCurve(sensiX, sensiY, dragEnabled, dragIntensity, touchBo
 
 ## Arquivos corrompidos
 Reverter no GitHub os commits que quebraram:
-- `ZayonFloatingService.kt`
-- `ZayonPrivilegedService.kt`
+- `NexoraFloatingService.kt`
+- `NexoraPrivilegedService.kt`
 
 ## Teste rápido (Shizuku)
 ```bash

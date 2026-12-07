@@ -69,15 +69,15 @@ import com.example.data.local.PreferencesRepository
 import com.example.data.model.AudioPresetType
 import com.example.data.model.TexturaLeveConfig
 import com.example.data.model.TextureDetailLevel
-import com.example.data.model.ZayonProfileExportBundle
-import com.example.data.model.ZayonSavedProfile
+import com.example.data.model.NexoraProfileExportBundle
+import com.example.data.model.NexoraSavedProfile
 import com.example.overlay.FloatingOverlayBus
 import com.example.overlay.TouchAreaMode
 import com.example.shizuku.ShizukuStatus
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ThermalAmber
-import com.example.ui.theme.ZayonEmerald
-import com.example.ui.theme.ZayonMonoStyles
+import com.example.ui.theme.NexoraEmerald
+import com.example.ui.theme.NexoraMonoStyles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -113,7 +113,7 @@ fun VisualTokenStatusCard(
         else -> "Desconectado • Modo Local"
     }
     val activityText = if (shizukuStatus.isReady) "Em operação" else "Em espera"
-    val accentColor = if (shizukuStatus.isReady) ZayonEmerald else ElectricCyan
+    val accentColor = if (shizukuStatus.isReady) NexoraEmerald else ElectricCyan
 
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -167,7 +167,7 @@ fun VisualTokenStatusCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "TOKEN VISUAL",
-                        style = ZayonMonoStyles.metricSmall,
+                        style = NexoraMonoStyles.metricSmall,
                         color = MaterialTheme.colorScheme.primary,
                         letterSpacing = 1.6.sp
                     )
@@ -209,7 +209,7 @@ fun VisualTokenStatusCard(
                 ) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Conexão", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(connectionText, style = ZayonMonoStyles.metricSmall, color = accentColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(connectionText, style = NexoraMonoStyles.metricSmall, color = accentColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Surface(
@@ -221,7 +221,7 @@ fun VisualTokenStatusCard(
                 ) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Atividade", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(activityText, style = ZayonMonoStyles.metricSmall, color = if (shizukuStatus.isReady) ZayonEmerald else ThermalAmber)
+                        Text(activityText, style = NexoraMonoStyles.metricSmall, color = if (shizukuStatus.isReady) NexoraEmerald else ThermalAmber)
                     }
                 }
             }
@@ -243,17 +243,17 @@ fun VisualTokenStatusCard(
 private fun IntegrationChip(label: String, active: Boolean) {
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = if (active) ZayonEmerald.copy(alpha = 0.14f) else Color(0xFF111923),
+        color = if (active) NexoraEmerald.copy(alpha = 0.14f) else Color(0xFF111923),
         modifier = Modifier.border(
             1.dp,
-            if (active) ZayonEmerald.copy(alpha = 0.45f) else Color(0xFF343650),
+            if (active) NexoraEmerald.copy(alpha = 0.45f) else Color(0xFF343650),
             RoundedCornerShape(10.dp)
         )
     ) {
         Text(
             text = if (active) "● $label" else "○ $label",
-            style = ZayonMonoStyles.metricSmall,
-            color = if (active) ZayonEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = NexoraMonoStyles.metricSmall,
+            color = if (active) NexoraEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
         )
     }
@@ -261,7 +261,7 @@ private fun IntegrationChip(label: String, active: Boolean) {
 
 @Composable
 fun SavedProfilesManagerCard(
-    savedProfiles: List<ZayonSavedProfile>,
+    savedProfiles: List<NexoraSavedProfile>,
     activeProfileId: String,
     prefs: PreferencesRepository,
     onFeedback: (String) -> Unit
@@ -279,10 +279,10 @@ fun SavedProfilesManagerCard(
         }
     }
 
-    suspend fun snapshotCurrentAsProfile(id: String, name: String): ZayonSavedProfile {
+    suspend fun snapshotCurrentAsProfile(id: String, name: String): NexoraSavedProfile {
         val bus = FloatingOverlayBus.state.value
         val gpuCfg = prefs.gpuOptimizationConfig.first()
-        return ZayonSavedProfile(
+        return NexoraSavedProfile(
             id = id,
             name = name.trim(),
             createdAt = System.currentTimeMillis(),
@@ -305,7 +305,7 @@ fun SavedProfilesManagerCard(
         )
     }
 
-    suspend fun applySavedProfile(profile: ZayonSavedProfile) {
+    suspend fun applySavedProfile(profile: NexoraSavedProfile) {
         val areaMode = runCatching { TouchAreaMode.valueOf(profile.touchAreaMode) }.getOrDefault(TouchAreaMode.FULL_SCREEN)
         val detail = TextureDetailLevel.fromScalePct((profile.reducedGraphicsScale * 100f).roundToInt())
         val audioPreset = AudioPresetType.entries.firstOrNull { it.label == profile.audioPresetLabel }
@@ -362,7 +362,7 @@ fun SavedProfilesManagerCard(
             scope.launch {
                 val ok = withContext(Dispatchers.IO) {
                     runCatching {
-                        val bundle = ZayonProfileExportBundle(
+                        val bundle = NexoraProfileExportBundle(
                             exportedAt = System.currentTimeMillis(),
                             profiles = savedProfiles
                         )
@@ -388,9 +388,9 @@ fun SavedProfilesManagerCard(
                         val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                             ?: return@runCatching emptyList()
                         runCatching {
-                            json.decodeFromString<ZayonProfileExportBundle>(raw).profiles
+                            json.decodeFromString<NexoraProfileExportBundle>(raw).profiles
                         }.getOrElse {
-                            json.decodeFromString<List<ZayonSavedProfile>>(raw)
+                            json.decodeFromString<List<NexoraSavedProfile>>(raw)
                         }
                     }.getOrDefault(emptyList())
                 }
@@ -424,7 +424,7 @@ fun SavedProfilesManagerCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "PERFIS SALVOS",
-                        style = ZayonMonoStyles.metricSmall,
+                        style = NexoraMonoStyles.metricSmall,
                         color = MaterialTheme.colorScheme.primary,
                         letterSpacing = 1.6.sp
                     )
@@ -489,7 +489,7 @@ fun SavedProfilesManagerCard(
                                     Icon(
                                         imageVector = Icons.Rounded.CheckCircle,
                                         contentDescription = "Perfil ativo",
-                                        tint = ZayonEmerald,
+                                        tint = NexoraEmerald,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }

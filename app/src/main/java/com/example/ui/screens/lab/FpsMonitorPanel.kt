@@ -33,7 +33,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.ZayonMonoStyles
+import com.example.ui.theme.NexoraMonoStyles
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -104,7 +104,7 @@ fun FpsMonitorPanel(
                     )
                     Text(
                         text = "$currentFps FPS",
-                        style = ZayonMonoStyles.metricHero,
+                        style = NexoraMonoStyles.metricHero,
                         color = secondaryColor
                     )
                 }
@@ -116,7 +116,7 @@ fun FpsMonitorPanel(
                     )
                     Text(
                         text = String.format("%.1f ms", frameTimeMs),
-                        style = ZayonMonoStyles.metricHero,
+                        style = NexoraMonoStyles.metricHero,
                         color = primaryColor
                     )
                 }

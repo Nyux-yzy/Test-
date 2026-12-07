@@ -85,7 +85,7 @@ import com.example.data.model.TextureQuickPreset
 import com.example.overlay.FloatingOverlayBus
 import com.example.shizuku.ShizukuBridge
 import com.example.ui.components.GameAppIcon
-import com.example.ui.theme.ZayonMonoStyles
+import com.example.ui.theme.NexoraMonoStyles
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -548,7 +548,7 @@ private fun TextureComparisonPreviewCard(
         ) {
             Text(
                 text = "ANTES",
-                style = ZayonMonoStyles.metricSmall,
+                style = NexoraMonoStyles.metricSmall,
                 color = Color.White,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
             )
@@ -564,7 +564,7 @@ private fun TextureComparisonPreviewCard(
             ) {
                 Text(
                     text = "DEPOIS",
-                    style = ZayonMonoStyles.metricSmall,
+                    style = NexoraMonoStyles.metricSmall,
                     color = Color(0xFF38BDF8),
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
@@ -710,7 +710,7 @@ private fun ModoLeveComparisonPreviewCard(
         ) {
             Text(
                 text = "ZONA SEGURA 02:41",
-                style = ZayonMonoStyles.metricSmall,
+                style = NexoraMonoStyles.metricSmall,
                 color = Color.White,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
             )
@@ -725,7 +725,7 @@ private fun ModoLeveComparisonPreviewCard(
         ) {
             Text(
                 text = "ANTES",
-                style = ZayonMonoStyles.metricSmall,
+                style = NexoraMonoStyles.metricSmall,
                 color = Color.White,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
             )
@@ -741,7 +741,7 @@ private fun ModoLeveComparisonPreviewCard(
             ) {
                 Text(
                     text = "DEPOIS",
-                    style = ZayonMonoStyles.metricSmall,
+                    style = NexoraMonoStyles.metricSmall,
                     color = Color(0xFF38BDF8),
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
@@ -776,7 +776,7 @@ private fun ModoLeveComparisonPreviewCard(
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Text("HP 200", style = ZayonMonoStyles.metricSmall, color = Color.White)
+            Text("HP 200", style = NexoraMonoStyles.metricSmall, color = Color.White)
             Box(
                 modifier = Modifier
                     .width(96.dp)
@@ -913,7 +913,7 @@ private fun TexturaControlsPanel(
 
     Text(
         text = "PRESET RÁPIDO",
-        style = ZayonMonoStyles.metricSmall,
+        style = NexoraMonoStyles.metricSmall,
         color = Color(0xFF8C9BB0),
         letterSpacing = 1.4.sp
     )
@@ -1173,9 +1173,9 @@ private fun ModoLeveControlsPanel(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text("50%", style = ZayonMonoStyles.metricSmall, color = Color(0xFF8C9BB0))
-        Text("RECOMENDADO", style = ZayonMonoStyles.metricSmall, color = cyanAccent, fontWeight = FontWeight.Bold)
-        Text("90%", style = ZayonMonoStyles.metricSmall, color = Color(0xFF8C9BB0))
+        Text("50%", style = NexoraMonoStyles.metricSmall, color = Color(0xFF8C9BB0))
+        Text("RECOMENDADO", style = NexoraMonoStyles.metricSmall, color = cyanAccent, fontWeight = FontWeight.Bold)
+        Text("90%", style = NexoraMonoStyles.metricSmall, color = Color(0xFF8C9BB0))
     }
 
     Spacer(Modifier.height(8.dp))

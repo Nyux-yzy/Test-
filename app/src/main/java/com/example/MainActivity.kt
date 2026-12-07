@@ -50,29 +50,29 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import com.example.di.ZayonAppContainer
+import com.example.di.NexoraAppContainer
 import com.example.engine.UsageAccessHelper
 import com.example.overlay.FloatingOverlayBus
-import com.example.overlay.ZayonFloatingService
+import com.example.overlay.NexoraFloatingService
 import com.example.shizuku.ShizukuBridge
-import com.example.ui.components.ZayonFloatingBottomPillBar
-import com.example.ui.components.ZayonMainTab
-import com.example.ui.navigation.ZayonDestination
+import com.example.ui.components.NexoraFloatingBottomPillBar
+import com.example.ui.components.NexoraMainTab
+import com.example.ui.navigation.NexoraDestination
 import com.example.ui.screens.audio.AudioHudScreen
 import com.example.ui.screens.audio.AudioHudViewModel
-import com.example.ui.screens.home.ZayonHomeScreen
+import com.example.ui.screens.home.NexoraHomeScreen
 import com.example.ui.screens.lab.GameLabScreen
 import com.example.ui.screens.lab.GameLabViewModel
-import com.example.ui.screens.profile.ZayonProfileScreen
+import com.example.ui.screens.profile.NexoraProfileScreen
 import com.example.ui.screens.setup.SetupPermissionsScreen
 import com.example.ui.screens.space.GameSpaceIntroScreen
 import com.example.ui.screens.space.GameSpaceViewModel
-import com.example.ui.screens.space.ZayonSpaceConsoleScreen
+import com.example.ui.screens.space.NexoraSpaceConsoleScreen
 import com.example.ui.screens.system.SystemScreen
 import com.example.ui.screens.system.SystemViewModel
 import com.example.ui.screens.texture.TexturaLeveScreen
 import com.example.ui.theme.ThemeMode
-import com.example.ui.theme.ZayonSpaceTheme
+import com.example.ui.theme.NexoraSpaceTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         ShizukuBridge.init(applicationContext)
-        val container = ZayonAppContainer(applicationContext)
+        val container = NexoraAppContainer(applicationContext)
         lifecycleScope.launch {
             val prefs = container.preferencesRepository
             val autoMode = prefs.autoGameSpaceMode.first()
@@ -205,11 +205,11 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
 
-            ZayonSpaceTheme(
+            NexoraSpaceTheme(
                 darkTheme = isDark,
                 dynamicColor = dynamicColor
             ) {
-                ZayonAppShell(
+                NexoraAppShell(
                     container = container,
                     activityContext = this,
                     startInTextura = startInTextura,
@@ -232,8 +232,8 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ZayonAppShell(
-    container: ZayonAppContainer,
+private fun NexoraAppShell(
+    container: NexoraAppContainer,
     activityContext: MainActivity,
     startInTextura: Boolean = false,
     startTexturaPackage: String = "",
@@ -243,7 +243,7 @@ private fun ZayonAppShell(
     val appScope = rememberCoroutineScope()
     LaunchedEffect(pendingTexturaEvent) {
         if (pendingTexturaEvent != null) {
-            navController.navigate(ZayonDestination.TexturaLeve(pendingTexturaEvent.second)) {
+            navController.navigate(NexoraDestination.TexturaLeve(pendingTexturaEvent.second)) {
                 launchSingleTop = true
             }
         }
@@ -262,12 +262,12 @@ private fun ZayonAppShell(
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
-    val isHome = currentDestination?.hasRoute(ZayonDestination.Home::class) == true
-    val isProfile = currentDestination?.hasRoute(ZayonDestination.Profile::class) == true
-    val isGameSpaceIntro = currentDestination?.hasRoute(ZayonDestination.GameSpaceIntro::class) == true
-    val isGameSpace = currentDestination?.hasRoute(ZayonDestination.GameSpace::class) == true
-    val isTexturaFromGameSpace = currentDestination?.hasRoute(ZayonDestination.TexturaLeve::class) == true &&
-        runCatching { backStackEntry?.toRoute<ZayonDestination.TexturaLeve>()?.fromGameSpace == true }
+    val isHome = currentDestination?.hasRoute(NexoraDestination.Home::class) == true
+    val isProfile = currentDestination?.hasRoute(NexoraDestination.Profile::class) == true
+    val isGameSpaceIntro = currentDestination?.hasRoute(NexoraDestination.GameSpaceIntro::class) == true
+    val isGameSpace = currentDestination?.hasRoute(NexoraDestination.GameSpace::class) == true
+    val isTexturaFromGameSpace = currentDestination?.hasRoute(NexoraDestination.TexturaLeve::class) == true &&
+        runCatching { backStackEntry?.toRoute<NexoraDestination.TexturaLeve>()?.fromGameSpace == true }
             .getOrDefault(false)
     val enforceGameSpaceLandscape = isGameSpace || isGameSpaceIntro || isTexturaFromGameSpace
     val showFloatingPillBar = isHome || isProfile
@@ -281,8 +281,8 @@ private fun ZayonAppShell(
     }
 
     val activeMainTab = when {
-        isProfile -> ZayonMainTab.PROFILE
-        else -> ZayonMainTab.HOME
+        isProfile -> NexoraMainTab.PROFILE
+        else -> NexoraMainTab.HOME
     }
 
     val vmFactory = remember(container) {
@@ -321,10 +321,10 @@ private fun ZayonAppShell(
     val audioHudVm: AudioHudViewModel = viewModel(factory = vmFactory)
     val systemVm: SystemViewModel = viewModel(factory = vmFactory)
 
-    fun navigateToMainTab(tab: ZayonMainTab) {
+    fun navigateToMainTab(tab: NexoraMainTab) {
         val target = when (tab) {
-            ZayonMainTab.PROFILE -> ZayonDestination.Profile
-            ZayonMainTab.HOME -> ZayonDestination.Home
+            NexoraMainTab.PROFILE -> NexoraDestination.Profile
+            NexoraMainTab.HOME -> NexoraDestination.Home
         }
         navController.navigate(target) {
             popUpTo(navController.graph.findStartDestination().id) {
@@ -351,57 +351,57 @@ private fun ZayonAppShell(
                 NavHost(
                     navController = navController,
                     startDestination = when {
-                        startInTextura -> ZayonDestination.TexturaLeve(startTexturaPackage)
-                        onboardingCompleted == false -> ZayonDestination.Setup
-                        else -> ZayonDestination.Home
+                        startInTextura -> NexoraDestination.TexturaLeve(startTexturaPackage)
+                        onboardingCompleted == false -> NexoraDestination.Setup
+                        else -> NexoraDestination.Home
                     },
                     modifier = Modifier
                         .fillMaxSize()
                         .widthIn(max = 1040.dp)
                 ) {
-                    composable<ZayonDestination.Setup> {
+                    composable<NexoraDestination.Setup> {
                         SetupPermissionsScreen(
                             onEnterApp = {
                                 appScope.launch {
                                     container.preferencesRepository.setOnboardingCompleted(true)
                                 }
-                                navController.navigate(ZayonDestination.Home) {
-                                    popUpTo(ZayonDestination.Setup) { inclusive = true }
+                                navController.navigate(NexoraDestination.Home) {
+                                    popUpTo(NexoraDestination.Setup) { inclusive = true }
                                     launchSingleTop = true
                                 }
                             }
                         )
                     }
-                    composable<ZayonDestination.Home> {
-                        ZayonHomeScreen(
+                    composable<NexoraDestination.Home> {
+                        NexoraHomeScreen(
                             viewModel = gameSpaceVm,
                             onEnterGameSpace = {
-                                navController.navigate(ZayonDestination.GameSpaceIntro)
+                                navController.navigate(NexoraDestination.GameSpaceIntro)
                             },
                             onOpenProfile = {
-                                navigateToMainTab(ZayonMainTab.PROFILE)
+                                navigateToMainTab(NexoraMainTab.PROFILE)
                             },
                         )
                     }
-                    composable<ZayonDestination.Profile> {
-                        ZayonProfileScreen(
+                    composable<NexoraDestination.Profile> {
+                        NexoraProfileScreen(
                             viewModel = systemVm,
                             onOpenSystemSettings = {
-                                navController.navigate(ZayonDestination.System)
+                                navController.navigate(NexoraDestination.System)
                             },
                             onOpenSetup = {
-                                navController.navigate(ZayonDestination.Setup)
+                                navController.navigate(NexoraDestination.Setup)
                             },
                             onOpenAudioHud = {
-                                navController.navigate(ZayonDestination.AudioHud)
+                                navController.navigate(NexoraDestination.AudioHud)
                             }
                         )
                     }
-                    composable<ZayonDestination.GameSpaceIntro> {
+                    composable<NexoraDestination.GameSpaceIntro> {
                         GameSpaceIntroScreen(
                             onIntroFinished = {
-                                navController.navigate(ZayonDestination.GameSpace) {
-                                    popUpTo(ZayonDestination.GameSpaceIntro) { inclusive = true }
+                                navController.navigate(NexoraDestination.GameSpace) {
+                                    popUpTo(NexoraDestination.GameSpaceIntro) { inclusive = true }
                                     launchSingleTop = true
                                 }
                             },
@@ -410,12 +410,12 @@ private fun ZayonAppShell(
                             }
                         )
                     }
-                    composable<ZayonDestination.GameSpace> {
-                        ZayonSpaceConsoleScreen(
+                    composable<NexoraDestination.GameSpace> {
+                        NexoraSpaceConsoleScreen(
                             viewModel = gameSpaceVm,
                             onOpenTexturaLeve = { pkg ->
                                 navController.navigate(
-                                    ZayonDestination.TexturaLeve(
+                                    NexoraDestination.TexturaLeve(
                                         packageName = pkg,
                                         fromGameSpace = true
                                     )
@@ -423,14 +423,14 @@ private fun ZayonAppShell(
                             },
                             onExitConsole = {
                                 if (!navController.popBackStack()) {
-                                    navController.navigate(ZayonDestination.Home) {
+                                    navController.navigate(NexoraDestination.Home) {
                                         launchSingleTop = true
                                     }
                                 }
                             }
                         )
                     }
-                    composable<ZayonDestination.GameLab> {
+                    composable<NexoraDestination.GameLab> {
                         SubScreenTopBarShell(
                             title = "Game Lab",
                             onBack = { navController.popBackStack() }
@@ -438,7 +438,7 @@ private fun ZayonAppShell(
                             GameLabScreen(viewModel = gameLabVm)
                         }
                     }
-                    composable<ZayonDestination.AudioHud> {
+                    composable<NexoraDestination.AudioHud> {
                         SubScreenTopBarShell(
                             title = "Áudio EQ & HUD",
                             onBack = { navController.popBackStack() }
@@ -446,7 +446,7 @@ private fun ZayonAppShell(
                             AudioHudScreen(viewModel = audioHudVm)
                         }
                     }
-                    composable<ZayonDestination.System> {
+                    composable<NexoraDestination.System> {
                         SubScreenTopBarShell(
                             title = "Sistema",
                             onBack = { navController.popBackStack() }
@@ -454,20 +454,20 @@ private fun ZayonAppShell(
                             SystemScreen(
                                 viewModel = systemVm,
                                 onOpenSetup = {
-                                    navController.navigate(ZayonDestination.Setup)
+                                    navController.navigate(NexoraDestination.Setup)
                                 }
                             )
                         }
                     }
-                    composable<ZayonDestination.TexturaLeve> { entry ->
-                        val route = entry.toRoute<ZayonDestination.TexturaLeve>()
+                    composable<NexoraDestination.TexturaLeve> { entry ->
+                        val route = entry.toRoute<NexoraDestination.TexturaLeve>()
                         TexturaLeveScreen(
                             gameRepository = container.gameRepository,
                             preferencesRepository = container.preferencesRepository,
                             initialPackageName = route.packageName,
                             onBack = {
                                 if (!navController.popBackStack()) {
-                                    navController.navigate(ZayonDestination.Home) {
+                                    navController.navigate(NexoraDestination.Home) {
                                         launchSingleTop = true
                                     }
                                 }
@@ -477,7 +477,7 @@ private fun ZayonAppShell(
                 }
 
                 if (showFloatingPillBar) {
-                    ZayonFloatingBottomPillBar(
+                    NexoraFloatingBottomPillBar(
                         selectedTab = activeMainTab,
                         onSelectTab = ::navigateToMainTab,
                         modifier = Modifier.align(Alignment.BottomCenter)

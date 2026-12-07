@@ -31,7 +31,7 @@ private const val DRAG_TEXT_MUTED = 0xFF94A3B8.toInt()
 /**
  * Chamfered translucent dark-navy card matching the Nexora "AJUSTES DE DRAG" panel.
  */
-class ZayonDragPanelFrameLayout(context: Context) : FrameLayout(context) {
+class NexoraDragPanelFrameLayout(context: Context) : FrameLayout(context) {
 
     private val density = context.resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -161,7 +161,7 @@ class ZayonDragPanelFrameLayout(context: Context) : FrameLayout(context) {
  * Custom Nexora slider with circular '-' / '+' steppers, violet track, and diamond thumb.
  */
 @SuppressLint("ClickableViewAccessibility")
-class ZayonDragStepperSlider(
+class NexoraDragStepperSlider(
     context: Context,
     private val minValue: Int,
     private val maxValue: Int,
@@ -324,7 +324,7 @@ class ZayonDragStepperSlider(
  *   so 100% of clicks and upward/downward swipes reach the game button underneath unimpeded.
  */
 @SuppressLint("ClickableViewAccessibility")
-class ZayonDragCircleView(
+class NexoraDragCircleView(
     context: Context,
     private val onDragCircle: (dx: Int, dy: Int) -> Unit
 ) : View(context) {
@@ -465,15 +465,15 @@ class ZayonDragCircleView(
     }
 }
 
-class ZayonDragAdjustPanelController(
+class NexoraDragAdjustPanelController(
     val rootView: View,
     private val enableBtn: TextView,
     private val dragPercentValueTv: TextView,
-    private val dragPercentSlider: ZayonDragStepperSlider,
+    private val dragPercentSlider: NexoraDragStepperSlider,
     private val circleSizeValueTv: TextView,
-    private val circleSizeSlider: ZayonDragStepperSlider,
+    private val circleSizeSlider: NexoraDragStepperSlider,
     private val opacityValueTv: TextView,
-    private val opacitySlider: ZayonDragStepperSlider,
+    private val opacitySlider: NexoraDragStepperSlider,
     private val motorStatusTv: TextView
 ) {
     fun sync(
@@ -519,7 +519,7 @@ class ZayonDragAdjustPanelController(
     }
 }
 
-fun buildZayonDragAdjustPanel(
+fun buildNexoraDragAdjustPanel(
     context: Context,
     spaceFont: Typeface?,
     monoFont: Typeface?,
@@ -536,13 +536,13 @@ fun buildZayonDragAdjustPanel(
     onClosePanel: () -> Unit,
     onConfirmPanel: () -> Unit,
     onOpenMotorSettings: () -> Unit
-): ZayonDragAdjustPanelController {
+): NexoraDragAdjustPanelController {
     val density = context.resources.displayMetrics.density
     fun dp(v: Int): Int = (v * density).roundToInt()
 
     var curEnabled = initialEnabled
 
-    val root = ZayonDragPanelFrameLayout(context).apply {
+    val root = NexoraDragPanelFrameLayout(context).apply {
         setPadding(dp(16), dp(14), dp(16), dp(14))
         onPanelDragDelta = onPanelDrag
     }
@@ -651,7 +651,7 @@ fun buildZayonDragAdjustPanel(
         initVal: Int,
         suffix: String,
         onChanged: (Int) -> Unit
-    ): Pair<TextView, ZayonDragStepperSlider> {
+    ): Pair<TextView, NexoraDragStepperSlider> {
         val labelRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -678,8 +678,8 @@ fun buildZayonDragAdjustPanel(
         labelRow.addView(valTv)
         col.addView(labelRow)
 
-        lateinit var slider: ZayonDragStepperSlider
-        slider = ZayonDragStepperSlider(
+        lateinit var slider: NexoraDragStepperSlider
+        slider = NexoraDragStepperSlider(
             context = context,
             minValue = minVal,
             maxValue = maxVal,
@@ -754,7 +754,7 @@ fun buildZayonDragAdjustPanel(
         FrameLayout.LayoutParams.WRAP_CONTENT
     ))
 
-    return ZayonDragAdjustPanelController(
+    return NexoraDragAdjustPanelController(
         rootView = root,
         enableBtn = enableBtn,
         dragPercentValueTv = dragPctTv,

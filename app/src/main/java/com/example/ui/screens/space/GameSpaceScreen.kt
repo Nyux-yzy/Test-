@@ -55,13 +55,13 @@ import androidx.compose.material3.FilterChip
 import com.example.data.model.GameProfile
 import com.example.data.model.PerformanceMode
 import com.example.overlay.FloatingOverlayBus
-import com.example.overlay.ZayonFloatingService
+import com.example.overlay.NexoraFloatingService
 import com.example.ui.components.FloatingModMenuControlCard
 import com.example.ui.components.GameAppIcon
 import com.example.ui.components.ShizukuControlCard
-import com.example.ui.components.ZayonConsoleDeck
-import com.example.ui.components.ZayonTelemetryHeroCard
-import com.example.ui.theme.ZayonMonoStyles
+import com.example.ui.components.NexoraConsoleDeck
+import com.example.ui.components.NexoraTelemetryHeroCard
+import com.example.ui.theme.NexoraMonoStyles
 
 @Composable
 fun GameSpaceScreen(
@@ -86,7 +86,7 @@ fun GameSpaceScreen(
 
     fun launchWithFloating(profile: GameProfile) {
         if (Settings.canDrawOverlays(context)) {
-            ZayonFloatingService.startForGameLaunch(
+            NexoraFloatingService.startForGameLaunch(
                 context = context,
                 packageName = profile.packageName,
                 gameName = profile.appName
@@ -151,8 +151,8 @@ fun GameSpaceScreen(
             }
 
             if (state.isConsoleMode && state.pinnedGames.isNotEmpty()) {
-                item(key = "zayon_console_deck") {
-                    ZayonConsoleDeck(
+                item(key = "nexora_console_deck") {
+                    NexoraConsoleDeck(
                         games = state.pinnedGames,
                         telemetry = state.telemetry,
                         autoFloatingEnabled = overlayState.autoGameSpaceMode,
@@ -165,7 +165,7 @@ fun GameSpaceScreen(
                 }
             } else {
                 item(key = "hero_card") {
-                    ZayonTelemetryHeroCard(
+                    NexoraTelemetryHeroCard(
                         telemetry = state.telemetry,
                         isBoosting = state.isBoosting,
                         lastBoostSummary = state.lastBoostSummary,
@@ -490,7 +490,7 @@ private fun ProfileTagBadge(
     ) {
         Text(
             text = text,
-            style = ZayonMonoStyles.metricSmall,
+            style = NexoraMonoStyles.metricSmall,
             color = accent
         )
     }

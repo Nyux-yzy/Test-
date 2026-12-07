@@ -13,7 +13,7 @@ import android.view.View
  * Must remain strictly non-touchable (FLAG_NOT_TOUCHABLE + false from onTouchEvent)
  * so normal taps, multi-touch, joystick, and camera drag pass straight through to the game.
  */
-class ZayonTouchZoneOverlayView(
+class NexoraTouchZoneOverlayView(
     context: Context
 ) : View(context) {
 

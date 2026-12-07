@@ -13,12 +13,12 @@ import com.example.data.model.GameProfile
     version = 2,
     exportSchema = false
 )
-abstract class ZayonDatabase : RoomDatabase() {
+abstract class NexoraDatabase : RoomDatabase() {
     abstract fun gameProfileDao(): GameProfileDao
 
     companion object {
         @Volatile
-        private var instance: ZayonDatabase? = null
+        private var instance: NexoraDatabase? = null
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -27,12 +27,12 @@ abstract class ZayonDatabase : RoomDatabase() {
             }
         }
 
-        fun getInstance(context: Context): ZayonDatabase {
+        fun getInstance(context: Context): NexoraDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
-                    ZayonDatabase::class.java,
-                    "zayon_space.db"
+                    NexoraDatabase::class.java,
+                    "nexora_space.db"
                 )
                     .addMigrations(MIGRATION_1_2)
                     .build()

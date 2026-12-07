@@ -43,11 +43,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.HyperMint
-import com.example.ui.theme.ZayonHeroBlueBottom
-import com.example.ui.theme.ZayonHeroBlueTop
+import com.example.ui.theme.NexoraHeroBlueBottom
+import com.example.ui.theme.NexoraHeroBlueTop
 
 @Composable
-fun ZayonOrbEmblem(
+fun NexoraOrbEmblem(
     size: Dp = 68.dp,
     modifier: Modifier = Modifier
 ) {
@@ -116,7 +116,7 @@ fun ZayonOrbEmblem(
 }
 
 @Composable
-fun ZayonHeroBlueSurface(
+fun NexoraHeroBlueSurface(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 24.dp,
     content: @Composable BoxScope.() -> Unit
@@ -127,7 +127,7 @@ fun ZayonHeroBlueSurface(
             .clip(shape)
             .background(
                 brush = Brush.linearGradient(
-                    colors = listOf(ZayonHeroBlueTop, Color(0xFF171428), ZayonHeroBlueBottom)
+                    colors = listOf(NexoraHeroBlueTop, Color(0xFF171428), NexoraHeroBlueBottom)
                 )
             )
             .border(1.dp, Color(0xFF4A426B), shape),
@@ -135,7 +135,7 @@ fun ZayonHeroBlueSurface(
     )
 }
 
-enum class ZayonMainTab(
+enum class NexoraMainTab(
     val label: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
@@ -146,9 +146,9 @@ enum class ZayonMainTab(
 }
 
 @Composable
-fun ZayonFloatingBottomPillBar(
-    selectedTab: ZayonMainTab,
-    onSelectTab: (ZayonMainTab) -> Unit,
+fun NexoraFloatingBottomPillBar(
+    selectedTab: NexoraMainTab,
+    onSelectTab: (NexoraMainTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -169,7 +169,7 @@ fun ZayonFloatingBottomPillBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
             ) {
-                ZayonMainTab.entries.forEach { tab ->
+                NexoraMainTab.entries.forEach { tab ->
                     val selected = tab == selectedTab
                     val pillShape = RoundedCornerShape(26.dp)
                     Row(

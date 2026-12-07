@@ -53,11 +53,11 @@ import com.example.R
 import com.example.data.model.DeviceTelemetry
 import com.example.data.model.GameProfile
 import com.example.data.model.PerformanceMode
-import com.example.ui.theme.ZayonMonoStyles
+import com.example.ui.theme.NexoraMonoStyles
 import kotlinx.coroutines.launch
 
 @Composable
-fun ZayonConsoleDeck(
+fun NexoraConsoleDeck(
     games: List<GameProfile>,
     telemetry: DeviceTelemetry,
     autoFloatingEnabled: Boolean,
@@ -195,7 +195,7 @@ fun ZayonConsoleDeck(
                                 )
                                 Text(
                                     text = "GAMER SPACE • ${profile.modeEnum.label.uppercase()}",
-                                    style = ZayonMonoStyles.metricSmall,
+                                    style = NexoraMonoStyles.metricSmall,
                                     color = modeAccent
                                 )
                             }
@@ -212,7 +212,7 @@ fun ZayonConsoleDeck(
                                 )
                                 Text(
                                     text = if (autoFloatingEnabled) "Flutuante Auto" else "Manual",
-                                    style = ZayonMonoStyles.metricSmall,
+                                    style = NexoraMonoStyles.metricSmall,
                                     color = if (autoFloatingEnabled) secondaryColor else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -239,7 +239,7 @@ fun ZayonConsoleDeck(
                                 )
                                 Text(
                                     text = "${profile.targetFps} FPS • Sensi X ${String.format("%.2f", profile.sensiX)} / Y ${String.format("%.2f", profile.sensiY)} • ${profile.resolutionScale}%",
-                                    style = ZayonMonoStyles.metricSmall,
+                                    style = NexoraMonoStyles.metricSmall,
                                     color = primaryColor
                                 )
                                 Text(
@@ -352,7 +352,7 @@ private fun ConsoleMetric(label: String, value: String, color: Color) {
         )
         Text(
             text = value,
-            style = ZayonMonoStyles.metricSmall,
+            style = NexoraMonoStyles.metricSmall,
             color = color
         )
     }

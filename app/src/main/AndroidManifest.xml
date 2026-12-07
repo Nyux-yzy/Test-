@@ -49,7 +49,7 @@
         </activity>
 
         <service
-            android:name=".overlay.ZayonFloatingService"
+            android:name=".overlay.NexoraFloatingService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property

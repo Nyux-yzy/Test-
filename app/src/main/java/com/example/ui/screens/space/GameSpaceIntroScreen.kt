@@ -2,7 +2,7 @@ package com.example.ui.screens.space
 
 import android.media.AudioAttributes
 import android.media.MediaPlayer
-import android.net.Uri
+import android.util.Base64
 import android.os.Build
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
 import kotlinx.coroutines.delay
+import java.io.File
 
 @Composable
 fun GameSpaceIntroScreen(
@@ -101,8 +102,19 @@ fun GameSpaceIntroScreen(
                         completeOnce()
                         true
                     }
-                    val uri = Uri.parse("android.resource://${ctx.packageName}/${R.raw.game_space_intro}")
-                    setVideoURI(uri)
+                    runCatching {
+                        val videoFile = File(ctx.cacheDir, "nexora_game_space_intro.mp4")
+                        if (!videoFile.exists() || videoFile.length() == 0L) {
+                            val encodedVideo = ctx.resources
+                                .openRawResource(R.raw.nexora_game_space_intro)
+                                .bufferedReader()
+                                .use { it.readText() }
+                            videoFile.writeBytes(Base64.decode(encodedVideo, Base64.DEFAULT))
+                        }
+                        setVideoPath(videoFile.absolutePath)
+                    }.onFailure {
+                        completeOnce()
+                    }
                 }
             },
             modifier = Modifier.fillMaxSize()
@@ -115,7 +127,7 @@ fun GameSpaceIntroScreen(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 18.dp, end = 20.dp)
-                .border(1.dp, Color(0x66FF5FA2), RoundedCornerShape(18.dp))
+                .border(1.dp, Color(0x66B49AFF), RoundedCornerShape(18.dp))
                 .testTag("intro_skip_button")
         ) {
             Text(

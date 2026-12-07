@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.zayon.touchengine"
+    namespace = "com.nexora.touchengine"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.zayon.touchengine"
+        applicationId = "com.nexora.touchengine"
         minSdk = 23
         targetSdk = 35
         versionCode = 1

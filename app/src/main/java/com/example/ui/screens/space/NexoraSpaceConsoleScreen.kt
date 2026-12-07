@@ -86,12 +86,12 @@ import com.example.data.model.BackgroundAppMemoryItem
 import com.example.data.model.DeviceTelemetry
 import com.example.data.model.GameProfile
 import com.example.data.model.GraphicsConsoleConfig
-import com.example.overlay.ZayonFloatingService
+import com.example.overlay.NexoraFloatingService
 import com.example.shizuku.ShizukuBridge
 import com.example.ui.components.GameAppIcon
-import com.example.ui.components.ZayonOrbEmblem
-import com.example.ui.theme.ZayonEmerald
-import com.example.ui.theme.ZayonMonoStyles
+import com.example.ui.components.NexoraOrbEmblem
+import com.example.ui.theme.NexoraEmerald
+import com.example.ui.theme.NexoraMonoStyles
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -114,7 +114,7 @@ private val CONSOLE_GREEN = Color(0xFF22C55E)
 private val CONSOLE_AMBER = Color(0xFFF59E0B)
 
 @Composable
-fun ZayonSpaceConsoleScreen(
+fun NexoraSpaceConsoleScreen(
     viewModel: GameSpaceViewModel,
     onOpenTexturaLeve: (String) -> Unit,
     onExitConsole: () -> Unit,
@@ -168,7 +168,7 @@ fun ZayonSpaceConsoleScreen(
 
     fun launchWithFloating(profile: GameProfile) {
         if (Settings.canDrawOverlays(context)) {
-            ZayonFloatingService.startForGameLaunch(
+            NexoraFloatingService.startForGameLaunch(
                 context = context,
                 packageName = profile.packageName,
                 gameName = profile.appName
@@ -196,7 +196,7 @@ fun ZayonSpaceConsoleScreen(
                     .background(Color(0xFF070A0F))
                     .padding(vertical = 12.dp)
             ) {
-                ZayonOrbEmblem(size = if (isCompactPortrait) 40.dp else 46.dp)
+                NexoraOrbEmblem(size = if (isCompactPortrait) 40.dp else 46.dp)
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -423,7 +423,7 @@ private fun ConsoleHeaderBar(
                             Icon(Icons.Rounded.GridView, contentDescription = null, tint = CONSOLE_CYAN, modifier = Modifier.size(16.dp))
                             Text(
                                 text = "$pinnedCount / $installedCount",
-                                style = ZayonMonoStyles.metricSmall,
+                                style = NexoraMonoStyles.metricSmall,
                                 color = Color.White
                             )
                         }
@@ -501,12 +501,12 @@ private fun ConsoleHeaderBar(
             if (!isCompact && shizukuReady) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = ZayonEmerald.copy(alpha = 0.14f)
+                    color = NexoraEmerald.copy(alpha = 0.14f)
                 ) {
                     Text(
                         text = "SHIZUKU",
-                        style = ZayonMonoStyles.metricSmall,
-                        color = ZayonEmerald,
+                        style = NexoraMonoStyles.metricSmall,
+                        color = NexoraEmerald,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
@@ -668,11 +668,11 @@ private fun DesempenhoConsoleTab(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("HISTÓRICO EM TEMPO REAL", style = ZayonMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
+                        Text("HISTÓRICO EM TEMPO REAL", style = NexoraMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("● CPU", style = ZayonMonoStyles.metricSmall, color = CONSOLE_CYAN)
-                            Text("● GPU", style = ZayonMonoStyles.metricSmall, color = Color(0xFFD0C3FF))
-                            Text("● RAM", style = ZayonMonoStyles.metricSmall, color = CONSOLE_GREEN)
+                            Text("● CPU", style = NexoraMonoStyles.metricSmall, color = CONSOLE_CYAN)
+                            Text("● GPU", style = NexoraMonoStyles.metricSmall, color = Color(0xFFD0C3FF))
+                            Text("● RAM", style = NexoraMonoStyles.metricSmall, color = CONSOLE_GREEN)
                         }
                     }
 
@@ -690,8 +690,8 @@ private fun DesempenhoConsoleTab(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("60 SEG", style = ZayonMonoStyles.metricSmall, color = Color(0xFF6B7C90))
-                        Text("AGORA", style = ZayonMonoStyles.metricSmall, color = Color(0xFF6B7C90))
+                        Text("60 SEG", style = NexoraMonoStyles.metricSmall, color = Color(0xFF6B7C90))
+                        Text("AGORA", style = NexoraMonoStyles.metricSmall, color = Color(0xFF6B7C90))
                     }
                 }
             }
@@ -779,7 +779,7 @@ private fun DesempenhoConsoleTab(
                 ) {
                     Text(
                         text = "APPS PESADOS EM SEGUNDO PLANO",
-                        style = ZayonMonoStyles.metricSmall,
+                        style = NexoraMonoStyles.metricSmall,
                         color = Color(0xFF7D8FA3)
                     )
 
@@ -831,7 +831,7 @@ private fun PerfMetricBox(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(label, style = ZayonMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
+            Text(label, style = NexoraMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
             Text(sub, style = MaterialTheme.typography.labelSmall, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -895,7 +895,7 @@ private fun BackgroundAppRow(
         GameAppIcon(packageName = app.packageName, appName = app.appName, size = 30.dp)
         Column(modifier = Modifier.weight(1f)) {
             Text(app.appName, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("~${app.estimatedRamMb} MB", style = ZayonMonoStyles.metricSmall, color = Color(0xFF8C9BB0))
+            Text("~${app.estimatedRamMb} MB", style = NexoraMonoStyles.metricSmall, color = Color(0xFF8C9BB0))
         }
         Surface(
             onClick = onStop,
@@ -986,7 +986,7 @@ private fun BateriaConsoleTab(
                                     .background(if (telemetry.isCharging) CONSOLE_GREEN else CONSOLE_CYAN)
                             )
                         }
-                        Text("TEMPO RESTANTE", style = ZayonMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
+                        Text("TEMPO RESTANTE", style = NexoraMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
                         Text(etaLabel, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
@@ -1030,10 +1030,10 @@ private fun BateriaConsoleTab(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("TEMPERATURA DA SESSÃO", style = ZayonMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
+                        Text("TEMPERATURA DA SESSÃO", style = NexoraMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
                         Text(
                             text = String.format("MÍN %.0f°  •  MÉD %.0f°  •  MÁX %.0f°", minT, avgT, maxT),
-                            style = ZayonMonoStyles.metricSmall,
+                            style = NexoraMonoStyles.metricSmall,
                             color = Color(0xFF94A3B8)
                         )
                     }
@@ -1048,9 +1048,9 @@ private fun BateriaConsoleTab(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("INÍCIO", style = ZayonMonoStyles.metricSmall, color = Color(0xFF6B7C90))
-                        Text("MÉD", style = ZayonMonoStyles.metricSmall, color = Color(0xFF6B7C90))
-                        Text("AGORA", style = ZayonMonoStyles.metricSmall, color = Color(0xFF6B7C90))
+                        Text("INÍCIO", style = NexoraMonoStyles.metricSmall, color = Color(0xFF6B7C90))
+                        Text("MÉD", style = NexoraMonoStyles.metricSmall, color = Color(0xFF6B7C90))
+                        Text("AGORA", style = NexoraMonoStyles.metricSmall, color = Color(0xFF6B7C90))
                     }
                 }
             }
@@ -1188,7 +1188,7 @@ private fun GraficosConsoleTab(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("GRÁFICOS", style = ZayonMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
+                Text("GRÁFICOS", style = NexoraMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
 
                 Text("Perfis rápidos", style = MaterialTheme.typography.titleSmall, color = Color.White)
                 FlowRow(
@@ -1230,7 +1230,7 @@ private fun GraficosConsoleTab(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("Saturação de cor", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                    Text(String.format("%.1fx", config.colorSaturation), style = ZayonMonoStyles.metricSmall, color = CONSOLE_CYAN)
+                    Text(String.format("%.1fx", config.colorSaturation), style = NexoraMonoStyles.metricSmall, color = CONSOLE_CYAN)
                 }
                 Box(
                     modifier = Modifier
@@ -1266,7 +1266,7 @@ private fun GraficosConsoleTab(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("Resolução do jogo (Android 12+)", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                    Text("${config.gameScalePct}%", style = ZayonMonoStyles.metricSmall, color = CONSOLE_CYAN)
+                    Text("${config.gameScalePct}%", style = NexoraMonoStyles.metricSmall, color = CONSOLE_CYAN)
                 }
                 Slider(
                     value = config.gameScalePct.toFloat().coerceIn(40f, 100f),
@@ -1344,7 +1344,7 @@ private fun GraficosConsoleTab(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text("DESEMPENHO & GPU", style = ZayonMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
+                Text("DESEMPENHO & GPU", style = NexoraMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
 
                 Text("Modo de jogo", style = MaterialTheme.typography.titleSmall, color = Color.White)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1533,7 +1533,7 @@ private fun ConsoleGameShowcaseCard(
                 }
                 Text(
                     text = badgeText,
-                    style = ZayonMonoStyles.metricSmall,
+                    style = NexoraMonoStyles.metricSmall,
                     color = Color.White,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
@@ -1707,7 +1707,7 @@ private fun DockMetric(label: String, value: String, valueColor: Color) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text = label,
-            style = ZayonMonoStyles.metricSmall,
+            style = NexoraMonoStyles.metricSmall,
             color = Color(0xFF7D8FA3),
             letterSpacing = 1.sp
         )

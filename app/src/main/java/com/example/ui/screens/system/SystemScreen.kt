@@ -79,7 +79,7 @@ import com.example.BuildConfig
 import com.example.data.model.AppLanguageOption
 import com.example.ui.components.ShizukuControlCard
 import com.example.ui.theme.ThemeMode
-import com.example.ui.theme.ZayonMonoStyles
+import com.example.ui.theme.NexoraMonoStyles
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -792,7 +792,7 @@ private fun SpecRow(label: String, value: String) {
         )
         Text(
             text = value,
-            style = ZayonMonoStyles.metricSmall,
+            style = NexoraMonoStyles.metricSmall,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(0.55f)
         )

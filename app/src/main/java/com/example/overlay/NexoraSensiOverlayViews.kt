@@ -24,16 +24,16 @@ import kotlin.math.roundToInt
 
 private const val SENSI_BG_TOP = 0xF20A0A14.toInt()
 private const val SENSI_BG_BOTTOM = 0xF70A0A14.toInt()
-private const val SENSI_PINK = 0xFFB49AFF.toInt()
-private const val SENSI_PINK_BORDER = 0xFF6D5CC4.toInt()
+private const val SENSI_VIOLET = 0xFFB49AFF.toInt()
+private const val SENSI_VIOLET_BORDER = 0xFF6D5CC4.toInt()
 private const val SENSI_WHITE = 0xFFF8FAFC.toInt()
 private const val SENSI_MUTED = 0xFF94A3B8.toInt()
 
 /**
- * Chamfered dark-navy card with top center notch flare and glowing pink border
+ * Chamfered dark-navy card with top center notch flare and glowing violet border
  * matching the "SENSIBILIDADE" floating overlay design.
  */
-class ZayonSensiCardFrameLayout(context: Context) : FrameLayout(context) {
+class NexoraSensiCardFrameLayout(context: Context) : FrameLayout(context) {
     private val density = context.resources.displayMetrics.density
     private val path = Path()
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -45,7 +45,7 @@ class ZayonSensiCardFrameLayout(context: Context) : FrameLayout(context) {
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.4f * density
-        color = SENSI_PINK_BORDER
+        color = SENSI_VIOLET_BORDER
     }
 
     init {
@@ -101,10 +101,10 @@ class ZayonSensiCardFrameLayout(context: Context) : FrameLayout(context) {
 }
 
 /**
- * Chamfered pink switch with a sliding diamond thumb.
+ * Chamfered violet switch with a sliding diamond thumb.
  */
 @SuppressLint("ClickableViewAccessibility")
-class ZayonPinkDiamondSwitch(
+class NexoraVioletDiamondSwitch(
     context: Context,
     initialChecked: Boolean,
     private val onCheckedChange: (Boolean) -> Unit
@@ -133,7 +133,7 @@ class ZayonPinkDiamondSwitch(
     private val thumbBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.2f * density
-        color = SENSI_PINK
+        color = SENSI_VIOLET
     }
 
     init {
@@ -159,8 +159,8 @@ class ZayonPinkDiamondSwitch(
         pillPath.lineTo(pad, h / 2f)
         pillPath.close()
 
-        bgPaint.color = if (isChecked) SENSI_PINK else 0xFF1D1D31.toInt()
-        strokePaint.color = if (isChecked) SENSI_PINK else 0xFF475569.toInt()
+        bgPaint.color = if (isChecked) SENSI_VIOLET else 0xFF1D1D31.toInt()
+        strokePaint.color = if (isChecked) SENSI_VIOLET else 0xFF475569.toInt()
         canvas.drawPath(pillPath, bgPaint)
         canvas.drawPath(pillPath, strokePaint)
 
@@ -183,9 +183,9 @@ class ZayonPinkDiamondSwitch(
 }
 
 /**
- * Pink hexagonal icon badge with stylized touch/hand silhouette for "Ajustes de Sensi".
+ * Violet hexagonal icon badge with stylized touch/hand silhouette for "Ajustes de Sensi".
  */
-class ZayonSensiHexIconView(context: Context) : View(context) {
+class NexoraSensiHexIconView(context: Context) : View(context) {
     private val density = context.resources.displayMetrics.density
     private val hexPath = Path()
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -195,14 +195,14 @@ class ZayonSensiHexIconView(context: Context) : View(context) {
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.4f * density
-        color = SENSI_PINK
+        color = SENSI_VIOLET
     }
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.6f * density
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
-        color = SENSI_PINK
+        color = SENSI_VIOLET
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -243,7 +243,7 @@ class ZayonSensiHexIconView(context: Context) : View(context) {
 /**
  * Tactical preview box highlighting the selected touch zone (Left, Fullscreen, Right, Focus Circle).
  */
-class ZayonSensiZonePreviewView(
+class NexoraSensiZonePreviewView(
     context: Context,
     private val monoFont: Typeface?
 ) : View(context) {
@@ -290,12 +290,12 @@ class ZayonSensiZonePreviewView(
         color = 0x3D1E40AF.toInt()
         style = Paint.Style.FILL
     }
-    private val zonePinkFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val zoneVioletFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0x44B49AFF
         style = Paint.Style.FILL
     }
     private val zoneStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = SENSI_PINK
+        color = SENSI_VIOLET
         style = Paint.Style.STROKE
         strokeWidth = 1.8f * density
     }
@@ -304,13 +304,13 @@ class ZayonSensiZonePreviewView(
         style = Paint.Style.FILL
     }
     private val labelTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = SENSI_PINK
+        color = SENSI_VIOLET
         textSize = 9.5f * density
         typeface = monoFont ?: Typeface.MONOSPACE
         isFakeBoldText = true
     }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = SENSI_PINK_BORDER
+        color = SENSI_VIOLET_BORDER
         style = Paint.Style.STROKE
         strokeWidth = 1.4f * density
     }
@@ -362,17 +362,17 @@ class ZayonSensiZonePreviewView(
         val zoneTag: String
         when (areaMode) {
             TouchAreaMode.LEFT_SIDE -> {
-                canvas.drawRect(0f, 0f, w / 2f, h, zonePinkFillPaint)
+                canvas.drawRect(0f, 0f, w / 2f, h, zoneVioletFillPaint)
                 canvas.drawLine(w / 2f, 0f, w / 2f, h, zoneStrokePaint)
                 zoneTag = "ÁREA ESQ."
             }
             TouchAreaMode.FULL_SCREEN -> {
-                canvas.drawRect(0f, 0f, w, h, zonePinkFillPaint)
+                canvas.drawRect(0f, 0f, w, h, zoneVioletFillPaint)
                 canvas.drawRect(2f * density, 2f * density, w - 2f * density, h - 2f * density, zoneStrokePaint)
                 zoneTag = "TELA INTEIRA"
             }
             TouchAreaMode.RIGHT_SIDE -> {
-                canvas.drawRect(w / 2f, 0f, w, h, zonePinkFillPaint)
+                canvas.drawRect(w / 2f, 0f, w, h, zoneVioletFillPaint)
                 canvas.drawLine(w / 2f, 0f, w / 2f, h, zoneStrokePaint)
                 zoneTag = "ÁREA DIR."
             }
@@ -380,7 +380,7 @@ class ZayonSensiZonePreviewView(
                 val cx = (focusXPercent * w).coerceIn(18f * density, w - 18f * density)
                 val cy = (focusYPercent * h).coerceIn(18f * density, h - 18f * density)
                 val circleR = ((focusSizeDp / 240f) * min(w, h) * 0.36f).coerceIn(14f * density, min(w, h) * 0.42f)
-                canvas.drawCircle(cx, cy, circleR, zonePinkFillPaint)
+                canvas.drawCircle(cx, cy, circleR, zoneVioletFillPaint)
                 canvas.drawCircle(cx, cy, circleR, zoneStrokePaint)
                 canvas.drawLine(cx - 5f * density, cy, cx + 5f * density, cy, zoneStrokePaint)
                 canvas.drawLine(cx, cy - 5f * density, cx, cy + 5f * density, zoneStrokePaint)
@@ -413,7 +413,7 @@ class ZayonSensiZonePreviewView(
  *   reach the game unimpeded while Shizuku applies Sensi calibration.
  */
 @SuppressLint("ClickableViewAccessibility")
-class ZayonFocusAreaCircleView(
+class NexoraFocusAreaCircleView(
     context: Context,
     private val onDragCircle: (dx: Int, dy: Int) -> Unit
 ) : View(context) {
@@ -500,16 +500,16 @@ class ZayonFocusAreaCircleView(
         if (r <= 4f) return
         val op = (circleOpacityPercent / 100f).coerceIn(0.10f, 1.0f)
 
-        fillPaint.color = SENSI_PINK
+        fillPaint.color = SENSI_VIOLET
         fillPaint.alpha = (op * (if (isEditMode) 52f else 22f)).roundToInt().coerceIn(8, 120)
         canvas.drawCircle(cx, cy, r, fillPaint)
 
-        ringPaint.color = SENSI_PINK
+        ringPaint.color = SENSI_VIOLET
         ringPaint.strokeWidth = (if (isEditMode) 2.2f else 1.4f) * density
         ringPaint.alpha = (op * 215f).roundToInt().coerceIn(28, 255)
         canvas.drawCircle(cx, cy, r, ringPaint)
 
-        crossPaint.color = SENSI_PINK
+        crossPaint.color = SENSI_VIOLET
         crossPaint.strokeWidth = 1.2f * density
         crossPaint.alpha = (op * 140f).roundToInt().coerceIn(18, 180)
         val cLen = r * 0.16f
@@ -518,12 +518,12 @@ class ZayonFocusAreaCircleView(
     }
 }
 
-class ZayonFocusAreaPanelController(
+class NexoraFocusAreaPanelController(
     val rootView: View,
     private val sizeValueTv: TextView,
-    private val sizeSlider: ZayonDragStepperSlider,
+    private val sizeSlider: NexoraDragStepperSlider,
     private val opacityValueTv: TextView,
-    private val opacitySlider: ZayonDragStepperSlider,
+    private val opacitySlider: NexoraDragStepperSlider,
     private val motorStatusTv: TextView
 ) {
     fun sync(
@@ -550,7 +550,7 @@ class ZayonFocusAreaPanelController(
     }
 }
 
-fun buildZayonFocusAreaPanel(
+fun buildNexoraFocusAreaPanel(
     context: Context,
     spaceFont: Typeface?,
     monoFont: Typeface?,
@@ -563,11 +563,11 @@ fun buildZayonFocusAreaPanel(
     onClosePanel: () -> Unit,
     onConfirmPanel: () -> Unit,
     onOpenMotorSettings: () -> Unit
-): ZayonFocusAreaPanelController {
+): NexoraFocusAreaPanelController {
     val density = context.resources.displayMetrics.density
     fun dp(v: Int): Int = (v * density).roundToInt()
 
-    val root = ZayonDragPanelFrameLayout(context).apply {
+    val root = NexoraDragPanelFrameLayout(context).apply {
         setPadding(dp(16), dp(14), dp(16), dp(14))
         onPanelDragDelta = onPanelDrag
     }
@@ -602,7 +602,7 @@ fun buildZayonFocusAreaPanel(
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 8f * density
             setColor(0x9912243A.toInt())
-            setStroke(dp(1), SENSI_PINK_BORDER)
+            setStroke(dp(1), SENSI_VIOLET_BORDER)
         }
         setOnClickListener { onClosePanel() }
     }
@@ -615,7 +615,7 @@ fun buildZayonFocusAreaPanel(
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 8f * density
-            setColor(SENSI_PINK)
+            setColor(SENSI_VIOLET)
         }
         setOnClickListener { onConfirmPanel() }
     }
@@ -633,7 +633,7 @@ fun buildZayonFocusAreaPanel(
         initVal: Int,
         suffix: String,
         onChanged: (Int) -> Unit
-    ): Pair<TextView, ZayonDragStepperSlider> {
+    ): Pair<TextView, NexoraDragStepperSlider> {
         val labelRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -647,7 +647,7 @@ fun buildZayonFocusAreaPanel(
         }
         val valTv = TextView(context).apply {
             text = "$initVal$suffix"
-            setTextColor(SENSI_PINK)
+            setTextColor(SENSI_VIOLET)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = monoFont ?: Typeface.MONOSPACE
             setTypeface(typeface, Typeface.BOLD)
@@ -656,7 +656,7 @@ fun buildZayonFocusAreaPanel(
         labelRow.addView(valTv)
         col.addView(labelRow)
 
-        val slider = ZayonDragStepperSlider(
+        val slider = NexoraDragStepperSlider(
             context = context,
             minValue = minVal,
             maxValue = maxVal,
@@ -701,7 +701,7 @@ fun buildZayonFocusAreaPanel(
         FrameLayout.LayoutParams.WRAP_CONTENT
     ))
 
-    return ZayonFocusAreaPanelController(
+    return NexoraFocusAreaPanelController(
         rootView = root,
         sizeValueTv = sizeTv,
         sizeSlider = sizeSlider,

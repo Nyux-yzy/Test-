@@ -59,21 +59,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.GameProfile
 import com.example.overlay.FloatingOverlayBus
-import com.example.overlay.ZayonFloatingService
+import com.example.overlay.NexoraFloatingService
 import com.example.shizuku.ShizukuBridge
 import com.example.ui.components.GameAppIcon
 import com.example.ui.components.WhiteCircleArrowButton
-import com.example.ui.components.ZayonHeroBlueSurface
-import com.example.ui.components.ZayonOrbEmblem
+import com.example.ui.components.NexoraHeroBlueSurface
+import com.example.ui.components.NexoraOrbEmblem
 import com.example.ui.screens.space.AddAppSheet
 import com.example.ui.screens.space.GameProfileSheet
 import com.example.ui.screens.space.GameSpaceViewModel
-import com.example.ui.theme.ZayonEmerald
-import com.example.ui.theme.ZayonMonoStyles
+import com.example.ui.theme.NexoraEmerald
+import com.example.ui.theme.NexoraMonoStyles
 import android.provider.Settings
 
 @Composable
-fun ZayonHomeScreen(
+fun NexoraHomeScreen(
     viewModel: GameSpaceViewModel,
     onEnterGameSpace: () -> Unit,
     onOpenProfile: () -> Unit,
@@ -95,7 +95,7 @@ fun ZayonHomeScreen(
 
     fun launchWithFloating(profile: GameProfile) {
         if (Settings.canDrawOverlays(context)) {
-            ZayonFloatingService.startForGameLaunch(
+            NexoraFloatingService.startForGameLaunch(
                 context = context,
                 packageName = profile.packageName,
                 gameName = profile.appName
@@ -145,13 +145,13 @@ fun ZayonHomeScreen(
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
                                 text = "SENSI X / Y",
-                                style = ZayonMonoStyles.metricSmall,
+                                style = NexoraMonoStyles.metricSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 letterSpacing = 1.2.sp
                             )
                             Text(
                                 text = String.format("%.2fx • %.2fx", clampedX, clampedY),
-                                style = ZayonMonoStyles.metricSmall,
+                                style = NexoraMonoStyles.metricSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -186,11 +186,11 @@ fun ZayonHomeScreen(
                         .fillMaxWidth()
                         .padding(vertical = 2.dp)
                 ) {
-                    ZayonOrbEmblem(size = 84.dp)
+                    NexoraOrbEmblem(size = 84.dp)
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = "NEXORA • GAME OPTIMIZE",
-                            style = ZayonMonoStyles.metricSmall,
+                            style = NexoraMonoStyles.metricSmall,
                             color = MaterialTheme.colorScheme.primary,
                             letterSpacing = 2.4.sp
                         )
@@ -207,8 +207,8 @@ fun ZayonHomeScreen(
                             } else {
                                 "Game Space • v2.4"
                             },
-                            style = ZayonMonoStyles.metricSmall,
-                            color = if (shizukuStatus.isReady) ZayonEmerald else MaterialTheme.colorScheme.onSurfaceVariant
+                            style = NexoraMonoStyles.metricSmall,
+                            color = if (shizukuStatus.isReady) NexoraEmerald else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -216,7 +216,7 @@ fun ZayonHomeScreen(
 
             // Blue Gradient "Entrar Game Space ->" Card matching Screenshot 3
             item(key = "enter_game_space_card") {
-                ZayonHeroBlueSurface(
+                NexoraHeroBlueSurface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onEnterGameSpace() }
@@ -298,7 +298,7 @@ fun ZayonHomeScreen(
                         )
                         Text(
                             text = "${state.pinnedGames.size} / 10",
-                            style = ZayonMonoStyles.metricSmall,
+                            style = NexoraMonoStyles.metricSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -387,7 +387,7 @@ fun ZayonHomeScreen(
                 item(key = "others_label") {
                     Text(
                         text = "OUTROS",
-                        style = ZayonMonoStyles.metricSmall,
+                        style = NexoraMonoStyles.metricSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         letterSpacing = 2.sp,
                         modifier = Modifier.padding(top = 4.dp)
@@ -486,7 +486,7 @@ private fun LastPlayedHeroCard(
             ) {
                 Text(
                     text = "JOGADO POR ÚLTIMO",
-                    style = ZayonMonoStyles.metricSmall,
+                    style = NexoraMonoStyles.metricSmall,
                     color = MaterialTheme.colorScheme.primary,
                     letterSpacing = 1.6.sp
                 )

@@ -26,7 +26,7 @@ Regras oficiais de comportamento do **Nexora** (Game Space).
 
 ### 2. Botão Flutuante (Overlay)
 
-- O flutuante (ZayonFloatingService / painéis de resolução, HUD, etc.) **só deve aparecer** quando o jogo/app foi iniciado pelo Game Space do Nexora.
+- O flutuante (NexoraFloatingService / painéis de resolução, HUD, etc.) **só deve aparecer** quando o jogo/app foi iniciado pelo Game Space do Nexora.
 - Ao detectar que o usuário saiu do contexto do jogo (app não está mais em foreground ou não é mais o app ativo do perfil):
   - o overlay deve ser **removido/fechado**;
   - não deve continuar rodando em background de forma visível.
@@ -46,7 +46,7 @@ Regras oficiais de comportamento do **Nexora** (Game Space).
 
 O usuário deve sentir que:
 
-1. Entrou pelo Zayon Game Space → resolução muda + flutuante aparece.
+1. Entrou pelo Nexora Game Space → resolução muda + flutuante aparece.
 2. Saiu do jogo → tudo volta ao normal (resolução + flutuante some).
 3. Voltou a entrar pelo Game Space → a mesma resolução salva é aplicada de novo.
 

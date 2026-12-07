@@ -42,25 +42,25 @@ object ShizukuBridge {
     val status: StateFlow<ShizukuStatus> = _status.asStateFlow()
 
     @Volatile
-    private var privilegedService: IZayonPrivilegedService? = null
+    private var privilegedService: INexoraPrivilegedService? = null
     private var listenersRegistered = false
     private var appContext: Context? = null
 
     private val userServiceArgs: Shizuku.UserServiceArgs by lazy {
         Shizuku.UserServiceArgs(
-            ComponentName(BuildConfig.APPLICATION_ID, ZayonPrivilegedService::class.java.name)
+            ComponentName(BuildConfig.APPLICATION_ID, NexoraPrivilegedService::class.java.name)
         )
             .daemon(false)
-            .processNameSuffix("zayon_shizuku")
+            .processNameSuffix("nexora_shizuku")
             .debuggable(BuildConfig.DEBUG)
             .version(BuildConfig.VERSION_CODE)
-            .tag("zayon_priv_service")
+            .tag("nexora_priv_service")
     }
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             if (binder != null && binder.isBinderAlive) {
-                privilegedService = IZayonPrivilegedService.Stub.asInterface(binder)
+                privilegedService = INexoraPrivilegedService.Stub.asInterface(binder)
                 _status.update {
                     it.copy(
                         isServiceBound = true,
@@ -232,7 +232,7 @@ object ShizukuBridge {
         }
     }
 
-    private suspend fun ensureServiceBound(): IZayonPrivilegedService? {
+    private suspend fun ensureServiceBound(): INexoraPrivilegedService? {
         privilegedService?.let { return it }
         bindIfAuthorized()
         repeat(15) {

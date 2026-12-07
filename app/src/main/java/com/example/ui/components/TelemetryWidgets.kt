@@ -52,10 +52,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.DeviceTelemetry
-import com.example.ui.theme.ZayonMonoStyles
+import com.example.ui.theme.NexoraMonoStyles
 
 @Composable
-fun ZayonTelemetryHeroCard(
+fun NexoraTelemetryHeroCard(
     telemetry: DeviceTelemetry,
     isBoosting: Boolean,
     lastBoostSummary: String?,
@@ -177,7 +177,7 @@ fun ZayonTelemetryHeroCard(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = "${telemetry.ramUsagePercent}%",
-                            style = ZayonMonoStyles.metricMedium,
+                            style = NexoraMonoStyles.metricMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
@@ -322,7 +322,7 @@ fun MiniMetricTile(
             )
             Text(
                 text = value,
-                style = ZayonMonoStyles.metricSmall,
+                style = NexoraMonoStyles.metricSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1
             )

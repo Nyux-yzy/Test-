@@ -3,7 +3,7 @@ package com.example.data.model
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class ZayonSavedProfile(
+data class NexoraSavedProfile(
     val id: String,
     val name: String,
     val createdAt: Long = System.currentTimeMillis(),
@@ -26,10 +26,10 @@ data class ZayonSavedProfile(
 )
 
 @Serializable
-data class ZayonProfileExportBundle(
+data class NexoraProfileExportBundle(
     val version: Int = 1,
     val exportedAt: Long = System.currentTimeMillis(),
-    val profiles: List<ZayonSavedProfile> = emptyList()
+    val profiles: List<NexoraSavedProfile> = emptyList()
 )
 
 @Serializable

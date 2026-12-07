@@ -41,7 +41,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.ZayonMonoStyles
+import com.example.ui.theme.NexoraMonoStyles
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -424,7 +424,7 @@ private fun MetricCol(label: String, value: String, color: Color) {
         Spacer(Modifier.height(2.dp))
         Text(
             text = value,
-            style = ZayonMonoStyles.metricSmall,
+            style = NexoraMonoStyles.metricSmall,
             color = color
         )
     }

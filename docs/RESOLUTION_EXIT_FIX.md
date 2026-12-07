@@ -4,13 +4,13 @@
 Ao sair do jogo a resolução não voltava ao normal porque `startForegroundGameWatcher` só escondia o flutuante e **não chamava** `ShizukuBridge.resetResolutionAndDensity()`.
 
 ## Status
-O arquivo `ZayonFloatingService.kt` no GitHub pode estar temporariamente corrompido pelos últimos commits de upload.
+O arquivo `NexoraFloatingService.kt` no GitHub pode estar temporariamente corrompido pelos últimos commits de upload.
 
-**Ação imediata recomendada:** no GitHub, abra o histórico do arquivo e faça **Revert** dos 2 últimos commits que tocaram `ZayonFloatingService.kt` (mensagens começando com `fix: restore system resolution...`), voltando ao SHA `580c448`.
+**Ação imediata recomendada:** no GitHub, abra o histórico do arquivo e faça **Revert** dos 2 últimos commits que tocaram `NexoraFloatingService.kt` (mensagens começando com `fix: restore system resolution...`), voltando ao SHA `580c448`.
 
 Depois aplique as mudanças abaixo manualmente (ou peça para eu reaplicar após o revert).
 
-## Mudanças em `ZayonFloatingService.kt`
+## Mudanças em `NexoraFloatingService.kt`
 
 ### 1. Flag
 ```kotlin

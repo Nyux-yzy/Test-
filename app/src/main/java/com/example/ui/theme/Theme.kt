@@ -17,7 +17,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
-private val ZayonDarkColorScheme = darkColorScheme(
+private val NexoraDarkColorScheme = darkColorScheme(
     primary = ElectricCyan,
     onPrimary = Color(0xFF041521),
     primaryContainer = DeepCyanContainer,
@@ -30,21 +30,21 @@ private val ZayonDarkColorScheme = darkColorScheme(
     onTertiary = Color(0xFF281800),
     error = PeakCoral,
     onError = Color(0xFF38000E),
-    background = ZayonObsidian,
+    background = NexoraObsidian,
     onBackground = TextPrimaryDark,
-    surface = ZayonSurfaceDark,
+    surface = NexoraSurfaceDark,
     onSurface = TextPrimaryDark,
-    surfaceVariant = ZayonCardDark,
+    surfaceVariant = NexoraCardDark,
     onSurfaceVariant = TextSecondaryDark,
-    surfaceContainerLowest = ZayonObsidian,
-    surfaceContainerLow = ZayonSurfaceDark,
-    surfaceContainer = ZayonCardDark,
-    surfaceContainerHigh = ZayonCardElevatedDark,
-    outline = ZayonOutlineDark,
-    outlineVariant = ZayonOutlineSubtleDark
+    surfaceContainerLowest = NexoraObsidian,
+    surfaceContainerLow = NexoraSurfaceDark,
+    surfaceContainer = NexoraCardDark,
+    surfaceContainerHigh = NexoraCardElevatedDark,
+    outline = NexoraOutlineDark,
+    outlineVariant = NexoraOutlineSubtleDark
 )
 
-private val ZayonLightColorScheme = lightColorScheme(
+private val NexoraLightColorScheme = lightColorScheme(
     primary = CyanLightPrimary,
     onPrimary = Color.White,
     primaryContainer = CyanLightContainer,
@@ -57,19 +57,19 @@ private val ZayonLightColorScheme = lightColorScheme(
     onTertiary = Color.White,
     error = Color(0xFFD6284F),
     onError = Color.White,
-    background = ZayonFrost,
+    background = NexoraFrost,
     onBackground = TextPrimaryLight,
-    surface = ZayonSurfaceLight,
+    surface = NexoraSurfaceLight,
     onSurface = TextPrimaryLight,
-    surfaceVariant = ZayonCardLight,
+    surfaceVariant = NexoraCardLight,
     onSurfaceVariant = TextSecondaryLight,
-    surfaceContainer = ZayonSurfaceLight,
-    surfaceContainerHigh = ZayonCardLight,
-    outline = ZayonOutlineLight,
+    surfaceContainer = NexoraSurfaceLight,
+    surfaceContainerHigh = NexoraCardLight,
+    outline = NexoraOutlineLight,
     outlineVariant = Color(0xFFE0E7F2)
 )
 
-val ZayonShapes = Shapes(
+val NexoraShapes = Shapes(
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(22.dp),
@@ -81,7 +81,7 @@ enum class ThemeMode {
 }
 
 @Composable
-fun ZayonSpaceTheme(
+fun NexoraSpaceTheme(
     darkTheme: Boolean = true,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
@@ -91,8 +91,8 @@ fun ZayonSpaceTheme(
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        darkTheme -> ZayonDarkColorScheme
-        else -> ZayonLightColorScheme
+        darkTheme -> NexoraDarkColorScheme
+        else -> NexoraLightColorScheme
     }
 
     val view = LocalView.current
@@ -109,8 +109,8 @@ fun ZayonSpaceTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = ZayonTypography,
-        shapes = ZayonShapes,
+        typography = NexoraTypography,
+        shapes = NexoraShapes,
         content = content
     )
 }

@@ -63,9 +63,9 @@ import com.example.engine.UsageAccessHelper
 import com.example.overlay.CrosshairColorOption
 import com.example.overlay.CrosshairStyle
 import com.example.overlay.FloatingOverlayBus
-import com.example.overlay.ZayonFloatingService
+import com.example.overlay.NexoraFloatingService
 import com.example.shizuku.ShizukuBridge
-import com.example.ui.theme.ZayonMonoStyles
+import com.example.ui.theme.NexoraMonoStyles
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -113,7 +113,7 @@ fun FloatingModMenuControlCard(
     ) { _ ->
         if (pendingStartAfterNotif && Settings.canDrawOverlays(context)) {
             pendingStartAfterNotif = false
-            ZayonFloatingService.start(context, startExpanded = true)
+            NexoraFloatingService.start(context, startExpanded = true)
         }
     }
 
@@ -150,7 +150,7 @@ fun FloatingModMenuControlCard(
             }
         }
 
-        ZayonFloatingService.start(context, startExpanded = true)
+        NexoraFloatingService.start(context, startExpanded = true)
     }
 
     val shape = RoundedCornerShape(22.dp)
@@ -244,7 +244,7 @@ fun FloatingModMenuControlCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Button(
-                        onClick = { ZayonFloatingService.start(context, startExpanded = true) },
+                        onClick = { NexoraFloatingService.start(context, startExpanded = true) },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -257,7 +257,7 @@ fun FloatingModMenuControlCard(
                     }
 
                     OutlinedButton(
-                        onClick = { ZayonFloatingService.stop(context) },
+                        onClick = { NexoraFloatingService.stop(context) },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.error
@@ -387,7 +387,7 @@ fun FloatingModMenuControlCard(
                     )
                     Text(
                         text = String.format("%.2fx", Math.max(0.5f, Math.min(20.0f, overlayState.sensiX))),
-                        style = ZayonMonoStyles.metricSmall,
+                        style = NexoraMonoStyles.metricSmall,
                         color = primaryColor
                     )
                 }
@@ -425,7 +425,7 @@ fun FloatingModMenuControlCard(
                     )
                     Text(
                         text = String.format("%.2fx", Math.max(0.5f, Math.min(20.0f, overlayState.sensiY))),
-                        style = ZayonMonoStyles.metricSmall,
+                        style = NexoraMonoStyles.metricSmall,
                         color = secondaryColor
                     )
                 }
@@ -513,7 +513,7 @@ fun FloatingModMenuControlCard(
 
                 if (canDrawOverlays) {
                     OutlinedButton(
-                        onClick = { ZayonFloatingService.openDragAdjustPanel(context) },
+                        onClick = { NexoraFloatingService.openDragAdjustPanel(context) },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -548,7 +548,7 @@ fun FloatingModMenuControlCard(
                         onCheckedChange = { enabled ->
                             FloatingOverlayBus.update { it.copy(crosshairEnabled = enabled) }
                             if (enabled && !overlayState.isServiceRunning && Settings.canDrawOverlays(context)) {
-                                ZayonFloatingService.start(context, startExpanded = false)
+                                NexoraFloatingService.start(context, startExpanded = false)
                             }
                         },
                         modifier = Modifier.testTag("crosshair_toggle_switch")

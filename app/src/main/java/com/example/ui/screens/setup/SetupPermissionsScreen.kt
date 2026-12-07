@@ -63,7 +63,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.engine.UsageAccessHelper
 import com.example.shizuku.ShizukuBridge
-import com.example.ui.theme.ZayonMonoStyles
+import com.example.ui.theme.NexoraMonoStyles
 
 @Composable
 fun SetupPermissionsScreen(
@@ -178,7 +178,7 @@ fun SetupPermissionsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "NEXORA • CONFIGURAÇÃO INICIAL",
-                                    style = ZayonMonoStyles.metricSmall,
+                                    style = NexoraMonoStyles.metricSmall,
                                     color = primaryColor
                                 )
                                 Text(
@@ -194,7 +194,7 @@ fun SetupPermissionsScreen(
                             ) {
                                 Text(
                                     text = "$activeCount/5",
-                                    style = ZayonMonoStyles.metricSmall,
+                                    style = NexoraMonoStyles.metricSmall,
                                     color = if (activeCount == 5) secondaryColor else primaryColor,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
@@ -453,7 +453,7 @@ private fun SetupPermissionRowCard(
                 ) {
                     Text(
                         text = "ATIVO",
-                        style = ZayonMonoStyles.metricSmall,
+                        style = NexoraMonoStyles.metricSmall,
                         color = secondaryColor,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                     )

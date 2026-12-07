@@ -32,7 +32,7 @@ data class ScaledSwipeResult(
  * AccessibilityService is never used or required; all gameplay touches pass
  * directly to the game underneath without interception.
  */
-object ZayonTouchEngineApi {
+object NexoraTouchEngineApi {
 
     fun inspectTouchscreenApi(context: Context): TouchDeviceApiInfo {
         val inputManager = context.getSystemService(InputManager::class.java)

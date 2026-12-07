@@ -36,7 +36,7 @@ import com.example.engine.AudioEqualizerEngine
 import com.example.engine.DeviceTelemetryEngine
 import com.example.engine.NetworkPingEngine
 import com.example.engine.UsageAccessHelper
-import com.example.engine.ZayonTouchEngineApi
+import com.example.engine.NexoraTouchEngineApi
 import com.example.shizuku.ShizukuBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,7 +54,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-class ZayonFloatingService : Service() {
+class NexoraFloatingService : Service() {
 
     companion object {
         const val ACTION_START = "com.example.overlay.ACTION_START"
@@ -66,18 +66,18 @@ class ZayonFloatingService : Service() {
         const val EXTRA_GAME_PACKAGE = "extra_game_package"
         const val EXTRA_GAME_NAME = "extra_game_name"
 
-        private const val CHANNEL_ID = "zayon_floating_hud"
+        private const val CHANNEL_ID = "nexora_floating_hud"
         private const val NOTIFICATION_ID = 4102
 
         fun start(context: Context, startExpanded: Boolean = false) {
-            val intent = Intent(context, ZayonFloatingService::class.java).apply {
+            val intent = Intent(context, NexoraFloatingService::class.java).apply {
                 action = if (startExpanded) ACTION_EXPAND else ACTION_START
             }
             dispatchStart(context, intent)
         }
 
         fun openDragAdjustPanel(context: Context) {
-            val intent = Intent(context, ZayonFloatingService::class.java).apply {
+            val intent = Intent(context, NexoraFloatingService::class.java).apply {
                 action = ACTION_OPEN_DRAG_ADJUST
             }
             dispatchStart(context, intent)
@@ -85,14 +85,14 @@ class ZayonFloatingService : Service() {
 
         fun startWatcher(context: Context) {
             // Disabled by design: floating overlay must ONLY activate via Game Space game launch.
-            val intent = Intent(context, ZayonFloatingService::class.java).apply {
+            val intent = Intent(context, NexoraFloatingService::class.java).apply {
                 action = ACTION_WATCH_GAMES
             }
             dispatchStart(context, intent)
         }
 
         fun startForGameLaunch(context: Context, packageName: String, gameName: String) {
-            val intent = Intent(context, ZayonFloatingService::class.java).apply {
+            val intent = Intent(context, NexoraFloatingService::class.java).apply {
                 action = ACTION_GAME_LAUNCHED
                 putExtra(EXTRA_GAME_PACKAGE, packageName)
                 putExtra(EXTRA_GAME_NAME, gameName)
@@ -109,7 +109,7 @@ class ZayonFloatingService : Service() {
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, ZayonFloatingService::class.java).apply {
+            val intent = Intent(context, NexoraFloatingService::class.java).apply {
                 action = ACTION_STOP
             }
             context.startService(intent)
@@ -130,26 +130,26 @@ class ZayonFloatingService : Service() {
     private val monoFont: Typeface? by lazy { runCatching { ResourcesCompat.getFont(this, R.font.jetbrains_mono) }.getOrNull() }
     private val bodyFont: Typeface? by lazy { runCatching { ResourcesCompat.getFont(this, R.font.plus_jakarta_sans) }.getOrNull() }
 
-    private var touchZoneView: ZayonTouchZoneOverlayView? = null
+    private var touchZoneView: NexoraTouchZoneOverlayView? = null
     private var bubbleView: View? = null
     private var menuView: View? = null
     private var crosshairView: CrosshairOverlayView? = null
     private var dragPanelView: View? = null
-    private var dragCircleView: ZayonDragCircleView? = null
+    private var dragCircleView: NexoraDragCircleView? = null
     private var resolutionPanelView: View? = null
 
-    private var macroPanelController: ZayonMacroPanelController? = null
-    private var macroTrigger1View: ZayonMacroTriggerView? = null
-    private var macroTrigger2View: ZayonMacroTriggerView? = null
-    private var macroTargetView: ZayonMacroTargetView? = null
-    private var overlayAjustesController: ZayonOverlayAjustesController? = null
-    private var hzPanelController: ZayonTaxaHzPanelController? = null
-    private var stableAimPanelController: ZayonStableAimPanelController? = null
-    private var stableAimOverlayView: ZayonStableAimOverlayView? = null
-    private var focusAreaPanelController: ZayonFocusAreaPanelController? = null
-    private var focusAreaCircleView: ZayonFocusAreaCircleView? = null
-    private var ramBoostOverlayView: ZayonRamBoostOverlayView? = null
-    private var bottomToastPillView: ZayonBottomToastPillView? = null
+    private var macroPanelController: NexoraMacroPanelController? = null
+    private var macroTrigger1View: NexoraMacroTriggerView? = null
+    private var macroTrigger2View: NexoraMacroTriggerView? = null
+    private var macroTargetView: NexoraMacroTargetView? = null
+    private var overlayAjustesController: NexoraOverlayAjustesController? = null
+    private var hzPanelController: NexoraTaxaHzPanelController? = null
+    private var stableAimPanelController: NexoraStableAimPanelController? = null
+    private var stableAimOverlayView: NexoraStableAimOverlayView? = null
+    private var focusAreaPanelController: NexoraFocusAreaPanelController? = null
+    private var focusAreaCircleView: NexoraFocusAreaCircleView? = null
+    private var ramBoostOverlayView: NexoraRamBoostOverlayView? = null
+    private var bottomToastPillView: NexoraBottomToastPillView? = null
 
     private var touchZoneParams: WindowManager.LayoutParams? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
@@ -1322,9 +1322,9 @@ class ZayonFloatingService : Service() {
             delay(180L)
             val picturesDir = File(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                "ZAYON-Screenshot"
+                "NEXORA-Screenshot"
             )
-            val outPath = "${picturesDir.absolutePath}/zayon_${System.currentTimeMillis()}.png"
+            val outPath = "${picturesDir.absolutePath}/nexora_${System.currentTimeMillis()}.png"
             val result = ShizukuBridge.captureScreenshot(outPath)
             val state = FloatingOverlayBus.state.value
             val overlayVisible = state.isServiceRunning && (state.isBubbleVisible || state.alwaysShowBubble)
@@ -1351,9 +1351,9 @@ class ZayonFloatingService : Service() {
         if (!cur.isRecordingScreen) {
             val moviesDir = File(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
-                "ZAYON-Records"
+                "NEXORA-Records"
             )
-            val outPath = "${moviesDir.absolutePath}/zayon_${System.currentTimeMillis()}.mp4"
+            val outPath = "${moviesDir.absolutePath}/nexora_${System.currentTimeMillis()}.mp4"
             activeRecordingPath = outPath
             serviceScope.launch {
                 val res = ShizukuBridge.startScreenRecording(outPath)
@@ -1401,7 +1401,7 @@ class ZayonFloatingService : Service() {
         val density = dm.density
         if (touchZoneView == null) {
             val state = FloatingOverlayBus.state.value
-            touchZoneView = ZayonTouchZoneOverlayView(this).apply {
+            touchZoneView = NexoraTouchZoneOverlayView(this).apply {
                 visibility = View.GONE
                 areaMode = state.touchAreaMode
             }
@@ -1464,7 +1464,7 @@ class ZayonFloatingService : Service() {
         }
         if (dragCircleView == null) {
             val state = FloatingOverlayBus.state.value
-            val canAssist = ZayonTouchEngineApi.isShizukuTouchReady()
+            val canAssist = NexoraTouchEngineApi.isShizukuTouchReady()
             val assistActive = !state.isDragAdjustOpen && state.dragBoostEnabled && state.dragPercent > 0 && canAssist
             lastDragCircleSizeDp = state.dragCircleSizeDp
             lastDragCircleEditable = state.isDragAdjustOpen
@@ -1483,11 +1483,11 @@ class ZayonFloatingService : Service() {
                 else -> defaultY
             }
 
-            dragCircleView = ZayonDragCircleView(
+            dragCircleView = NexoraDragCircleView(
                 context = this,
                 onDragCircle = { dx, dy ->
-                    val params = dragCircleParams ?: return@ZayonDragCircleView
-                    val view = dragCircleView ?: return@ZayonDragCircleView
+                    val params = dragCircleParams ?: return@NexoraDragCircleView
+                    val view = dragCircleView ?: return@NexoraDragCircleView
                     val curDm = resources.displayMetrics
                     params.x = (params.x + dx).coerceIn(0, (curDm.widthPixels - params.width).coerceAtLeast(0))
                     params.y = (params.y + dy).coerceIn(0, (curDm.heightPixels - params.height).coerceAtLeast(0))
@@ -1528,7 +1528,7 @@ class ZayonFloatingService : Service() {
         val modalWidth = computeDragPanelWidthPx()
 
         if (overlayAjustesController == null) {
-            overlayAjustesController = buildZayonOverlayAjustesPanel(
+            overlayAjustesController = buildNexoraOverlayAjustesPanel(
                 context = this,
                 spaceFont = spaceFont,
                 monoFont = monoFont,
@@ -1537,8 +1537,8 @@ class ZayonFloatingService : Service() {
                 initialOpacityPct = state.overlayBubbleOpacity,
                 initialVibration = state.overlayMenuVibration,
                 onPanelDrag = { dx, dy ->
-                    val p = overlayAjustesParams ?: return@buildZayonOverlayAjustesPanel
-                    val v = overlayAjustesController?.rootView ?: return@buildZayonOverlayAjustesPanel
+                    val p = overlayAjustesParams ?: return@buildNexoraOverlayAjustesPanel
+                    val v = overlayAjustesController?.rootView ?: return@buildNexoraOverlayAjustesPanel
                     p.x = (p.x + dx).coerceIn(-dm.widthPixels / 3, dm.widthPixels / 3)
                     p.y = (p.y + dy).coerceIn(0, (dm.heightPixels - (240 * density).roundToInt()).coerceAtLeast(0))
                     runCatching { windowManager.updateViewLayout(v, p) }
@@ -1567,7 +1567,7 @@ class ZayonFloatingService : Service() {
         }
 
         if (macroPanelController == null) {
-            macroPanelController = buildZayonMacroPanel(
+            macroPanelController = buildNexoraMacroPanel(
                 context = this,
                 spaceFont = spaceFont,
                 monoFont = monoFont,
@@ -1577,8 +1577,8 @@ class ZayonFloatingService : Service() {
                 initialOpacityPct = state.macroButtonOpacity,
                 initialTrigger2 = state.macroTrigger2Enabled,
                 onPanelDrag = { dx, dy ->
-                    val p = macroPanelParams ?: return@buildZayonMacroPanel
-                    val v = macroPanelController?.rootView ?: return@buildZayonMacroPanel
+                    val p = macroPanelParams ?: return@buildNexoraMacroPanel
+                    val v = macroPanelController?.rootView ?: return@buildNexoraMacroPanel
                     p.x = (p.x + dx).coerceIn(-dm.widthPixels / 3, dm.widthPixels / 3)
                     p.y = (p.y + dy).coerceIn(0, (dm.heightPixels - (240 * density).roundToInt()).coerceAtLeast(0))
                     runCatching { windowManager.updateViewLayout(v, p) }
@@ -1614,7 +1614,7 @@ class ZayonFloatingService : Service() {
 
         val btnPx = (state.macroButtonSizeDp * density).roundToInt()
         if (macroTrigger1View == null) {
-            macroTrigger1View = ZayonMacroTriggerView(
+            macroTrigger1View = NexoraMacroTriggerView(
                 this, "M1", monoFont,
                 onDragDelta = { dx, dy -> moveMacroOverlay(macroTrigger1View, macroTrigger1Params, dx, dy) { xPct, yPct ->
                     FloatingOverlayBus.update { it.copy(macroTrigger1XPercent = xPct, macroTrigger1YPercent = yPct) }
@@ -1632,7 +1632,7 @@ class ZayonFloatingService : Service() {
         }
 
         if (macroTrigger2View == null) {
-            macroTrigger2View = ZayonMacroTriggerView(
+            macroTrigger2View = NexoraMacroTriggerView(
                 this, "M2", monoFont,
                 onDragDelta = { dx, dy -> moveMacroOverlay(macroTrigger2View, macroTrigger2Params, dx, dy) { xPct, yPct ->
                     FloatingOverlayBus.update { it.copy(macroTrigger2XPercent = xPct, macroTrigger2YPercent = yPct) }
@@ -1651,7 +1651,7 @@ class ZayonFloatingService : Service() {
 
         if (macroTargetView == null) {
             val targetPx = (48 * density).roundToInt()
-            macroTargetView = ZayonMacroTargetView(this, monoFont) { dx, dy ->
+            macroTargetView = NexoraMacroTargetView(this, monoFont) { dx, dy ->
                 moveMacroOverlay(macroTargetView, macroTargetParams, dx, dy) { xPct, yPct ->
                     FloatingOverlayBus.update { it.copy(macroTargetXPercent = xPct, macroTargetYPercent = yPct) }
                     persistMacroState()
@@ -1667,13 +1667,13 @@ class ZayonFloatingService : Service() {
         }
 
         if (hzPanelController == null) {
-            hzPanelController = buildZayonTaxaHzDialog(
+            hzPanelController = buildNexoraTaxaHzDialog(
                 context = this,
                 spaceFont = spaceFont,
                 monoFont = monoFont,
                 onPanelDrag = { dx, dy ->
-                    val p = hzPanelParams ?: return@buildZayonTaxaHzDialog
-                    val v = hzPanelController?.rootView ?: return@buildZayonTaxaHzDialog
+                    val p = hzPanelParams ?: return@buildNexoraTaxaHzDialog
+                    val v = hzPanelController?.rootView ?: return@buildNexoraTaxaHzDialog
                     p.x = (p.x + dx).coerceIn(-dm.widthPixels / 3, dm.widthPixels / 3)
                     p.y = (p.y + dy).coerceIn(0, (dm.heightPixels - (220 * density).roundToInt()).coerceAtLeast(0))
                     runCatching { windowManager.updateViewLayout(v, p) }
@@ -1697,7 +1697,7 @@ class ZayonFloatingService : Service() {
         }
 
         if (stableAimPanelController == null) {
-            stableAimPanelController = buildZayonStableAimPanel(
+            stableAimPanelController = buildNexoraStableAimPanel(
                 context = this,
                 spaceFont = spaceFont,
                 monoFont = monoFont,
@@ -1708,8 +1708,8 @@ class ZayonFloatingService : Service() {
                 initialOpacityPct = state.stableAimOpacity,
                 initialDelayMs = state.stableAimDelayMs,
                 onPanelDrag = { dx, dy ->
-                    val p = stableAimPanelParams ?: return@buildZayonStableAimPanel
-                    val v = stableAimPanelController?.rootView ?: return@buildZayonStableAimPanel
+                    val p = stableAimPanelParams ?: return@buildNexoraStableAimPanel
+                    val v = stableAimPanelController?.rootView ?: return@buildNexoraStableAimPanel
                     p.x = (p.x + dx).coerceIn(-dm.widthPixels / 3, dm.widthPixels / 3)
                     p.y = (p.y + dy).coerceIn(0, (dm.heightPixels - (240 * density).roundToInt()).coerceAtLeast(0))
                     runCatching { windowManager.updateViewLayout(v, p) }
@@ -1742,11 +1742,11 @@ class ZayonFloatingService : Service() {
             lastStableAimSizeDp = state.stableAimCircleSizeDp
             val aimCenterX = (state.stableAimXPercent * dm.widthPixels).roundToInt()
             val aimCenterY = (state.stableAimYPercent * dm.heightPixels).roundToInt()
-            stableAimOverlayView = ZayonStableAimOverlayView(
+            stableAimOverlayView = NexoraStableAimOverlayView(
                 context = this,
                 onDragCircle = { dx, dy ->
-                    val params = stableAimOverlayParams ?: return@ZayonStableAimOverlayView
-                    val view = stableAimOverlayView ?: return@ZayonStableAimOverlayView
+                    val params = stableAimOverlayParams ?: return@NexoraStableAimOverlayView
+                    val view = stableAimOverlayView ?: return@NexoraStableAimOverlayView
                     val curDm = resources.displayMetrics
                     params.x = (params.x + dx).coerceIn(0, (curDm.widthPixels - params.width).coerceAtLeast(0))
                     params.y = (params.y + dy).coerceIn(0, (curDm.heightPixels - params.height).coerceAtLeast(0))
@@ -1781,7 +1781,7 @@ class ZayonFloatingService : Service() {
         }
 
         if (ramBoostOverlayView == null) {
-            ramBoostOverlayView = ZayonRamBoostOverlayView(this, spaceFont, monoFont, bodyFont).apply {
+            ramBoostOverlayView = NexoraRamBoostOverlayView(this, spaceFont, monoFont, bodyFont).apply {
                 visibility = View.GONE
             }
             ramBoostParams = createOverlayLayoutParams(
@@ -1793,7 +1793,7 @@ class ZayonFloatingService : Service() {
         }
 
         if (focusAreaPanelController == null) {
-            focusAreaPanelController = buildZayonFocusAreaPanel(
+            focusAreaPanelController = buildNexoraFocusAreaPanel(
                 context = this,
                 spaceFont = spaceFont,
                 monoFont = monoFont,
@@ -1801,8 +1801,8 @@ class ZayonFloatingService : Service() {
                 initialSizeDp = state.focusCircleSizeDp,
                 initialOpacityPct = state.focusCircleOpacity,
                 onPanelDrag = { dx, dy ->
-                    val p = focusAreaPanelParams ?: return@buildZayonFocusAreaPanel
-                    val v = focusAreaPanelController?.rootView ?: return@buildZayonFocusAreaPanel
+                    val p = focusAreaPanelParams ?: return@buildNexoraFocusAreaPanel
+                    val v = focusAreaPanelController?.rootView ?: return@buildNexoraFocusAreaPanel
                     p.x = (p.x + dx).coerceIn(-dm.widthPixels / 3, dm.widthPixels / 3)
                     p.y = (p.y + dy).coerceIn(0, (dm.heightPixels - (220 * density).roundToInt()).coerceAtLeast(0))
                     runCatching { windowManager.updateViewLayout(v, p) }
@@ -1860,11 +1860,11 @@ class ZayonFloatingService : Service() {
             lastFocusCircleSizeDp = state.focusCircleSizeDp
             val centerX = (state.focusCircleXPercent * dm.widthPixels).roundToInt()
             val centerY = (state.focusCircleYPercent * dm.heightPixels).roundToInt()
-            focusAreaCircleView = ZayonFocusAreaCircleView(
+            focusAreaCircleView = NexoraFocusAreaCircleView(
                 context = this,
                 onDragCircle = { dx, dy ->
-                    val params = focusAreaCircleParams ?: return@ZayonFocusAreaCircleView
-                    val view = focusAreaCircleView ?: return@ZayonFocusAreaCircleView
+                    val params = focusAreaCircleParams ?: return@NexoraFocusAreaCircleView
+                    val view = focusAreaCircleView ?: return@NexoraFocusAreaCircleView
                     val curDm = resources.displayMetrics
                     params.x = (params.x + dx).coerceIn(0, (curDm.widthPixels - params.width).coerceAtLeast(0))
                     params.y = (params.y + dy).coerceIn(0, (curDm.heightPixels - params.height).coerceAtLeast(0))
@@ -1899,7 +1899,7 @@ class ZayonFloatingService : Service() {
         }
 
         if (bottomToastPillView == null) {
-            bottomToastPillView = ZayonBottomToastPillView(this, bodyFont).apply { visibility = View.GONE }
+            bottomToastPillView = NexoraBottomToastPillView(this, bodyFont).apply { visibility = View.GONE }
             bottomToastParams = createOverlayLayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -2042,7 +2042,7 @@ class ZayonFloatingService : Service() {
         val anyBlockingModal = state.isMenuExpanded || state.isResolutionPanelOpen ||
             state.isOverlayAjustesOpen || state.isMacroPanelOpen || state.isHzPanelOpen ||
             state.isStableAimPanelOpen || state.isFocusAreaPanelOpen
-        val canAssist = ZayonTouchEngineApi.isShizukuTouchReady()
+        val canAssist = NexoraTouchEngineApi.isShizukuTouchReady()
         val assistActive = !state.isDragAdjustOpen && !anyBlockingModal &&
             state.dragBoostEnabled && state.dragPercent > 0 && canAssist
         // Gameplay overlays MUST stay pass-through so underlying Fire buttons & swipes never block.
@@ -2066,7 +2066,7 @@ class ZayonFloatingService : Service() {
         val params = focusAreaCircleParams ?: return
         val anyBlockingModal = state.isMenuExpanded || state.isDragAdjustOpen || state.isResolutionPanelOpen ||
             state.isOverlayAjustesOpen || state.isMacroPanelOpen || state.isHzPanelOpen || state.isStableAimPanelOpen
-        val canAssist = ZayonTouchEngineApi.isShizukuTouchReady()
+        val canAssist = NexoraTouchEngineApi.isShizukuTouchReady()
         val assistActive = !state.isFocusAreaPanelOpen && !anyBlockingModal &&
             state.sensiEnabled &&
             state.touchAreaMode == TouchAreaMode.FOCUS_CIRCLE &&
@@ -2089,7 +2089,7 @@ class ZayonFloatingService : Service() {
         val params = stableAimOverlayParams ?: return
         val anyBlockingModal = state.isMenuExpanded || state.isDragAdjustOpen || state.isResolutionPanelOpen ||
             state.isOverlayAjustesOpen || state.isMacroPanelOpen || state.isHzPanelOpen || state.isFocusAreaPanelOpen
-        val canAssist = ZayonTouchEngineApi.isShizukuTouchReady()
+        val canAssist = NexoraTouchEngineApi.isShizukuTouchReady()
         val assistActive = !state.isStableAimPanelOpen && !anyBlockingModal &&
             state.stableAimEnabled && state.stableAimPercent > 0 && canAssist
         val shouldBeTouchable = state.isStableAimPanelOpen
@@ -2388,7 +2388,7 @@ class ZayonFloatingService : Service() {
 
     private fun buildNotification(contentText: String): Notification {
         val openIntent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val stopIntent = PendingIntent.getService(this, 1, Intent(this, ZayonFloatingService::class.java).apply { action = ACTION_STOP }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val stopIntent = PendingIntent.getService(this, 1, Intent(this, NexoraFloatingService::class.java).apply { action = ACTION_STOP }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("Nexora HUD ativo")

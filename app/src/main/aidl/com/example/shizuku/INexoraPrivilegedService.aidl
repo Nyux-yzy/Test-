@@ -1,6 +1,6 @@
 package com.example.shizuku;
 
-interface IZayonPrivilegedService {
+interface INexoraPrivilegedService {
     void destroy() = 16777114;
     String applyTouchSensitivity(float sensiX, float sensiY, boolean touchBoost) = 1;
     String resetTouchSensitivity() = 2;

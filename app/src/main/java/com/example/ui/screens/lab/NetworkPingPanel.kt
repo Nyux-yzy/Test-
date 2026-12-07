@@ -29,7 +29,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.ZayonMonoStyles
+import com.example.ui.theme.NexoraMonoStyles
 
 @Composable
 fun NetworkPingPanel(
@@ -201,7 +201,7 @@ private fun PingStat(label: String, value: String, color: androidx.compose.ui.gr
         Spacer(Modifier.height(2.dp))
         Text(
             text = value,
-            style = ZayonMonoStyles.metricMedium,
+            style = NexoraMonoStyles.metricMedium,
             color = color
         )
     }

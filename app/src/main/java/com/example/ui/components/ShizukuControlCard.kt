@@ -49,7 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.PreferencesRepository
 import com.example.overlay.FloatingOverlayBus
 import com.example.shizuku.ShizukuBridge
-import com.example.ui.theme.ZayonMonoStyles
+import com.example.ui.theme.NexoraMonoStyles
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -242,7 +242,7 @@ fun ShizukuControlCard(
                 if (pkg.isNotBlank()) {
                     Text(
                         text = "Alvo atual: $pkg",
-                        style = ZayonMonoStyles.metricSmall,
+                        style = NexoraMonoStyles.metricSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -362,7 +362,7 @@ fun ShizukuControlCard(
                 ) {
                     Text(
                         text = log,
-                        style = ZayonMonoStyles.metricSmall,
+                        style = NexoraMonoStyles.metricSmall,
                         color = if (shizukuStatus.isReady) secondaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                     )

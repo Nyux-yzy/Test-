@@ -26,7 +26,7 @@ val JetBrainsMonoFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Bold)
 )
 
-val ZayonTypography = Typography(
+val NexoraTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = SpaceGroteskFamily,
         fontWeight = FontWeight.Bold,
@@ -107,7 +107,7 @@ val ZayonTypography = Typography(
     )
 )
 
-object ZayonMonoStyles {
+object NexoraMonoStyles {
     val metricHero = TextStyle(
         fontFamily = JetBrainsMonoFamily,
         fontWeight = FontWeight.Bold,

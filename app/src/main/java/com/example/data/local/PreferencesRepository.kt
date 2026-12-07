@@ -19,7 +19,7 @@ import com.example.data.model.SavedResolutionState
 import com.example.data.model.TexturaLeveConfig
 import com.example.data.model.TextureDetailLevel
 import com.example.data.model.TouchMappingProfile
-import com.example.data.model.ZayonSavedProfile
+import com.example.data.model.NexoraSavedProfile
 import com.example.overlay.TouchAreaMode
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -29,7 +29,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
 
-private val Context.zayonDataStore: DataStore<Preferences> by preferencesDataStore(name = "zayon_prefs")
+private val Context.nexoraDataStore: DataStore<Preferences> by preferencesDataStore(name = "nexora_prefs")
 
 class PreferencesRepository(private val context: Context) {
 
@@ -117,21 +117,21 @@ class PreferencesRepository(private val context: Context) {
         val STABLE_AIM_Y_PCT = floatPreferencesKey("stable_aim_y_pct")
     }
 
-    val themeMode: Flow<ThemeMode> = context.zayonDataStore.data.map { prefs ->
+    val themeMode: Flow<ThemeMode> = context.nexoraDataStore.data.map { prefs ->
         val raw = prefs[Keys.THEME_MODE] ?: ThemeMode.DARK.name
         runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.DARK)
     }
 
-    val dynamicColor: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+    val dynamicColor: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.DYNAMIC_COLOR] ?: false
     }
 
-    val audioPreset: Flow<AudioPresetType> = context.zayonDataStore.data.map { prefs ->
+    val audioPreset: Flow<AudioPresetType> = context.nexoraDataStore.data.map { prefs ->
         val raw = prefs[Keys.AUDIO_PRESET] ?: AudioPresetType.FOOTSTEPS.name
         runCatching { AudioPresetType.valueOf(raw) }.getOrDefault(AudioPresetType.FOOTSTEPS)
     }
 
-    val eqBands: Flow<List<Int>> = context.zayonDataStore.data.map { prefs ->
+    val eqBands: Flow<List<Int>> = context.nexoraDataStore.data.map { prefs ->
         val csv = prefs[Keys.EQ_BANDS]
         if (csv.isNullOrBlank()) {
             AudioPresetType.FOOTSTEPS.bandLevels
@@ -141,7 +141,7 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    val hudConfig: Flow<HudConfig> = context.zayonDataStore.data.map { prefs ->
+    val hudConfig: Flow<HudConfig> = context.nexoraDataStore.data.map { prefs ->
         HudConfig(
             showFps = prefs[Keys.HUD_SHOW_FPS] ?: true,
             showTemp = prefs[Keys.HUD_SHOW_TEMP] ?: true,
@@ -152,87 +152,87 @@ class PreferencesRepository(private val context: Context) {
         )
     }
 
-    val boostCount: Flow<Int> = context.zayonDataStore.data.map { prefs ->
+    val boostCount: Flow<Int> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.BOOST_COUNT] ?: 0
     }
 
-    val sensiX: Flow<Float> = context.zayonDataStore.data.map { prefs ->
+    val sensiX: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.SENSI_X] ?: 1.25f
     }
 
-    val sensiY: Flow<Float> = context.zayonDataStore.data.map { prefs ->
+    val sensiY: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.SENSI_Y] ?: 1.45f
     }
 
-    val dragBoostEnabled: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+    val dragBoostEnabled: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.DRAG_BOOST_ENABLED] ?: true
     }
 
-    val dragBoostIntensity: Flow<Float> = context.zayonDataStore.data.map { prefs ->
+    val dragBoostIntensity: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.DRAG_BOOST_INTENSITY] ?: 2.0f
     }
 
-    val dragPercent: Flow<Int> = context.zayonDataStore.data.map { prefs ->
+    val dragPercent: Flow<Int> = context.nexoraDataStore.data.map { prefs ->
         (prefs[Keys.DRAG_PERCENT] ?: 50).coerceIn(0, 100)
     }
 
-    val dragCircleSizeDp: Flow<Int> = context.zayonDataStore.data.map { prefs ->
+    val dragCircleSizeDp: Flow<Int> = context.nexoraDataStore.data.map { prefs ->
         (prefs[Keys.DRAG_CIRCLE_SIZE_DP] ?: 120).coerceIn(60, 220)
     }
 
-    val dragCircleOpacity: Flow<Int> = context.zayonDataStore.data.map { prefs ->
+    val dragCircleOpacity: Flow<Int> = context.nexoraDataStore.data.map { prefs ->
         (prefs[Keys.DRAG_CIRCLE_OPACITY] ?: 40).coerceIn(10, 100)
     }
 
-    val dragCircleXPct: Flow<Float> = context.zayonDataStore.data.map { prefs ->
+    val dragCircleXPct: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.DRAG_CIRCLE_X_PCT] ?: -1f
     }
 
-    val dragCircleYPct: Flow<Float> = context.zayonDataStore.data.map { prefs ->
+    val dragCircleYPct: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.DRAG_CIRCLE_Y_PCT] ?: -1f
     }
 
     suspend fun setDragCirclePositionPct(xPct: Float, yPct: Float) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.DRAG_CIRCLE_X_PCT] = xPct.coerceIn(0.05f, 0.95f)
             it[Keys.DRAG_CIRCLE_Y_PCT] = yPct.coerceIn(0.08f, 0.92f)
         }
     }
 
-    val touchAreaMode: Flow<TouchAreaMode> = context.zayonDataStore.data.map { prefs ->
+    val touchAreaMode: Flow<TouchAreaMode> = context.nexoraDataStore.data.map { prefs ->
         val raw = prefs[Keys.TOUCH_AREA_MODE] ?: TouchAreaMode.FULL_SCREEN.name
         runCatching { TouchAreaMode.valueOf(raw) }.getOrDefault(TouchAreaMode.FULL_SCREEN)
     }
 
-    val touchZoneApiEnabled: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+    val touchZoneApiEnabled: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.TOUCH_ZONE_API_ENABLED] ?: false
     }
 
-    val showTouchZoneBorder: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+    val showTouchZoneBorder: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.SHOW_TOUCH_ZONE_BORDER] ?: true
     }
 
-    val reducedGraphicsScale: Flow<Float> = context.zayonDataStore.data.map { prefs ->
+    val reducedGraphicsScale: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.REDUCED_GRAPHICS_SCALE] ?: 1.0f
     }
 
-    val autoGameSpaceMode: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+    val autoGameSpaceMode: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.AUTO_GAME_SPACE_MODE] ?: false
     }
 
-    val autoExpandOnGameOpen: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+    val autoExpandOnGameOpen: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.AUTO_EXPAND_ON_GAME_OPEN] ?: false
     }
 
-    val consoleLayoutMode: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+    val consoleLayoutMode: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.CONSOLE_LAYOUT_MODE] ?: true
     }
 
-    val onboardingCompleted: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+    val onboardingCompleted: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.ONBOARDING_COMPLETED] ?: false
     }
 
-    val texturaLeveConfig: Flow<TexturaLeveConfig> = context.zayonDataStore.data.map { prefs ->
+    val texturaLeveConfig: Flow<TexturaLeveConfig> = context.nexoraDataStore.data.map { prefs ->
         val detailName = prefs[Keys.TEXTURA_DETAIL] ?: TextureDetailLevel.ORIGINAL.name
         val detail = runCatching { TextureDetailLevel.valueOf(detailName) }
             .getOrDefault(TextureDetailLevel.ORIGINAL)
@@ -247,22 +247,22 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
-        context.zayonDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+        context.nexoraDataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
     suspend fun setDynamicColor(enabled: Boolean) {
-        context.zayonDataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
+        context.nexoraDataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
     }
 
     suspend fun setAudioPreset(preset: AudioPresetType, bands: List<Int> = preset.bandLevels) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.AUDIO_PRESET] = preset.name
             it[Keys.EQ_BANDS] = bands.joinToString(",")
         }
     }
 
     suspend fun updateHudConfig(config: HudConfig) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.HUD_SHOW_FPS] = config.showFps
             it[Keys.HUD_SHOW_TEMP] = config.showTemp
             it[Keys.HUD_SHOW_PING] = config.showPing
@@ -273,7 +273,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun recordBoost() {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             val current = it[Keys.BOOST_COUNT] ?: 0
             it[Keys.BOOST_COUNT] = current + 1
             it[Keys.LAST_BOOST_TIMESTAMP] = System.currentTimeMillis().toString()
@@ -281,7 +281,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun setSensiXY(x: Float, y: Float) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.SENSI_X] = Math.max(0.5f, Math.min(20.0f, x))
             it[Keys.SENSI_Y] = Math.max(0.5f, Math.min(20.0f, y))
         }
@@ -290,7 +290,7 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setDragBoostConfig(enabled: Boolean, intensity: Float) {
         val safeIntensity = Math.max(1.0f, Math.min(3.0f, intensity))
         val pct = ((safeIntensity - 1.0f) * 50f).toInt().coerceIn(0, 100)
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.DRAG_BOOST_ENABLED] = enabled
             it[Keys.DRAG_BOOST_INTENSITY] = safeIntensity
             it[Keys.DRAG_PERCENT] = pct
@@ -307,7 +307,7 @@ class PreferencesRepository(private val context: Context) {
         val safeSize = circleSizeDp.coerceIn(60, 220)
         val safeOpacity = circleOpacity.coerceIn(10, 100)
         val intensity = 1.0f + (safePct / 100f) * 2.0f
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.DRAG_BOOST_ENABLED] = enabled
             it[Keys.DRAG_PERCENT] = safePct
             it[Keys.DRAG_BOOST_INTENSITY] = intensity
@@ -317,50 +317,50 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun setTouchAreaMode(mode: TouchAreaMode) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.TOUCH_AREA_MODE] = mode.name
         }
     }
 
     suspend fun setTouchZoneApiEnabled(enabled: Boolean) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.TOUCH_ZONE_API_ENABLED] = enabled
         }
     }
 
     suspend fun setShowTouchZoneBorder(enabled: Boolean) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.SHOW_TOUCH_ZONE_BORDER] = enabled
         }
     }
 
     suspend fun setReducedGraphicsScale(scaleFactor: Float) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.REDUCED_GRAPHICS_SCALE] = scaleFactor.coerceIn(0.35f, 1.0f)
         }
     }
 
     suspend fun setAutoGameSpaceConfig(autoMode: Boolean, autoExpand: Boolean) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.AUTO_GAME_SPACE_MODE] = autoMode
             it[Keys.AUTO_EXPAND_ON_GAME_OPEN] = autoExpand
         }
     }
 
     suspend fun setConsoleLayoutMode(enabled: Boolean) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.CONSOLE_LAYOUT_MODE] = enabled
         }
     }
 
     suspend fun setOnboardingCompleted(completed: Boolean) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.ONBOARDING_COMPLETED] = completed
         }
     }
 
     suspend fun setTexturaLeveConfig(config: TexturaLeveConfig) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.TEXTURA_ENABLED] = config.enabled
             it[Keys.TEXTURA_DETAIL] = config.detailLevel.name
             it[Keys.TEXTURA_CRISP_PIXELS] = config.crispPixels
@@ -371,17 +371,17 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    val shizukuActiveSeconds: Flow<Long> = context.zayonDataStore.data.map { prefs ->
+    val shizukuActiveSeconds: Flow<Long> = context.nexoraDataStore.data.map { prefs ->
         (prefs[Keys.SHIZUKU_ACTIVE_SECONDS] ?: 0L).coerceAtLeast(0L)
     }
 
     suspend fun saveShizukuActiveSeconds(totalSeconds: Long) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.SHIZUKU_ACTIVE_SECONDS] = totalSeconds.coerceAtLeast(0L)
         }
     }
 
-    val visualTokenId: Flow<String> = context.zayonDataStore.data.map { prefs ->
+    val visualTokenId: Flow<String> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.VISUAL_TOKEN_ID] ?: ""
     }
 
@@ -389,27 +389,27 @@ class PreferencesRepository(private val context: Context) {
         val current = visualTokenId.first()
         if (!forceRotate && current.isNotBlank()) return current
         val generated = "ZYN-${UUID.randomUUID().toString().replace("-", "").take(8).uppercase().chunked(4).joinToString("-")}"
-        context.zayonDataStore.edit { it[Keys.VISUAL_TOKEN_ID] = generated }
+        context.nexoraDataStore.edit { it[Keys.VISUAL_TOKEN_ID] = generated }
         return generated
     }
 
-    val savedProfiles: Flow<List<ZayonSavedProfile>> = context.zayonDataStore.data.map { prefs ->
+    val savedProfiles: Flow<List<NexoraSavedProfile>> = context.nexoraDataStore.data.map { prefs ->
         val raw = prefs[Keys.SAVED_PROFILES_JSON].orEmpty()
         if (raw.isBlank()) {
             emptyList()
         } else {
-            runCatching { json.decodeFromString<List<ZayonSavedProfile>>(raw) }.getOrDefault(emptyList())
+            runCatching { json.decodeFromString<List<NexoraSavedProfile>>(raw) }.getOrDefault(emptyList())
         }
     }
 
-    val activeSavedProfileId: Flow<String> = context.zayonDataStore.data.map { prefs ->
+    val activeSavedProfileId: Flow<String> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.ACTIVE_SAVED_PROFILE_ID].orEmpty()
     }
 
-    suspend fun upsertSavedProfile(profile: ZayonSavedProfile, setActive: Boolean = true) {
-        context.zayonDataStore.edit { prefs ->
+    suspend fun upsertSavedProfile(profile: NexoraSavedProfile, setActive: Boolean = true) {
+        context.nexoraDataStore.edit { prefs ->
             val current = prefs[Keys.SAVED_PROFILES_JSON]?.takeIf { it.isNotBlank() }?.let { raw ->
-                runCatching { json.decodeFromString<List<ZayonSavedProfile>>(raw) }.getOrDefault(emptyList())
+                runCatching { json.decodeFromString<List<NexoraSavedProfile>>(raw) }.getOrDefault(emptyList())
             } ?: emptyList()
             val updated = current.filterNot { it.id == profile.id } + profile
             prefs[Keys.SAVED_PROFILES_JSON] = json.encodeToString(updated)
@@ -419,13 +419,13 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun mergeImportedProfiles(imported: List<ZayonSavedProfile>) {
+    suspend fun mergeImportedProfiles(imported: List<NexoraSavedProfile>) {
         if (imported.isEmpty()) return
-        context.zayonDataStore.edit { prefs ->
+        context.nexoraDataStore.edit { prefs ->
             val current = prefs[Keys.SAVED_PROFILES_JSON]?.takeIf { it.isNotBlank() }?.let { raw ->
-                runCatching { json.decodeFromString<List<ZayonSavedProfile>>(raw) }.getOrDefault(emptyList())
+                runCatching { json.decodeFromString<List<NexoraSavedProfile>>(raw) }.getOrDefault(emptyList())
             } ?: emptyList()
-            val map = LinkedHashMap<String, ZayonSavedProfile>()
+            val map = LinkedHashMap<String, NexoraSavedProfile>()
             current.forEach { map[it.id] = it }
             imported.forEach { map[it.id] = it }
             prefs[Keys.SAVED_PROFILES_JSON] = json.encodeToString(map.values.toList())
@@ -433,9 +433,9 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun deleteSavedProfile(profileId: String) {
-        context.zayonDataStore.edit { prefs ->
+        context.nexoraDataStore.edit { prefs ->
             val current = prefs[Keys.SAVED_PROFILES_JSON]?.takeIf { it.isNotBlank() }?.let { raw ->
-                runCatching { json.decodeFromString<List<ZayonSavedProfile>>(raw) }.getOrDefault(emptyList())
+                runCatching { json.decodeFromString<List<NexoraSavedProfile>>(raw) }.getOrDefault(emptyList())
             } ?: emptyList()
             val updated = current.filterNot { it.id == profileId }
             prefs[Keys.SAVED_PROFILES_JSON] = json.encodeToString(updated)
@@ -446,10 +446,10 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun setActiveSavedProfileId(profileId: String) {
-        context.zayonDataStore.edit { it[Keys.ACTIVE_SAVED_PROFILE_ID] = profileId }
+        context.nexoraDataStore.edit { it[Keys.ACTIVE_SAVED_PROFILE_ID] = profileId }
     }
 
-    val touchMappingProfiles: Flow<List<TouchMappingProfile>> = context.zayonDataStore.data.map { prefs ->
+    val touchMappingProfiles: Flow<List<TouchMappingProfile>> = context.nexoraDataStore.data.map { prefs ->
         val raw = prefs[Keys.TOUCH_MAPPING_PROFILES_JSON].orEmpty()
         val parsed = if (raw.isBlank()) {
             emptyList()
@@ -459,12 +459,12 @@ class PreferencesRepository(private val context: Context) {
         parsed.ifEmpty { listOf(TouchMappingProfile.defaultProfile()) }
     }
 
-    val activeTouchMappingId: Flow<String> = context.zayonDataStore.data.map { prefs ->
+    val activeTouchMappingId: Flow<String> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.ACTIVE_TOUCH_MAPPING_ID] ?: TouchMappingProfile.defaultProfile().id
     }
 
     suspend fun upsertTouchMappingProfile(profile: TouchMappingProfile, setActive: Boolean = true) {
-        context.zayonDataStore.edit { prefs ->
+        context.nexoraDataStore.edit { prefs ->
             val current = prefs[Keys.TOUCH_MAPPING_PROFILES_JSON]?.takeIf { it.isNotBlank() }?.let { raw ->
                 runCatching { json.decodeFromString<List<TouchMappingProfile>>(raw) }.getOrDefault(emptyList())
             }?.ifEmpty { listOf(TouchMappingProfile.defaultProfile()) } ?: listOf(TouchMappingProfile.defaultProfile())
@@ -487,7 +487,7 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun mergeImportedTouchMappings(imported: List<TouchMappingProfile>) {
         if (imported.isEmpty()) return
-        context.zayonDataStore.edit { prefs ->
+        context.nexoraDataStore.edit { prefs ->
             val current = prefs[Keys.TOUCH_MAPPING_PROFILES_JSON]?.takeIf { it.isNotBlank() }?.let { raw ->
                 runCatching { json.decodeFromString<List<TouchMappingProfile>>(raw) }.getOrDefault(emptyList())
             }?.ifEmpty { listOf(TouchMappingProfile.defaultProfile()) } ?: listOf(TouchMappingProfile.defaultProfile())
@@ -509,7 +509,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun deleteTouchMappingProfile(profileId: String) {
-        context.zayonDataStore.edit { prefs ->
+        context.nexoraDataStore.edit { prefs ->
             val current = prefs[Keys.TOUCH_MAPPING_PROFILES_JSON]?.takeIf { it.isNotBlank() }?.let { raw ->
                 runCatching { json.decodeFromString<List<TouchMappingProfile>>(raw) }.getOrDefault(emptyList())
             } ?: listOf(TouchMappingProfile.defaultProfile())
@@ -522,87 +522,87 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun setActiveTouchMappingId(profileId: String) {
-        context.zayonDataStore.edit { it[Keys.ACTIVE_TOUCH_MAPPING_ID] = profileId }
+        context.nexoraDataStore.edit { it[Keys.ACTIVE_TOUCH_MAPPING_ID] = profileId }
     }
 
-    val savedResolutionState: Flow<SavedResolutionState> = context.zayonDataStore.data.map { prefs ->
+    val savedResolutionState: Flow<SavedResolutionState> = context.nexoraDataStore.data.map { prefs ->
         val raw = prefs[Keys.RESOLUTION_STATE_JSON].orEmpty()
         if (raw.isBlank()) SavedResolutionState()
         else runCatching { json.decodeFromString<SavedResolutionState>(raw) }.getOrDefault(SavedResolutionState())
     }
 
     suspend fun setSavedResolutionState(state: SavedResolutionState) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.RESOLUTION_STATE_JSON] = json.encodeToString(state)
         }
     }
 
-    val gpuOptimizationConfig: Flow<GpuOptimizationConfig> = context.zayonDataStore.data.map { prefs ->
+    val gpuOptimizationConfig: Flow<GpuOptimizationConfig> = context.nexoraDataStore.data.map { prefs ->
         val raw = prefs[Keys.GPU_OPT_CONFIG_JSON].orEmpty()
         if (raw.isBlank()) GpuOptimizationConfig()
         else runCatching { json.decodeFromString<GpuOptimizationConfig>(raw) }.getOrDefault(GpuOptimizationConfig())
     }
 
     suspend fun setGpuOptimizationConfig(config: GpuOptimizationConfig) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.GPU_OPT_CONFIG_JSON] = json.encodeToString(config)
         }
     }
 
-    val notificationsEnabled: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+    val notificationsEnabled: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.NOTIFICATIONS_ENABLED] ?: true
     }
 
     suspend fun setNotificationsEnabled(enabled: Boolean) {
-        context.zayonDataStore.edit { it[Keys.NOTIFICATIONS_ENABLED] = enabled }
+        context.nexoraDataStore.edit { it[Keys.NOTIFICATIONS_ENABLED] = enabled }
     }
 
-    val appLanguage: Flow<AppLanguageOption> = context.zayonDataStore.data.map { prefs ->
+    val appLanguage: Flow<AppLanguageOption> = context.nexoraDataStore.data.map { prefs ->
         AppLanguageOption.fromTag(prefs[Keys.APP_LANGUAGE] ?: AppLanguageOption.PT_BR.tag)
     }
 
     suspend fun setAppLanguage(option: AppLanguageOption) {
-        context.zayonDataStore.edit { it[Keys.APP_LANGUAGE] = option.tag }
+        context.nexoraDataStore.edit { it[Keys.APP_LANGUAGE] = option.tag }
     }
 
-    val isResolutionOverridden: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+    val isResolutionOverridden: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.IS_RESOLUTION_OVERRIDDEN] ?: false
     }
 
     suspend fun setResolutionOverridden(overridden: Boolean) {
-        context.zayonDataStore.edit { it[Keys.IS_RESOLUTION_OVERRIDDEN] = overridden }
+        context.nexoraDataStore.edit { it[Keys.IS_RESOLUTION_OVERRIDDEN] = overridden }
     }
 
-    val overlayBubbleScale: Flow<Int> = context.zayonDataStore.data.map { prefs ->
+    val overlayBubbleScale: Flow<Int> = context.nexoraDataStore.data.map { prefs ->
         (prefs[Keys.OVERLAY_BUBBLE_SCALE] ?: 100).coerceIn(60, 150)
     }
 
-    val overlayBubbleOpacity: Flow<Int> = context.zayonDataStore.data.map { prefs ->
+    val overlayBubbleOpacity: Flow<Int> = context.nexoraDataStore.data.map { prefs ->
         (prefs[Keys.OVERLAY_BUBBLE_OPACITY] ?: 100).coerceIn(20, 100)
     }
 
-    val overlayMenuVibration: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+    val overlayMenuVibration: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.OVERLAY_MENU_VIBRATION] ?: false
     }
 
     suspend fun setOverlayAjustes(scalePct: Int, opacityPct: Int, vibration: Boolean) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.OVERLAY_BUBBLE_SCALE] = scalePct.coerceIn(60, 150)
             it[Keys.OVERLAY_BUBBLE_OPACITY] = opacityPct.coerceIn(20, 100)
             it[Keys.OVERLAY_MENU_VIBRATION] = vibration
         }
     }
 
-    val macroEnabled: Flow<Boolean> = context.zayonDataStore.data.map { it[Keys.MACRO_ENABLED] ?: false }
-    val macroButtonSizeDp: Flow<Int> = context.zayonDataStore.data.map { (it[Keys.MACRO_BUTTON_SIZE_DP] ?: 56).coerceIn(40, 96) }
-    val macroButtonOpacity: Flow<Int> = context.zayonDataStore.data.map { (it[Keys.MACRO_BUTTON_OPACITY] ?: 85).coerceIn(20, 100) }
-    val macroTargetXPct: Flow<Float> = context.zayonDataStore.data.map { (it[Keys.MACRO_TARGET_X_PCT] ?: 0.78f).coerceIn(0.05f, 0.95f) }
-    val macroTargetYPct: Flow<Float> = context.zayonDataStore.data.map { (it[Keys.MACRO_TARGET_Y_PCT] ?: 0.56f).coerceIn(0.05f, 0.95f) }
-    val macroTrig1XPct: Flow<Float> = context.zayonDataStore.data.map { (it[Keys.MACRO_TRIG1_X_PCT] ?: 0.22f).coerceIn(0.05f, 0.95f) }
-    val macroTrig1YPct: Flow<Float> = context.zayonDataStore.data.map { (it[Keys.MACRO_TRIG1_Y_PCT] ?: 0.62f).coerceIn(0.05f, 0.95f) }
-    val macroTrig2Enabled: Flow<Boolean> = context.zayonDataStore.data.map { it[Keys.MACRO_TRIG2_ENABLED] ?: false }
-    val macroTrig2XPct: Flow<Float> = context.zayonDataStore.data.map { (it[Keys.MACRO_TRIG2_X_PCT] ?: 0.22f).coerceIn(0.05f, 0.95f) }
-    val macroTrig2YPct: Flow<Float> = context.zayonDataStore.data.map { (it[Keys.MACRO_TRIG2_Y_PCT] ?: 0.42f).coerceIn(0.05f, 0.95f) }
+    val macroEnabled: Flow<Boolean> = context.nexoraDataStore.data.map { it[Keys.MACRO_ENABLED] ?: false }
+    val macroButtonSizeDp: Flow<Int> = context.nexoraDataStore.data.map { (it[Keys.MACRO_BUTTON_SIZE_DP] ?: 56).coerceIn(40, 96) }
+    val macroButtonOpacity: Flow<Int> = context.nexoraDataStore.data.map { (it[Keys.MACRO_BUTTON_OPACITY] ?: 85).coerceIn(20, 100) }
+    val macroTargetXPct: Flow<Float> = context.nexoraDataStore.data.map { (it[Keys.MACRO_TARGET_X_PCT] ?: 0.78f).coerceIn(0.05f, 0.95f) }
+    val macroTargetYPct: Flow<Float> = context.nexoraDataStore.data.map { (it[Keys.MACRO_TARGET_Y_PCT] ?: 0.56f).coerceIn(0.05f, 0.95f) }
+    val macroTrig1XPct: Flow<Float> = context.nexoraDataStore.data.map { (it[Keys.MACRO_TRIG1_X_PCT] ?: 0.22f).coerceIn(0.05f, 0.95f) }
+    val macroTrig1YPct: Flow<Float> = context.nexoraDataStore.data.map { (it[Keys.MACRO_TRIG1_Y_PCT] ?: 0.62f).coerceIn(0.05f, 0.95f) }
+    val macroTrig2Enabled: Flow<Boolean> = context.nexoraDataStore.data.map { it[Keys.MACRO_TRIG2_ENABLED] ?: false }
+    val macroTrig2XPct: Flow<Float> = context.nexoraDataStore.data.map { (it[Keys.MACRO_TRIG2_X_PCT] ?: 0.22f).coerceIn(0.05f, 0.95f) }
+    val macroTrig2YPct: Flow<Float> = context.nexoraDataStore.data.map { (it[Keys.MACRO_TRIG2_Y_PCT] ?: 0.42f).coerceIn(0.05f, 0.95f) }
 
     suspend fun setMacroConfig(
         enabled: Boolean,
@@ -616,7 +616,7 @@ class PreferencesRepository(private val context: Context) {
         trig2XPct: Float,
         trig2YPct: Float
     ) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.MACRO_ENABLED] = enabled
             it[Keys.MACRO_BUTTON_SIZE_DP] = buttonSizeDp.coerceIn(40, 96)
             it[Keys.MACRO_BUTTON_OPACITY] = opacityPct.coerceIn(20, 100)
@@ -630,13 +630,13 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    val stableAimEnabled: Flow<Boolean> = context.zayonDataStore.data.map { it[Keys.STABLE_AIM_ENABLED] ?: false }
-    val stableAimPercent: Flow<Int> = context.zayonDataStore.data.map { (it[Keys.STABLE_AIM_PERCENT] ?: 50).coerceIn(0, 100) }
-    val stableAimSizeDp: Flow<Int> = context.zayonDataStore.data.map { (it[Keys.STABLE_AIM_SIZE_DP] ?: 120).coerceIn(60, 220) }
-    val stableAimOpacity: Flow<Int> = context.zayonDataStore.data.map { (it[Keys.STABLE_AIM_OPACITY] ?: 40).coerceIn(10, 100) }
-    val stableAimDelayMs: Flow<Int> = context.zayonDataStore.data.map { (it[Keys.STABLE_AIM_DELAY_MS] ?: 0).coerceIn(0, 300) }
-    val stableAimXPct: Flow<Float> = context.zayonDataStore.data.map { (it[Keys.STABLE_AIM_X_PCT] ?: 0.50f).coerceIn(0.08f, 0.92f) }
-    val stableAimYPct: Flow<Float> = context.zayonDataStore.data.map { (it[Keys.STABLE_AIM_Y_PCT] ?: 0.50f).coerceIn(0.10f, 0.90f) }
+    val stableAimEnabled: Flow<Boolean> = context.nexoraDataStore.data.map { it[Keys.STABLE_AIM_ENABLED] ?: false }
+    val stableAimPercent: Flow<Int> = context.nexoraDataStore.data.map { (it[Keys.STABLE_AIM_PERCENT] ?: 50).coerceIn(0, 100) }
+    val stableAimSizeDp: Flow<Int> = context.nexoraDataStore.data.map { (it[Keys.STABLE_AIM_SIZE_DP] ?: 120).coerceIn(60, 220) }
+    val stableAimOpacity: Flow<Int> = context.nexoraDataStore.data.map { (it[Keys.STABLE_AIM_OPACITY] ?: 40).coerceIn(10, 100) }
+    val stableAimDelayMs: Flow<Int> = context.nexoraDataStore.data.map { (it[Keys.STABLE_AIM_DELAY_MS] ?: 0).coerceIn(0, 300) }
+    val stableAimXPct: Flow<Float> = context.nexoraDataStore.data.map { (it[Keys.STABLE_AIM_X_PCT] ?: 0.50f).coerceIn(0.08f, 0.92f) }
+    val stableAimYPct: Flow<Float> = context.nexoraDataStore.data.map { (it[Keys.STABLE_AIM_Y_PCT] ?: 0.50f).coerceIn(0.10f, 0.90f) }
 
     suspend fun setStableAimConfig(
         enabled: Boolean,
@@ -647,7 +647,7 @@ class PreferencesRepository(private val context: Context) {
         xPct: Float? = null,
         yPct: Float? = null
     ) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.STABLE_AIM_ENABLED] = enabled
             it[Keys.STABLE_AIM_PERCENT] = percent.coerceIn(0, 100)
             it[Keys.STABLE_AIM_SIZE_DP] = circleSizeDp.coerceIn(60, 220)
@@ -658,59 +658,59 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    val graphicsConsoleConfig: Flow<GraphicsConsoleConfig> = context.zayonDataStore.data.map { prefs ->
+    val graphicsConsoleConfig: Flow<GraphicsConsoleConfig> = context.nexoraDataStore.data.map { prefs ->
         val raw = prefs[Keys.GRAPHICS_CONSOLE_JSON].orEmpty()
         if (raw.isBlank()) GraphicsConsoleConfig()
         else runCatching { json.decodeFromString<GraphicsConsoleConfig>(raw) }.getOrDefault(GraphicsConsoleConfig())
     }
 
     suspend fun setGraphicsConsoleConfig(config: GraphicsConsoleConfig) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.GRAPHICS_CONSOLE_JSON] = json.encodeToString(config)
         }
     }
 
-    val modoLeveEnabled: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+    val modoLeveEnabled: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.GAME_LEVE_MODE_ENABLED] ?: false
     }
 
-    val modoLeveScalePct: Flow<Int> = context.zayonDataStore.data.map { prefs ->
+    val modoLeveScalePct: Flow<Int> = context.nexoraDataStore.data.map { prefs ->
         (prefs[Keys.GAME_LEVE_SCALE_PCT] ?: 70).coerceIn(50, 90)
     }
 
     suspend fun setModoLeveConfig(enabled: Boolean, scalePct: Int) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.GAME_LEVE_MODE_ENABLED] = enabled
             it[Keys.GAME_LEVE_SCALE_PCT] = scalePct.coerceIn(50, 90)
         }
     }
 
-    val sensiEnabled: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+    val sensiEnabled: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.SENSI_ENABLED] ?: true
     }
 
-    val sensiAcceleration: Flow<Boolean> = context.zayonDataStore.data.map { prefs ->
+    val sensiAcceleration: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.SENSI_ACCELERATION] ?: true
     }
 
-    val focusCircleSizeDp: Flow<Int> = context.zayonDataStore.data.map { prefs ->
+    val focusCircleSizeDp: Flow<Int> = context.nexoraDataStore.data.map { prefs ->
         (prefs[Keys.FOCUS_CIRCLE_SIZE_DP] ?: 130).coerceIn(60, 240)
     }
 
-    val focusCircleOpacity: Flow<Int> = context.zayonDataStore.data.map { prefs ->
+    val focusCircleOpacity: Flow<Int> = context.nexoraDataStore.data.map { prefs ->
         (prefs[Keys.FOCUS_CIRCLE_OPACITY] ?: 45).coerceIn(10, 100)
     }
 
-    val focusCircleXPct: Flow<Float> = context.zayonDataStore.data.map { prefs ->
+    val focusCircleXPct: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
         (prefs[Keys.FOCUS_CIRCLE_X_PCT] ?: 0.72f).coerceIn(0.10f, 0.90f)
     }
 
-    val focusCircleYPct: Flow<Float> = context.zayonDataStore.data.map { prefs ->
+    val focusCircleYPct: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
         (prefs[Keys.FOCUS_CIRCLE_Y_PCT] ?: 0.56f).coerceIn(0.12f, 0.88f)
     }
 
     suspend fun setSensiFlags(enabled: Boolean, acceleration: Boolean) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.SENSI_ENABLED] = enabled
             it[Keys.SENSI_ACCELERATION] = acceleration
         }
@@ -722,7 +722,7 @@ class PreferencesRepository(private val context: Context) {
         xPct: Float? = null,
         yPct: Float? = null
     ) {
-        context.zayonDataStore.edit {
+        context.nexoraDataStore.edit {
             it[Keys.FOCUS_CIRCLE_SIZE_DP] = sizeDp.coerceIn(60, 240)
             it[Keys.FOCUS_CIRCLE_OPACITY] = opacityPct.coerceIn(10, 100)
             if (xPct != null) it[Keys.FOCUS_CIRCLE_X_PCT] = xPct.coerceIn(0.10f, 0.90f)

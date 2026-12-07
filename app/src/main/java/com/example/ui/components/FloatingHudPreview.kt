@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.data.model.DeviceTelemetry
 import com.example.data.model.HudConfig
-import com.example.ui.theme.ZayonMonoStyles
+import com.example.ui.theme.NexoraMonoStyles
 import kotlin.math.roundToInt
 
 @Composable
@@ -140,7 +140,7 @@ private fun HudDatum(
         }
         Text(
             text = value,
-            style = ZayonMonoStyles.metricSmall,
+            style = NexoraMonoStyles.metricSmall,
             color = accent
         )
     }

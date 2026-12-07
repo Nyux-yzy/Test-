@@ -11,7 +11,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.system.exitProcess
 
-class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
+class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
 
     private val packageRegex = Regex("^[a-zA-Z0-9._]+$")
     private var recordingProcess: Process? = null

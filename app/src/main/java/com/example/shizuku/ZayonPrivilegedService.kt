@@ -645,6 +645,30 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         return pointerSpeed to outSpeed
     }
 
+    override fun configureBurikGlesLayer(packageName: String?, mode: String?): String {
+        val pkg = resolveTargetPackage(packageName) ?: return "Selecione um jogo válido."
+        val selectedMode = (mode ?: "OFF").uppercase(Locale.US)
+        if (selectedMode !in setOf("OFF", "RETRO", "SMOOTH")) return "Modo Burik inválido."
+
+        if (selectedMode == "OFF") {
+            execCommand(listOf("settings", "delete", "global", "enable_gpu_debug_layers"))
+            execCommand(listOf("settings", "delete", "global", "gpu_debug_app"))
+            execCommand(listOf("settings", "delete", "global", "gpu_debug_layers_gles"))
+            execCommand(listOf("settings", "delete", "global", "gpu_debug_layer_app"))
+            execCommand(listOf("setprop", "debug.zayon.burik.mode", "off"))
+            return "Burik desligado. A configuração global de camadas GLES foi limpa."
+        }
+
+        execCommand(listOf("settings", "put", "global", "enable_gpu_debug_layers", "1"))
+        execCommand(listOf("settings", "put", "global", "gpu_debug_app", pkg))
+        execCommand(listOf("settings", "put", "global", "gpu_debug_layers_gles", "libGLES_zayon_burik.so"))
+        execCommand(listOf("settings", "put", "global", "gpu_debug_layer_app", BuildConfig.APPLICATION_ID))
+        val propertyMode = if (selectedMode == "RETRO") "retro" else "smooth"
+        execCommand(listOf("setprop", "debug.zayon.burik.mode", propertyMode))
+
+        return "Perfil Burik $selectedMode configurado para $pkg. O Android só carrega a camada em apps depuráveis; em jogos comuns de produção, o sistema bloqueia a injeção sem root."
+    }
+
     override fun getDisplayOverrideStatus(): String {
         val sizeOut = execCommand(listOf("wm", "size"))
         val densityOut = execCommand(listOf("wm", "density"))

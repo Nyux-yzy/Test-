@@ -79,7 +79,7 @@ fun FloatingHudPreview(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Bolt,
-                    contentDescription = "Zayon HUD",
+                    contentDescription = "Nexora HUD",
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(16.dp)
                 )

@@ -406,8 +406,11 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         val pkg = resolveTargetPackage(packageName)
             ?: return "Selecione um jogo no Espaço ou abra o jogo antes de aplicar."
 
-        val modeArg = if (performanceMode) "performance" else "standard"
-        val modeCode = if (performanceMode) 2 else 1
+        // Ultra Burik reuses the existing controls; only the selected game's buffer is resized.
+        val ultraBurik = forceGpu && crispPixels && steppedDistance && !preserveSensiAndHud
+        val effectiveScale = if (ultraBurik) 0.35f else requestedScale
+        val modeArg = if (performanceMode || ultraBurik) "performance" else "standard"
+        val modeCode = if (performanceMode || ultraBurik) 2 else 1
         val modeRes = execCommand(listOf("cmd", "game", "mode", modeArg, pkg))
 
         val burikStatus = configureBurikGlesLayer(pkg, if (forceGpu) {
@@ -425,7 +428,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         }
 
         if (forceGpu) {
-            applyGpuForcePipeline(pkg = pkg, scaleFactor = requestedScale, crispPixels = crispPixels)
+            applyGpuForcePipeline(pkg = pkg, scaleFactor = effectiveScale, crispPixels = crispPixels)
         }
 
         val crispTag = if (crispPixels) "Pixels Nítidos" else "Suave"
@@ -448,7 +451,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
             execCommand(listOf("cmd", "game", "set", "--mode", modeCode.toString(), "--fps", "120", pkg))
             "${gpuTag}Textura ($crispTag$stepTag); escala nativa solicitada em $pkg. Sensibilidade X/Y do perfil preservada (não alterada). ($modeRes). $burikStatus"
         } else {
-            val safeScale = requestedScale.coerceAtLeast(0.55f)
+            val safeScale = effectiveScale.coerceIn(0.35f, 1.0f)
             val scaleArg = String.format(Locale.US, "%.2f", safeScale)
             val downRes = execCommand(listOf("cmd", "game", "downscale", scaleArg, pkg))
             val anglePart = if (forceGpu) ",useAngle=true" else ""
@@ -463,7 +466,8 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
                 )
             )
             val appliedPct = (safeScale * 100f).roundToInt()
-            "${gpuTag}$appliedPct% ($crispTag) solicitado para $pkg. Sensibilidade X/Y do perfil preservada (não alterada). HUD e imagem também podem ser redimensionados; reinicie o jogo. ($modeRes / $downRes). $burikStatus"
+            val ultraTag = if (ultraBurik) "Ultra Burik • " else ""
+            "${ultraTag}${gpuTag}$appliedPct% ($crispTag) solicitado para $pkg. Sensibilidade X/Y do perfil preservada (não alterada). Apenas o buffer do jogo é reduzido; HUD do jogo também pode perder nitidez. Resolução e DPI do celular não são alterados. Reinicie o jogo. ($modeRes / $downRes). $burikStatus"
         }
     }
 

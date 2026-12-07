@@ -31,7 +31,6 @@ import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -78,7 +77,6 @@ fun ZayonHomeScreen(
     viewModel: GameSpaceViewModel,
     onEnterGameSpace: () -> Unit,
     onOpenProfile: () -> Unit,
-    onOpenTouch: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -115,7 +113,6 @@ fun ZayonHomeScreen(
 
     val clampedX = Math.max(0.5f, Math.min(20.0f, overlayState.sensiX))
     val clampedY = Math.max(0.5f, Math.min(20.0f, overlayState.sensiY))
-    val sensiProgress = (((clampedX + clampedY) / 2f - 0.5f) / 19.5f).coerceIn(0.06f, 1f)
 
     Box(
         modifier = modifier
@@ -277,70 +274,7 @@ fun ZayonHomeScreen(
                             }
                         }
 
-                        HorizontalDivider(color = Color(0xFF1D3B56))
 
-                        // Bottom Sensi X/Y & GPU progress bar inside card
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpenTouch() },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            ZayonOrbEmblem(size = 34.dp)
-                            Column(modifier = Modifier.weight(0.95f)) {
-                                Text(
-                                    text = if (overlayState.texturaForceGpu) "Sensi & GPU" else "Sensi X/Y",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = String.format("%.2fx / %.2fx", clampedX, clampedY),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(6.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF172C40))
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(sensiProgress)
-                                        .height(6.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                listOf(
-                                                    MaterialTheme.colorScheme.secondary,
-                                                    MaterialTheme.colorScheme.primary
-                                                )
-                                            )
-                                        )
-                                )
-                            }
-
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF16324B))
-                                    .border(1.dp, Color(0xFF285073), CircleShape)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Bolt,
-                                    contentDescription = "Ajustar Sensi",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
                     }
                 }
             }

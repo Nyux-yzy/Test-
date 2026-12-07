@@ -451,7 +451,7 @@ fun SystemScreen(
                             String.format("%.1f GB / %.1f GB", state.telemetry.storageFreeGb, state.telemetry.storageTotalGb)
                         )
                         SpecRow(
-                            "Cache do Zayon",
+                            "Cache do Nexora",
                             Formatter.formatShortFileSize(context, state.cacheSizeBytes)
                         )
 
@@ -550,7 +550,7 @@ fun SystemScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Flutuante ao entrar pelo Game Space", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                                Text("Ativa apenas ao abrir jogos pelo Zayon Space e fecha ao sair", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Ativa apenas ao abrir jogos pelo Nexora e fecha ao sair", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Switch(
                                 checked = state.autoGameSpaceMode,
@@ -614,7 +614,7 @@ fun SystemScreen(
 
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(
-                                ThemeMode.DARK to "Escuro (Zayon)",
+                                ThemeMode.DARK to "Escuro (Nexora)",
                                 ThemeMode.LIGHT to "Claro",
                                 ThemeMode.SYSTEM to "Sistema"
                             ).forEach { (mode, label) ->
@@ -718,7 +718,7 @@ fun SystemScreen(
     if (showAboutDialog) {
         AlertDialog(
             onDismissRequest = { showAboutDialog = false },
-            title = { Text("Sobre o Zayon Game Space") },
+            title = { Text("Sobre o Nexora") },
             text = {
                 Text(
                     "Versão ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})\n" +

@@ -23,20 +23,20 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-internal const val HUD_NAVY_TOP = 0xEE080D16.toInt()
-internal const val HUD_NAVY_BOTTOM = 0xF5050810.toInt()
-internal const val HUD_PINK = 0xFFFF5FA2.toInt()
-internal const val HUD_PINK_GLOW = 0xFFF472B6.toInt()
-internal const val HUD_PINK_DIM = 0xAA8E365F.toInt()
-internal const val HUD_CYAN = 0xFF38BDF8.toInt()
-internal const val HUD_CYAN_BRIGHT = 0xFF7DD3FC.toInt()
+internal const val HUD_NAVY_TOP = 0xEE0B0A14.toInt()
+internal const val HUD_NAVY_BOTTOM = 0xF50A0A14.toInt()
+internal const val HUD_PINK = 0xFFB49AFF.toInt()
+internal const val HUD_PINK_GLOW = 0xFFD0C3FF.toInt()
+internal const val HUD_PINK_DIM = 0xAA5145A4.toInt()
+internal const val HUD_CYAN = 0xFF5EEAD4.toInt()
+internal const val HUD_CYAN_BRIGHT = 0xFFD0C3FF.toInt()
 internal const val HUD_MINT = 0xFF34D399.toInt()
 internal const val HUD_CORAL = 0xFFFF4D6D.toInt()
 internal const val HUD_AMBER = 0xFFFBBF24.toInt()
 internal const val HUD_TEXT = 0xFFF8FAFC.toInt()
 internal const val HUD_TEXT_DIM = 0xFF94A3B8.toInt()
 internal const val HUD_HEX_FILL = 0xAA101622.toInt()
-internal const val HUD_HEX_ACTIVE = 0xCC4A1430.toInt()
+internal const val HUD_HEX_ACTIVE = 0xCC281E4A.toInt()
 
 /**
  * Circular "Z" floating bubble matching the pink-magenta HUD design.
@@ -110,7 +110,7 @@ class ZayonFloatingBubbleView(
         val cy = h / 2f
         val r = (min(w, h) / 2f) - 2.2f * density
 
-        bgPaint.color = if (isDraggingBubble) 0xFF131A29.toInt() else 0xFF0A0F1A.toInt()
+        bgPaint.color = if (isDraggingBubble) 0xFF171A2B.toInt() else 0xFF11121D.toInt()
         bgPaint.alpha = (alphaRatio * 238f).roundToInt().coerceIn(55, 245)
         canvas.drawCircle(cx, cy, r, bgPaint)
 
@@ -138,8 +138,8 @@ class ZayonFloatingBubbleView(
 }
 
 /**
- * Chamfered futuristic Zayon-style translucent HUD panel with raised top clock notch
- * and angled sci-fi wings in Pink-Magenta + dark navy.
+ * Chamfered futuristic Nexora-style translucent HUD panel with raised top clock notch
+ * and angled sci-fi wings in violet + midnight.
  */
 class ZayonHudWingFrameLayout(context: Context) : FrameLayout(context) {
 

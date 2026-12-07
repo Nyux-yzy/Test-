@@ -1,6 +1,6 @@
 # Comportamento da Resolução e do Flutuante
 
-Regras oficiais de comportamento do **Zayon Space** (Game Space).
+Regras oficiais de comportamento do **Nexora** (Game Space).
 
 ## Resumo
 
@@ -8,7 +8,7 @@ Regras oficiais de comportamento do **Zayon Space** (Game Space).
 - Ao sair do app, a resolução **volta automaticamente** para a resolução anterior do sistema.
 - O **botão flutuante** só funciona dentro do app. Ao sair, ele **fecha automaticamente**.
 - O app **não identifica mais nenhum jogo** de forma automática.
-- Só ativa (resolução + flutuante) se o usuário **entrar pelo Game Space do Zayon**.
+- Só ativa (resolução + flutuante) se o usuário **entrar pelo Game Space do Nexora**.
 - A resolução configurada **fica salva** e é reaplicada toda vez que o usuário entrar no app pelo Game Space.
 
 ## Regras detalhadas
@@ -26,7 +26,7 @@ Regras oficiais de comportamento do **Zayon Space** (Game Space).
 
 ### 2. Botão Flutuante (Overlay)
 
-- O flutuante (ZayonFloatingService / painéis de resolução, HUD, etc.) **só deve aparecer** quando o jogo/app foi iniciado pelo Game Space do Zayon.
+- O flutuante (ZayonFloatingService / painéis de resolução, HUD, etc.) **só deve aparecer** quando o jogo/app foi iniciado pelo Game Space do Nexora.
 - Ao detectar que o usuário saiu do contexto do jogo (app não está mais em foreground ou não é mais o app ativo do perfil):
   - o overlay deve ser **removido/fechado**;
   - não deve continuar rodando em background de forma visível.
@@ -35,7 +35,7 @@ Regras oficiais de comportamento do **Zayon Space** (Game Space).
 ### 3. Detecção de jogos
 
 - **Não** identificar / auto-detectar jogos de forma proativa.
-- A ativação dos recursos (resolução + flutuante) ocorre **somente** quando o usuário inicia o app através do Game Space do Zayon.
+- A ativação dos recursos (resolução + flutuante) ocorre **somente** quando o usuário inicia o app através do Game Space do Nexora.
 
 ### 4. Persistência
 

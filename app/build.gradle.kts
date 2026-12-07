@@ -21,6 +21,10 @@ android {
     versionName = "1.8"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    externalNativeBuild {
+      cmake { cppFlags += "-std=c++17" }
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -59,6 +63,9 @@ android {
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
+  }
+  externalNativeBuild {
+    cmake { path = file("src/main/cpp/CMakeLists.txt") }
   }
   buildFeatures {
     compose = true

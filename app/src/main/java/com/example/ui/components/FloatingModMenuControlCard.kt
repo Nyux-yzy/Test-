@@ -224,7 +224,7 @@ fun FloatingModMenuControlCard(
                         )
                     }
                     Text(
-                        text = "Mod Menu Flutuante Zayon",
+                        text = "Mod Menu Flutuante Nexora",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -311,7 +311,7 @@ fun FloatingModMenuControlCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Abre apenas quando você inicia o jogo pelo Zayon Space e fecha ao sair",
+                        text = "Abre apenas quando você inicia o jogo pelo Nexora e fecha ao sair",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

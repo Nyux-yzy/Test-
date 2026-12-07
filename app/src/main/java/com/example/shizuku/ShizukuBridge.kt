@@ -383,6 +383,19 @@ object ShizukuBridge {
         result
     }
 
+    suspend fun configureBurikGlesLayer(packageName: String, mode: String): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound()
+        if (service == null) {
+            val msg = "Autorize e conecte o Shizuku-Next primeiro."
+            _status.update { it.copy(lastCommandResult = msg) }
+            return@withContext msg
+        }
+        val result = runCatching { service.configureBurikGlesLayer(packageName, mode) }
+            .getOrElse { "Erro ao configurar Burik GLES: ${it.message}" }
+        _status.update { it.copy(lastCommandResult = result) }
+        result
+    }
+
     suspend fun forceGpuGraphics(
         packageName: String,
         lodScale: Float = 0.50f,

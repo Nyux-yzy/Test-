@@ -111,7 +111,7 @@ fun GameSpaceScreen(
                         FilterChip(
                             selected = state.isConsoleMode,
                             onClick = { viewModel.toggleConsoleMode(true) },
-                            label = { Text("Console Zayon") },
+                            label = { Text("Console Nexora") },
                             modifier = Modifier.testTag("mode_console_chip")
                         )
                         FilterChip(
@@ -212,7 +212,7 @@ fun GameSpaceScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Textura Leve (Gráficos Zayon)",
+                                text = "Textura Leve (Gráficos Nexora)",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )

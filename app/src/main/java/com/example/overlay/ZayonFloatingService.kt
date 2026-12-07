@@ -457,8 +457,8 @@ class ZayonFloatingService : Service() {
                 }
 
                 updateNotificationText(
-                    if (launchedName.isNotBlank()) "Zayon ativo em $launchedName"
-                    else "Zayon HUD ativo na sessão do jogo"
+                    if (launchedName.isNotBlank()) "Nexora ativo em $launchedName"
+                    else "Nexora HUD ativo na sessão do jogo"
                 )
             }
             ACTION_EXPAND -> {
@@ -522,7 +522,7 @@ class ZayonFloatingService : Service() {
                         alwaysShowBubble = true
                     )
                 }
-                updateNotificationText("Zayon HUD pronto")
+                updateNotificationText("Nexora HUD pronto")
             }
         }
         return START_NOT_STICKY
@@ -531,7 +531,7 @@ class ZayonFloatingService : Service() {
     /**
      * Watches foreground app ONLY for active session exit:
      * - When launched via Game Space (`sessionGamePackage.isNotBlank()`), exits & restores resolution as soon as user leaves the game.
-     * - When opened in-app without a launched game (`sessionGamePackage.isBlank()`), closes if user leaves Zayon app.
+     * - When opened in-app without a launched game (`sessionGamePackage.isBlank()`), closes if user leaves Nexora app.
      */
     private fun startSessionForegroundExitWatcher() {
         serviceScope.launch {
@@ -561,13 +561,13 @@ class ZayonFloatingService : Service() {
                             exitSessionAndStopService()
                         }
                     } else {
-                        // User returned directly to Zayon app after game entered foreground
+                        // User returned directly to Nexora app after game entered foreground
                         if (sessionGameSeenInForeground) {
                             exitSessionAndStopService()
                         }
                     }
                 } else {
-                    // Opened as in-app preview/config: if user leaves Zayon to home or another app, close overlay
+                    // Opened as in-app preview/config: if user leaves Nexora to home or another app, close overlay
                     val elapsed = System.currentTimeMillis() - sessionLaunchTimestampMs
                     if (fgPkg != packageName && elapsed > 1800L) {
                         exitSessionAndStopService()
@@ -644,7 +644,7 @@ class ZayonFloatingService : Service() {
         bottomToastPillView?.visibility = View.GONE
     }
 
-    private fun showBottomToastPill(message: String, dotColor: Int = 0xFFFF5FA2.toInt()) {
+    private fun showBottomToastPill(message: String, dotColor: Int = 0xFFB49AFF.toInt()) {
         val pill = bottomToastPillView ?: return
         pill.showMessage(message, dotColor)
         pill.visibility = View.VISIBLE
@@ -1334,7 +1334,7 @@ class ZayonFloatingService : Service() {
             if (result.startsWith("OK:")) {
                 val savedPath = result.removePrefix("OK:")
                 scanMediaFile(savedPath)
-                showBottomToastPill("Salvo na Galeria · ZAYON-Screenshot", dotColor = 0xFF34D399.toInt())
+                showBottomToastPill("Imagem salva na Galeria", dotColor = 0xFF34D399.toInt())
             } else {
                 showBottomToastPill("Falha na captura: ${result.take(36)}", dotColor = 0xFFFF4D6D.toInt())
             }
@@ -1373,7 +1373,7 @@ class ZayonFloatingService : Service() {
                 FloatingOverlayBus.update { it.copy(isRecordingScreen = false, recordingSeconds = 0) }
                 val finalPath = if (res.startsWith("SALVO:")) res.removePrefix("SALVO:") else savedPath
                 finalPath?.let { scanMediaFile(it) }
-                showBottomToastPill("Gravação salva · ZAYON-Records", dotColor = 0xFF34D399.toInt())
+                showBottomToastPill("Gravação salva na Galeria", dotColor = 0xFF34D399.toInt())
             }
         }
     }
@@ -2364,7 +2364,7 @@ class ZayonFloatingService : Service() {
     }
 
     private fun startForegroundWithType() {
-        val notification = buildNotification("Zayon HUD ativo")
+        val notification = buildNotification("Nexora HUD ativo")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -2379,8 +2379,8 @@ class ZayonFloatingService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(CHANNEL_ID, "Menu Flutuante Zayon", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Painel flutuante de sessão do Zayon Space"
+            val channel = NotificationChannel(CHANNEL_ID, "Menu Flutuante Nexora", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Painel flutuante de sessão do Nexora"
             }
             getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
         }
@@ -2391,7 +2391,7 @@ class ZayonFloatingService : Service() {
         val stopIntent = PendingIntent.getService(this, 1, Intent(this, ZayonFloatingService::class.java).apply { action = ACTION_STOP }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Zayon HUD ativo")
+            .setContentTitle("Nexora HUD ativo")
             .setContentText(contentText)
             .setOngoing(true)
             .setContentIntent(openIntent)

@@ -111,6 +111,10 @@ class PreferencesRepository(private val context: Context) {
         val FOCUS_CIRCLE_OPACITY = intPreferencesKey("focus_circle_opacity")
         val FOCUS_CIRCLE_X_PCT = floatPreferencesKey("focus_circle_x_pct")
         val FOCUS_CIRCLE_Y_PCT = floatPreferencesKey("focus_circle_y_pct")
+        val DRAG_CIRCLE_X_PCT = floatPreferencesKey("drag_circle_x_pct")
+        val DRAG_CIRCLE_Y_PCT = floatPreferencesKey("drag_circle_y_pct")
+        val STABLE_AIM_X_PCT = floatPreferencesKey("stable_aim_x_pct")
+        val STABLE_AIM_Y_PCT = floatPreferencesKey("stable_aim_y_pct")
     }
 
     val themeMode: Flow<ThemeMode> = context.zayonDataStore.data.map { prefs ->
@@ -178,6 +182,21 @@ class PreferencesRepository(private val context: Context) {
 
     val dragCircleOpacity: Flow<Int> = context.zayonDataStore.data.map { prefs ->
         (prefs[Keys.DRAG_CIRCLE_OPACITY] ?: 40).coerceIn(10, 100)
+    }
+
+    val dragCircleXPct: Flow<Float> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.DRAG_CIRCLE_X_PCT] ?: -1f
+    }
+
+    val dragCircleYPct: Flow<Float> = context.zayonDataStore.data.map { prefs ->
+        prefs[Keys.DRAG_CIRCLE_Y_PCT] ?: -1f
+    }
+
+    suspend fun setDragCirclePositionPct(xPct: Float, yPct: Float) {
+        context.zayonDataStore.edit {
+            it[Keys.DRAG_CIRCLE_X_PCT] = xPct.coerceIn(0.05f, 0.95f)
+            it[Keys.DRAG_CIRCLE_Y_PCT] = yPct.coerceIn(0.08f, 0.92f)
+        }
     }
 
     val touchAreaMode: Flow<TouchAreaMode> = context.zayonDataStore.data.map { prefs ->
@@ -616,13 +635,17 @@ class PreferencesRepository(private val context: Context) {
     val stableAimSizeDp: Flow<Int> = context.zayonDataStore.data.map { (it[Keys.STABLE_AIM_SIZE_DP] ?: 120).coerceIn(60, 220) }
     val stableAimOpacity: Flow<Int> = context.zayonDataStore.data.map { (it[Keys.STABLE_AIM_OPACITY] ?: 40).coerceIn(10, 100) }
     val stableAimDelayMs: Flow<Int> = context.zayonDataStore.data.map { (it[Keys.STABLE_AIM_DELAY_MS] ?: 0).coerceIn(0, 300) }
+    val stableAimXPct: Flow<Float> = context.zayonDataStore.data.map { (it[Keys.STABLE_AIM_X_PCT] ?: 0.50f).coerceIn(0.08f, 0.92f) }
+    val stableAimYPct: Flow<Float> = context.zayonDataStore.data.map { (it[Keys.STABLE_AIM_Y_PCT] ?: 0.50f).coerceIn(0.10f, 0.90f) }
 
     suspend fun setStableAimConfig(
         enabled: Boolean,
         percent: Int,
         circleSizeDp: Int,
         opacityPct: Int,
-        delayMs: Int
+        delayMs: Int,
+        xPct: Float? = null,
+        yPct: Float? = null
     ) {
         context.zayonDataStore.edit {
             it[Keys.STABLE_AIM_ENABLED] = enabled
@@ -630,6 +653,8 @@ class PreferencesRepository(private val context: Context) {
             it[Keys.STABLE_AIM_SIZE_DP] = circleSizeDp.coerceIn(60, 220)
             it[Keys.STABLE_AIM_OPACITY] = opacityPct.coerceIn(10, 100)
             it[Keys.STABLE_AIM_DELAY_MS] = delayMs.coerceIn(0, 300)
+            if (xPct != null) it[Keys.STABLE_AIM_X_PCT] = xPct.coerceIn(0.08f, 0.92f)
+            if (yPct != null) it[Keys.STABLE_AIM_Y_PCT] = yPct.coerceIn(0.10f, 0.90f)
         }
     }
 

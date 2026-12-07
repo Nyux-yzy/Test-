@@ -86,6 +86,7 @@ class FloatingModMenuViewBuilder(
     private val onCloseDragAdjustPanel: () -> Unit,
     private val onConfirmDragAdjustPanel: () -> Unit,
     private val onOpenDragMotorSettings: () -> Unit,
+    private val onToggleDragEnabled: (Boolean) -> Unit = {},
     private val onApplyShizukuSensi: () -> Unit,
     private val onResetShizukuSensi: () -> Unit,
     private val onSelectReducedGraphics: (Float) -> Unit,
@@ -1879,6 +1880,7 @@ class FloatingModMenuViewBuilder(
     }
 
     fun createDragAdjustPanel(
+        initialEnabled: Boolean,
         initialDragPercent: Int,
         initialSizeDp: Int,
         initialOpacity: Int
@@ -1888,10 +1890,12 @@ class FloatingModMenuViewBuilder(
             spaceFont = spaceFont,
             monoFont = monoFont,
             bodyFont = bodyFont,
+            initialEnabled = initialEnabled,
             initialDragPercent = initialDragPercent,
             initialCircleSizeDp = initialSizeDp,
             initialOpacityPercent = initialOpacity,
             onPanelDrag = onDragPanelMove,
+            onToggleEnabled = onToggleDragEnabled,
             onDragPercentChanged = { pct ->
                 val cur = FloatingOverlayBus.state.value
                 onChangeDragCircleConfig(pct, cur.dragCircleSizeDp, cur.dragCircleOpacity)
@@ -1914,6 +1918,7 @@ class FloatingModMenuViewBuilder(
 
     fun syncDragPanel(state: FloatingOverlayState) {
         dragPanelController?.sync(
+            dragEnabled = state.dragBoostEnabled,
             dragPercent = state.dragPercent,
             circleSizeDp = state.dragCircleSizeDp,
             opacityPercent = state.dragCircleOpacity,

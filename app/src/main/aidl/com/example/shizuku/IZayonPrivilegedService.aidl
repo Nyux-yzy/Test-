@@ -28,4 +28,6 @@ interface IZayonPrivilegedService {
     String applyGraphicsConsole(String packageName, int fpsLimit, float downscaleFactor, int gameModeCode, boolean msaa4x, float colorSaturation, String colorMode) = 24;
     String applyTouchProfile(float sensiX, float sensiY, boolean sensiEnabled, boolean acceleration, boolean dragEnabled, float dragIntensity, boolean touchBoost) = 25;
     String applyFullGraphicsProfile(String packageName, int fpsLimit, float downscaleFactor, int gameModeCode, boolean msaa4x, float colorSaturation, String colorMode, float textureLodBias, String driverMode, boolean disableVsync) = 26;
+    String injectDragSwipeHold(float startX, float startY, float endX, float endY, int moveDurationMs, int holdDurationMs, int initialDelayMs) = 27;
+    String setStableAimTuning(boolean enabled, int stablePercent) = 28;
 }

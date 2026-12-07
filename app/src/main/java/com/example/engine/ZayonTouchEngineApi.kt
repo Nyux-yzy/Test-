@@ -25,7 +25,9 @@ data class ScaledSwipeResult(
     val startY: Float,
     val endX: Float,
     val endY: Float,
-    val durationMs: Int
+    val durationMs: Int,
+    val holdDurationMs: Int = 0,
+    val initialDelayMs: Int = 0
 )
 
 /**
@@ -102,13 +104,16 @@ object ZayonTouchEngineApi {
         density: Float,
         sensiEnabled: Boolean = true,
         sensiAcceleration: Boolean = true,
-        velocityPxPerSec: Float = 0f
+        velocityPxPerSec: Float = 0f,
+        stableAimEnabled: Boolean = false,
+        stableAimPercent: Int = 50,
+        stableAimDelayMs: Int = 0
     ): ScaledSwipeResult {
         val clampedX = Math.max(0.5f, Math.min(20.0f, sensiX))
         val clampedY = Math.max(0.5f, Math.min(20.0f, sensiY))
         val isUpward = rawDy < 0f
         val dragMult = if (dragBoostEnabled && dragPercent > 0 && isUpward) {
-            1.0f + (dragPercent.coerceIn(0, 100) / 100f) * 1.45f
+            1.0f + (dragPercent.coerceIn(0, 100) / 100f) * 0.85f
         } else {
             1.0f
         }
@@ -116,12 +121,12 @@ object ZayonTouchEngineApi {
         val scaleX = when {
             !sensiEnabled -> 1.0f
             clampedX < 1.0f -> clampedX
-            else -> 1.0f + (clampedX - 1.0f) * 1.15f
+            else -> 1.0f + (clampedX - 1.0f) * 0.95f
         }
         val scaleY = when {
             !sensiEnabled -> 1.0f
             clampedY < 1.0f -> clampedY
-            else -> 1.0f + (clampedY - 1.0f) * 1.15f
+            else -> 1.0f + (clampedY - 1.0f) * 0.85f
         }
 
         val velocityDpPerSec = if (velocityPxPerSec > 0f && density > 0f) {
@@ -130,15 +135,31 @@ object ZayonTouchEngineApi {
             0f
         }
         val accelMult = if (sensiEnabled && sensiAcceleration && velocityDpPerSec > 280f) {
-            1.0f + (((velocityDpPerSec - 280f) / 1800f).coerceIn(0f, 1f) * 0.85f)
+            1.0f + (((velocityDpPerSec - 280f) / 1800f).coerceIn(0f, 1f) * 0.70f)
         } else {
             1.0f
         }
 
-        val effectiveDx = rawDx * scaleX * accelMult
-        val effectiveDy = rawDy * scaleY * accelMult * dragMult
+        var stabilizedDx = rawDx
+        var stabilizedDy = rawDy
+        val stableFrac = if (stableAimEnabled && stableAimPercent > 0) {
+            (stableAimPercent.coerceIn(0, 100) / 100f)
+        } else {
+            0f
+        }
+        if (stableFrac > 0f) {
+            // Suppress cross-axis micro-shake & jitter so aim tracks steadily without wobble
+            if (abs(rawDy) > abs(rawDx) * 1.15f) {
+                stabilizedDx *= (1f - 0.65f * stableFrac)
+            } else if (abs(rawDx) > abs(rawDy) * 1.15f) {
+                stabilizedDy *= (1f - 0.55f * stableFrac)
+            }
+        }
 
-        val minDist = 10f * density
+        val effectiveDx = stabilizedDx * scaleX * accelMult
+        val effectiveDy = stabilizedDy * scaleY * accelMult * dragMult * (1f - 0.18f * stableFrac)
+
+        val minDist = (10f + stableFrac * 4f) * density
         val mag = hypot(effectiveDx, effectiveDy)
         val finalDx = if (mag < minDist && abs(rawDx) + abs(rawDy) < 3f * density) 0f else effectiveDx
         val finalDy = if (mag < minDist && abs(rawDx) + abs(rawDy) < 3f * density) 0f else effectiveDy
@@ -147,25 +168,30 @@ object ZayonTouchEngineApi {
         val endY = (startY + finalDy).coerceIn(10f, (screenHeightPx - 10f).coerceAtLeast(10f))
 
         val distDp = (hypot(endX - startX, endY - startY) / density).coerceIn(8f, 420f)
-        val durationMs = (68f + distDp * 0.38f).roundToInt().coerceIn(68, 210)
+        val baseDurationMs = (65f + distDp * 0.36f).roundToInt().coerceIn(65, 200)
+        val stableSmoothAdd = (stableFrac * 24f).roundToInt()
 
         return ScaledSwipeResult(
             startX = startX,
             startY = startY,
             endX = endX,
             endY = endY,
-            durationMs = durationMs
+            durationMs = (baseDurationMs + stableSmoothAdd).coerceIn(65, 230),
+            holdDurationMs = if (stableFrac > 0f) (25 + (stableFrac * 45f).roundToInt()) else 0,
+            initialDelayMs = if (stableAimEnabled) stableAimDelayMs.coerceIn(0, 300) else 0
         )
     }
 
     suspend fun dispatchScaledSwipe(swipe: ScaledSwipeResult): Boolean {
         if (ShizukuBridge.status.value.isReady) {
-            val ok = ShizukuBridge.injectDragSwipe(
+            val ok = ShizukuBridge.injectDragSwipeHold(
                 startX = swipe.startX,
                 startY = swipe.startY,
                 endX = swipe.endX,
                 endY = swipe.endY,
-                durationMs = swipe.durationMs
+                moveDurationMs = swipe.durationMs,
+                holdDurationMs = swipe.holdDurationMs,
+                initialDelayMs = swipe.initialDelayMs
             )
             if (ok) return true
         }
@@ -176,12 +202,14 @@ object ZayonTouchEngineApi {
                 startY = swipe.startY,
                 endX = swipe.endX,
                 endY = swipe.endY,
-                durationMs = swipe.durationMs.toLong()
+                durationMs = swipe.durationMs.toLong(),
+                holdDurationMs = swipe.holdDurationMs.toLong(),
+                initialDelayMs = swipe.initialDelayMs.toLong()
             ) {
                 if (!done.isCompleted) done.complete(true)
             }
             if (!accepted) return false
-            return withTimeoutOrNull(650L) { done.await() } ?: false
+            return withTimeoutOrNull(950L) { done.await() } ?: false
         }
         return false
     }

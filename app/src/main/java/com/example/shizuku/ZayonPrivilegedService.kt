@@ -109,6 +109,23 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         durationMs: Int
     ): String {
         val safeDuration = durationMs.coerceIn(70, 420)
+        val moveDur = (safeDuration * 0.78f).roundToInt().coerceIn(55, 280)
+        val holdDur = (safeDuration - moveDur).coerceIn(25, 140)
+        return injectDragSwipeHold(startX, startY, endX, endY, moveDur, holdDur, 0)
+    }
+
+    override fun injectDragSwipeHold(
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        moveDurationMs: Int,
+        holdDurationMs: Int,
+        initialDelayMs: Int
+    ): String {
+        val safeMove = moveDurationMs.coerceIn(50, 320)
+        val safeHold = holdDurationMs.coerceIn(0, 350)
+        val safeDelay = initialDelayMs.coerceIn(0, 300)
         val downTime = SystemClock.uptimeMillis()
         val downOk = injectTouchMotionEvent(downTime, downTime, MotionEvent.ACTION_DOWN, startX, startY)
         if (!downOk) {
@@ -120,27 +137,71 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
                     startY.roundToInt().toString(),
                     endX.roundToInt().toString(),
                     endY.roundToInt().toString(),
-                    safeDuration.toString()
+                    (safeMove + safeHold).coerceIn(70, 500).toString()
                 )
             )
             return "SHELL:$out"
         }
 
-        val steps = 14
-        val moveDuration = (safeDuration * 0.85f).roundToInt().coerceAtLeast(56)
-        val stepDelayMs = (moveDuration / steps).coerceAtLeast(4).toLong()
+        // Optional initial stabilization hold at touch-down point so shot #1 registers before climb
+        if (safeDelay > 0) {
+            var remainingDelay = safeDelay
+            while (remainingDelay > 0) {
+                val chunk = remainingDelay.coerceAtMost(45)
+                SystemClock.sleep(chunk.toLong())
+                remainingDelay -= chunk
+                if (remainingDelay > 0) {
+                    injectTouchMotionEvent(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, startX, startY)
+                }
+            }
+        }
+
+        // Smooth ease-out-cubic climb so crosshair raises fast cleanly onto head level without snapping past
+        val steps = 16
+        val stepDelayMs = (safeMove / steps).coerceAtLeast(3).toLong()
         for (i in 1..steps) {
             SystemClock.sleep(stepDelayMs)
             val t = i.toFloat() / steps.toFloat()
-            val eased = 1f - (1f - t) * (1f - t)
-            val curX = startX + (endX - startX) * t
-            val curY = startY + (endY - startY) * eased
+            val inv = 1f - t
+            val easedY = 1f - inv * inv * inv
+            val easedX = 1f - inv * inv
+            val curX = startX + (endX - startX) * easedX
+            val curY = startY + (endY - startY) * easedY
             injectTouchMotionEvent(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, curX, curY)
         }
-        val holdMs = (safeDuration - moveDuration).coerceIn(10, 45).toLong()
-        SystemClock.sleep(holdMs)
+
+        // Hold steadily at apex so weapon burst fires accurately at head level before release
+        if (safeHold > 0) {
+            var remainingHold = safeHold
+            while (remainingHold > 0) {
+                val chunk = remainingHold.coerceAtMost(40)
+                SystemClock.sleep(chunk.toLong())
+                remainingHold -= chunk
+                injectTouchMotionEvent(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, endX, endY)
+            }
+        }
+
         injectTouchMotionEvent(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, endX, endY)
         return "OK"
+    }
+
+    override fun setStableAimTuning(enabled: Boolean, stablePercent: Int): String {
+        val safePct = stablePercent.coerceIn(0, 100)
+        val frac = safePct / 100f
+        return if (enabled && safePct > 0) {
+            val slop = (4f + frac * 6f).roundToInt().coerceIn(4, 10)
+            val minDur = (4f + frac * 8f).roundToInt().coerceIn(4, 12)
+            execCommand(listOf("settings", "put", "system", "touch_slop", slop.toString()))
+            execCommand(listOf("setprop", "view.touch_slop", slop.toString()))
+            execCommand(listOf("setprop", "debug.input.touch_resampling", "1"))
+            execCommand(listOf("setprop", "ro.min_pointer_dur", minDur.toString()))
+            "Stable Aim ${safePct}% ativo (slop=$slop)"
+        } else {
+            execCommand(listOf("settings", "put", "system", "touch_slop", "4"))
+            execCommand(listOf("setprop", "view.touch_slop", "4"))
+            execCommand(listOf("setprop", "ro.min_pointer_dur", "4"))
+            "Stable Aim desativado"
+        }
     }
 
     private fun injectTouchMotionEvent(

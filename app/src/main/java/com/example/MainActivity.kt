@@ -117,6 +117,10 @@ class MainActivity : ComponentActivity() {
             val stableSize = prefs.stableAimSizeDp.first()
             val stableOpacity = prefs.stableAimOpacity.first()
             val stableDelay = prefs.stableAimDelayMs.first()
+            val stableXPct = prefs.stableAimXPct.first()
+            val stableYPct = prefs.stableAimYPct.first()
+            val dragXPct = prefs.dragCircleXPct.first()
+            val dragYPct = prefs.dragCircleYPct.first()
             val sensiOn = prefs.sensiEnabled.first()
             val sensiAccel = prefs.sensiAcceleration.first()
             val focusSize = prefs.focusCircleSizeDp.first()
@@ -164,7 +168,11 @@ class MainActivity : ComponentActivity() {
                     stableAimPercent = stablePct,
                     stableAimCircleSizeDp = stableSize,
                     stableAimOpacity = stableOpacity,
-                    stableAimDelayMs = stableDelay
+                    stableAimDelayMs = stableDelay,
+                    stableAimXPercent = stableXPct,
+                    stableAimYPercent = stableYPct,
+                    dragCircleXPercent = dragXPct,
+                    dragCircleYPercent = dragYPct
                 )
             }
 

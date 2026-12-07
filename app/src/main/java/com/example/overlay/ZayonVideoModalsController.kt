@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
@@ -236,10 +237,20 @@ class ZayonMacroTargetView(
 }
 
 /**
- * Centered Stable Aim translucent stabilization reticle overlay.
+ * Interactive Stable Aim stabilization zone overlay.
+ * - In edit mode (`isEditMode = true`): draggable to position over the aim / crosshair zone.
+ * - In gameplay (`isAssistEnabled = true`): short taps pass through via injectTap;
+ *   drags apply real-time micro-jitter damping, cross-axis stabilization, and initial delay.
  */
-class ZayonStableAimOverlayView(context: Context) : View(context) {
+@SuppressLint("ClickableViewAccessibility")
+class ZayonStableAimOverlayView(
+    context: Context,
+    private val onDragCircle: (dx: Int, dy: Int) -> Unit = { _, _ -> },
+    private val onTriggerTap: (x: Float, y: Float) -> Unit = { _, _ -> },
+    private val onTriggerStabilizedSwipe: (startX: Float, startY: Float, dx: Float, dy: Float, velocityPxPerSec: Float) -> Unit = { _, _, _, _, _ -> }
+) : View(context) {
     private val density = context.resources.displayMetrics.density
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
     var opacityPercent: Int = 55
         set(value) {
@@ -251,7 +262,18 @@ class ZayonStableAimOverlayView(context: Context) : View(context) {
             field = value.coerceIn(0, 100)
             invalidate()
         }
+    var isEditMode: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+    var isAssistEnabled: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
 
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.6f * density
@@ -266,6 +288,139 @@ class ZayonStableAimOverlayView(context: Context) : View(context) {
         style = Paint.Style.FILL
         color = MOD_PINK
     }
+    private val pulsePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = MOD_CYAN
+    }
+
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var lastRawX = 0f
+    private var lastRawY = 0f
+    private var downTimeMs = 0L
+    private var moved = false
+    private var triggered = false
+    private var pulseStartMs = 0L
+    private var velocityTracker: VelocityTracker? = null
+
+    init {
+        setOnTouchListener { _, event ->
+            if (isEditMode) {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downRawX = event.rawX
+                        downRawY = event.rawY
+                        lastRawX = event.rawX
+                        lastRawY = event.rawY
+                        moved = false
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (!moved && hypot(event.rawX - downRawX, event.rawY - downRawY) > touchSlop) {
+                            moved = true
+                            lastRawX = event.rawX
+                            lastRawY = event.rawY
+                        }
+                        if (moved) {
+                            val dx = (event.rawX - lastRawX).roundToInt()
+                            val dy = (event.rawY - lastRawY).roundToInt()
+                            if (dx != 0 || dy != 0) {
+                                lastRawX += dx
+                                lastRawY += dy
+                                onDragCircle(dx, dy)
+                            }
+                        }
+                        true
+                    }
+                    else -> true
+                }
+            } else if (isAssistEnabled && stablePercent > 0) {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        val cx = width / 2f
+                        val cy = height / 2f
+                        val hitR = (min(width, height) / 2f) + 4f * density
+                        if (hypot(event.x - cx, event.y - cy) > hitR) {
+                            return@setOnTouchListener false
+                        }
+                        downRawX = event.rawX
+                        downRawY = event.rawY
+                        lastRawX = event.rawX
+                        lastRawY = event.rawY
+                        downTimeMs = System.currentTimeMillis()
+                        moved = false
+                        triggered = false
+                        velocityTracker?.recycle()
+                        velocityTracker = VelocityTracker.obtain().apply {
+                            val copy = MotionEvent.obtain(event)
+                            copy.setLocation(event.rawX, event.rawY)
+                            addMovement(copy)
+                            copy.recycle()
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        lastRawX = event.rawX
+                        lastRawY = event.rawY
+                        velocityTracker?.let { vt ->
+                            val copy = MotionEvent.obtain(event)
+                            copy.setLocation(event.rawX, event.rawY)
+                            vt.addMovement(copy)
+                            copy.recycle()
+                        }
+                        val dx = event.rawX - downRawX
+                        val dy = event.rawY - downRawY
+                        val dist = hypot(dx, dy)
+                        if (dist >= 5f * density) {
+                            moved = true
+                            if (!triggered && dist >= 10f * density) {
+                                triggered = true
+                                val elapsed = (System.currentTimeMillis() - downTimeMs).coerceAtLeast(1L)
+                                var speedPx = dist / (elapsed / 1000f)
+                                velocityTracker?.let { vt ->
+                                    vt.computeCurrentVelocity(1000)
+                                    val vtSpeed = hypot(vt.xVelocity, vt.yVelocity)
+                                    if (vtSpeed > speedPx) speedPx = vtSpeed
+                                }
+                                pulseStartMs = System.currentTimeMillis()
+                                invalidate()
+                                onTriggerStabilizedSwipe(downRawX, downRawY, dx, dy, speedPx)
+                            }
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        val elapsed = (System.currentTimeMillis() - downTimeMs).coerceAtLeast(1L)
+                        val dx = event.rawX - downRawX
+                        val dy = event.rawY - downRawY
+                        val dist = hypot(dx, dy)
+                        var speedPx = dist / (elapsed / 1000f)
+                        velocityTracker?.let { vt ->
+                            vt.computeCurrentVelocity(1000)
+                            val vtSpeed = hypot(vt.xVelocity, vt.yVelocity)
+                            if (vtSpeed > speedPx) speedPx = vtSpeed
+                            vt.recycle()
+                        }
+                        velocityTracker = null
+
+                        if (event.actionMasked == MotionEvent.ACTION_UP && !triggered) {
+                            if (!moved && dist < 5f * density && elapsed < 150L) {
+                                onTriggerTap(downRawX, downRawY)
+                            } else if (dist >= 4f * density) {
+                                pulseStartMs = System.currentTimeMillis()
+                                invalidate()
+                                onTriggerStabilizedSwipe(downRawX, downRawY, dx, dy, speedPx)
+                            }
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            } else {
+                false
+            }
+        }
+    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -278,8 +433,14 @@ class ZayonStableAimOverlayView(context: Context) : View(context) {
         val r = (min(w, h) / 2f) - 3f * density
         if (r <= 4f) return
 
+        fillPaint.color = if (isEditMode) MOD_CYAN else MOD_PINK
+        fillPaint.alpha = (alphaInt * (if (isEditMode) 0.16f else 0.08f)).roundToInt().coerceIn(6, 65)
+        canvas.drawCircle(cx, cy, r, fillPaint)
+
+        ringPaint.color = if (isEditMode) MOD_CYAN else MOD_PINK
+        ringPaint.strokeWidth = (if (isEditMode) 2.1f else 1.6f) * density
         ringPaint.alpha = alphaInt
-        innerPaint.alpha = (alphaInt * 0.75f).roundToInt()
+        innerPaint.alpha = (alphaInt * 0.78f).roundToInt()
         dotPaint.alpha = alphaInt
 
         canvas.drawCircle(cx, cy, r, ringPaint)
@@ -288,7 +449,20 @@ class ZayonStableAimOverlayView(context: Context) : View(context) {
         canvas.drawLine(cx + r * 0.1f, cy, cx + r * 0.3f, cy, ringPaint)
         canvas.drawLine(cx, cy - r * 0.3f, cx, cy - r * 0.1f, ringPaint)
         canvas.drawLine(cx, cy + r * 0.1f, cx, cy + r * 0.3f, ringPaint)
-        canvas.drawCircle(cx, cy, 2.1f * density, dotPaint)
+        canvas.drawCircle(cx, cy, 2.2f * density, dotPaint)
+
+        if (pulseStartMs > 0L) {
+            val elapsed = System.currentTimeMillis() - pulseStartMs
+            if (elapsed in 0..200L) {
+                val p = 1f - (elapsed / 200f)
+                pulsePaint.strokeWidth = 2.8f * density
+                pulsePaint.alpha = (p * 230f).roundToInt().coerceIn(0, 255)
+                canvas.drawCircle(cx, cy, r * (0.82f + 0.16f * (1f - p)), pulsePaint)
+                postInvalidateOnAnimation()
+            } else {
+                pulseStartMs = 0L
+            }
+        }
     }
 }
 
@@ -753,9 +927,18 @@ class ZayonStableAimPanelController(
     private val opTv: TextView,
     private val opSlider: ZayonDragStepperSlider,
     private val delayTv: TextView,
-    private val delaySlider: ZayonDragStepperSlider
+    private val delaySlider: ZayonDragStepperSlider,
+    private val motorStatusTv: TextView
 ) {
-    fun sync(enabled: Boolean, pct: Int, sizeDp: Int, opPct: Int, delayMs: Int) {
+    fun sync(
+        enabled: Boolean,
+        pct: Int,
+        sizeDp: Int,
+        opPct: Int,
+        delayMs: Int,
+        shizukuReady: Boolean = false,
+        accessibilityReady: Boolean = false
+    ) {
         val density = rootView.resources.displayMetrics.density
         enableBtn.text = if (enabled) "ATIVO" else "OFF"
         enableBtn.setTextColor(if (enabled) MOD_PINK_GLOW else MOD_MUTED)
@@ -768,6 +951,24 @@ class ZayonStableAimPanelController(
         opSlider.currentValue = opPct.coerceIn(10, 100)
         delayTv.text = "${delayMs}ms"
         delaySlider.currentValue = delayMs.coerceIn(0, 300)
+
+        when {
+            shizukuReady -> {
+                motorStatusTv.text = "✓ Shizuku ativo • Estabiliza mira + Drag"
+                motorStatusTv.setTextColor(MOD_GREEN)
+                motorStatusTv.isClickable = false
+            }
+            accessibilityReady -> {
+                motorStatusTv.text = "✓ Acessibilidade ativa • Estabiliza mira + Drag"
+                motorStatusTv.setTextColor(MOD_GREEN)
+                motorStatusTv.isClickable = false
+            }
+            else -> {
+                motorStatusTv.text = "⚠ Ativar Acessibilidade ou Shizuku para estabilizar"
+                motorStatusTv.setTextColor(0xFFFBBF24.toInt())
+                motorStatusTv.isClickable = true
+            }
+        }
     }
 }
 
@@ -783,7 +984,8 @@ fun buildZayonStableAimPanel(
     initialDelayMs: Int,
     onPanelDrag: (dx: Int, dy: Int) -> Unit,
     onConfigChanged: (enabled: Boolean, pct: Int, sizeDp: Int, opacityPct: Int, delayMs: Int) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onOpenMotorSettings: () -> Unit = {}
 ): ZayonStableAimPanelController {
     val density = context.resources.displayMetrics.density
     fun dp(v: Int): Int = (v * density).roundToInt()
@@ -847,8 +1049,30 @@ fun buildZayonStableAimPanel(
         onConfigChanged(curEnabled, curPct, curSize, curOp, curDelay)
     }
 
+    val motorStatusTv = TextView(context).apply {
+        text = "⚠ Ativar Acessibilidade ou Shizuku para estabilizar"
+        setTextColor(0xFFFBBF24.toInt())
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+        typeface = bodyFont ?: Typeface.DEFAULT_BOLD
+        setTypeface(typeface, Typeface.BOLD)
+        setPadding(0, dp(3), 0, dp(2))
+        setOnClickListener { onOpenMotorSettings() }
+    }
+    col.addView(motorStatusTv)
+
+    val hintTv = TextView(context).apply {
+        text = "Arraste o círculo para posicionar na mira"
+        setTextColor(MOD_MUTED)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+        typeface = bodyFont ?: Typeface.DEFAULT
+        setPadding(0, dp(2), 0, 0)
+    }
+    col.addView(hintTv)
+
     root.addView(col)
-    return ZayonStableAimPanelController(root, enableBtn, pctTv, pctSlider, sizeTv, sizeSlider, opTv, opSlider, delayTv, delaySlider).also {
+    return ZayonStableAimPanelController(
+        root, enableBtn, pctTv, pctSlider, sizeTv, sizeSlider, opTv, opSlider, delayTv, delaySlider, motorStatusTv
+    ).also {
         it.sync(curEnabled, curPct, curSize, curOp, curDelay)
     }
 }

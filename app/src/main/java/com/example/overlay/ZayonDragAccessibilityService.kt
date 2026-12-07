@@ -32,18 +32,107 @@ class ZayonDragAccessibilityService : AccessibilityService() {
             endX: Float,
             endY: Float,
             durationMs: Long,
+            holdDurationMs: Long = 0L,
+            initialDelayMs: Long = 0L,
             onFinished: (() -> Unit)? = null
         ): Boolean {
             val service = activeInstance ?: return false
-            val safeDuration = durationMs.coerceIn(70L, 420L)
-            val path = Path().apply {
+            val safeMoveDuration = durationMs.coerceIn(40L, 420L)
+            val safeHold = holdDurationMs.coerceIn(0L, 350L)
+            val safeInitialDelay = initialDelayMs.coerceIn(0L, 300L)
+
+            val climbPath = Path().apply {
                 moveTo(startX, startY)
-                // Quadratic curve accelerates upward first (capa flick) and eases at the top
-                val ctrlX = startX + (endX - startX) * 0.38f
-                val ctrlY = startY + (endY - startY) * 0.74f
+                val ctrlX = startX + (endX - startX) * 0.35f
+                val ctrlY = startY + (endY - startY) * 0.78f
                 quadTo(ctrlX, ctrlY, endX, endY)
             }
-            val stroke = GestureDescription.StrokeDescription(path, 0L, safeDuration)
+
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+                (safeHold >= 20L || safeInitialDelay >= 20L)
+            ) {
+                val hasDelay = safeInitialDelay >= 20L
+                val hasHold = safeHold >= 20L
+
+                fun dispatchHoldAtApex(prevStroke: GestureDescription.StrokeDescription) {
+                    val holdPath = Path().apply {
+                        moveTo(endX, endY)
+                        lineTo(endX, endY - 0.5f)
+                    }
+                    val holdStroke = prevStroke.continueStroke(holdPath, 0L, safeHold, false)
+                    val holdGesture = GestureDescription.Builder().addStroke(holdStroke).build()
+                    val ok = runCatching {
+                        service.dispatchGesture(
+                            holdGesture,
+                            object : GestureResultCallback() {
+                                override fun onCompleted(gestureDescription: GestureDescription?) {
+                                    onFinished?.invoke()
+                                }
+                                override fun onCancelled(gestureDescription: GestureDescription?) {
+                                    onFinished?.invoke()
+                                }
+                            },
+                            null
+                        )
+                    }.getOrDefault(false)
+                    if (!ok) onFinished?.invoke()
+                }
+
+                fun dispatchClimb(delayStroke: GestureDescription.StrokeDescription?) {
+                    val climbStroke = if (delayStroke != null) {
+                        delayStroke.continueStroke(climbPath, 0L, safeMoveDuration, hasHold)
+                    } else {
+                        GestureDescription.StrokeDescription(climbPath, 0L, safeMoveDuration, hasHold)
+                    }
+                    val climbGesture = GestureDescription.Builder().addStroke(climbStroke).build()
+                    val ok = runCatching {
+                        service.dispatchGesture(
+                            climbGesture,
+                            object : GestureResultCallback() {
+                                override fun onCompleted(gestureDescription: GestureDescription?) {
+                                    if (hasHold) dispatchHoldAtApex(climbStroke) else onFinished?.invoke()
+                                }
+                                override fun onCancelled(gestureDescription: GestureDescription?) {
+                                    onFinished?.invoke()
+                                }
+                            },
+                            null
+                        )
+                    }.getOrDefault(false)
+                    if (!ok) onFinished?.invoke()
+                }
+
+                if (hasDelay) {
+                    val delayPath = Path().apply {
+                        moveTo(startX, startY)
+                        lineTo(startX, startY + 0.5f)
+                    }
+                    val delayStroke = GestureDescription.StrokeDescription(delayPath, 0L, safeInitialDelay, true)
+                    val delayGesture = GestureDescription.Builder().addStroke(delayStroke).build()
+                    val ok = runCatching {
+                        service.dispatchGesture(
+                            delayGesture,
+                            object : GestureResultCallback() {
+                                override fun onCompleted(gestureDescription: GestureDescription?) {
+                                    dispatchClimb(delayStroke)
+                                }
+                                override fun onCancelled(gestureDescription: GestureDescription?) {
+                                    onFinished?.invoke()
+                                }
+                            },
+                            null
+                        )
+                    }.getOrDefault(false)
+                    if (!ok) onFinished?.invoke()
+                    return ok
+                } else {
+                    dispatchClimb(null)
+                    return true
+                }
+            }
+
+            val totalDuration = (safeMoveDuration + safeHold).coerceIn(40L, 620L)
+            val stroke = GestureDescription.StrokeDescription(climbPath, 0L, totalDuration)
             val gesture = GestureDescription.Builder()
                 .addStroke(stroke)
                 .build()

@@ -421,6 +421,35 @@ object ShizukuBridge {
         }.getOrDefault(false)
     }
 
+    suspend fun injectDragSwipeHold(
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        moveDurationMs: Int,
+        holdDurationMs: Int,
+        initialDelayMs: Int = 0
+    ): Boolean = withContext(Dispatchers.IO) {
+        val service = privilegedService ?: run {
+            bindIfAuthorized()
+            return@withContext false
+        }
+        runCatching {
+            val res = service.injectDragSwipeHold(
+                startX, startY, endX, endY,
+                moveDurationMs, holdDurationMs, initialDelayMs
+            )
+            res == "OK" || res.startsWith("SHELL:")
+        }.getOrDefault(false)
+    }
+
+    suspend fun setStableAimTuning(enabled: Boolean, stablePercent: Int): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext "Shizuku-Next desconectado"
+        runCatching {
+            service.setStableAimTuning(enabled, stablePercent)
+        }.getOrElse { "Erro: ${it.message}" }
+    }
+
     suspend fun getDisplayOverrideStatus(): String? = withContext(Dispatchers.IO) {
         val service = ensureServiceBound() ?: return@withContext null
         runCatching { service.displayOverrideStatus }.getOrNull()

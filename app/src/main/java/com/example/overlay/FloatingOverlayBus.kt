@@ -36,6 +36,8 @@ data class FloatingOverlayState(
     val dragCircleOpacity: Int = 40,
     val dragCirclePosX: Int = Int.MIN_VALUE,
     val dragCirclePosY: Int = Int.MIN_VALUE,
+    val dragCircleXPercent: Float = -1f,
+    val dragCircleYPercent: Float = -1f,
     val touchAreaMode: TouchAreaMode = TouchAreaMode.FULL_SCREEN,
     val touchZoneApiEnabled: Boolean = false,
     val showTouchZoneBorder: Boolean = true,
@@ -81,6 +83,8 @@ data class FloatingOverlayState(
     val stableAimCircleSizeDp: Int = 120,
     val stableAimOpacity: Int = 40,
     val stableAimDelayMs: Int = 0,
+    val stableAimXPercent: Float = 0.50f,
+    val stableAimYPercent: Float = 0.50f,
     val sessionHzOverride: Int = 0,
     val isRecordingScreen: Boolean = false,
     val recordingSeconds: Int = 0

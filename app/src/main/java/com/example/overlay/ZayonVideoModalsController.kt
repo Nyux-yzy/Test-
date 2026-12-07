@@ -19,12 +19,12 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private const val MOD_BG = 0xF0080D16.toInt()
-private const val MOD_CARD = 0xFF101622.toInt()
-private const val MOD_PINK = 0xFFFF5FA2.toInt()
-private const val MOD_PINK_GLOW = 0xFFF472B6.toInt()
-private const val MOD_PINK_BORDER = 0xFF9C3665.toInt()
-private const val MOD_CYAN = 0xFF38BDF8.toInt()
+private const val MOD_BG = 0xF00A0A14.toInt()
+private const val MOD_CARD = 0xFF151827.toInt()
+private const val MOD_PINK = 0xFFB49AFF.toInt()
+private const val MOD_PINK_GLOW = 0xFFD0C3FF.toInt()
+private const val MOD_PINK_BORDER = 0xFF6D5CC4.toInt()
+private const val MOD_CYAN = 0xFF5EEAD4.toInt()
 private const val MOD_GREEN = 0xFF34D399.toInt()
 private const val MOD_TEXT = 0xFFF8FAFC.toInt()
 private const val MOD_MUTED = 0xFF94A3B8.toInt()
@@ -123,7 +123,7 @@ class ZayonMacroTriggerView(
         val cy = h / 2f
         val r = (min(w, h) / 2f) - 2.5f * density
 
-        bgPaint.color = if (isPositioningMode) 0xFF3A1328.toInt() else 0xFF0A0F1A.toInt()
+        bgPaint.color = if (isPositioningMode) 0xFF2A2345.toInt() else 0xFF11121D.toInt()
         bgPaint.alpha = (alphaInt * 0.85f).roundToInt()
         canvas.drawCircle(cx, cy, r, bgPaint)
 
@@ -515,7 +515,7 @@ class ZayonBottomToastPillView(
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 20f * density
-            setColor(0xEE0A0F1A.toInt())
+            setColor(0xEE11121D.toInt())
             setStroke(dp(1), MOD_PINK_BORDER)
         }
 
@@ -572,7 +572,7 @@ class ZayonOverlayAjustesController(
         vibrationBtn.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 8f * rootView.resources.displayMetrics.density
-            setColor(if (vibration) 0xFF3A1328.toInt() else MOD_CARD)
+            setColor(if (vibration) 0xFF2A2345.toInt() else MOD_CARD)
             setStroke((1f * rootView.resources.displayMetrics.density).roundToInt().coerceAtLeast(1), if (vibration) MOD_PINK else MOD_PINK_BORDER)
         }
     }
@@ -704,7 +704,7 @@ class ZayonMacroPanelController(
         val density = rootView.resources.displayMetrics.density
         enableBtn.text = if (enabled) "ATIVO" else "OFF"
         enableBtn.setTextColor(if (enabled) MOD_PINK_GLOW else MOD_MUTED)
-        enableBtn.background = roundedBg(density, if (enabled) 0xFF3A1328.toInt() else MOD_CARD, if (enabled) MOD_PINK else MOD_PINK_BORDER, 8f)
+        enableBtn.background = roundedBg(density, if (enabled) 0xFF2A2345.toInt() else MOD_CARD, if (enabled) MOD_PINK else MOD_PINK_BORDER, 8f)
 
         sizeTv.text = "${sizeDp}dp"
         sizeSlider.currentValue = sizeDp.coerceIn(36, 96)
@@ -713,10 +713,10 @@ class ZayonMacroPanelController(
 
         trigger2Btn.text = if (trigger2Enabled) "✓ Gatilho 2 Ativo" else "+ Adicionar Gatilho 2"
         trigger2Btn.setTextColor(if (trigger2Enabled) MOD_PINK_GLOW else MOD_TEXT)
-        trigger2Btn.background = roundedBg(density, if (trigger2Enabled) 0xFF3A1328.toInt() else MOD_CARD, if (trigger2Enabled) MOD_PINK else MOD_PINK_BORDER, 10f)
+        trigger2Btn.background = roundedBg(density, if (trigger2Enabled) 0xFF2A2345.toInt() else MOD_CARD, if (trigger2Enabled) MOD_PINK else MOD_PINK_BORDER, 10f)
 
         posModeBtn.text = if (positioning) "✓ Concluir Posição" else "Posicionar Botões na Tela"
-        posModeBtn.setTextColor(if (positioning) 0xFF1A0510.toInt() else MOD_TEXT)
+        posModeBtn.setTextColor(if (positioning) 0xFF130F22.toInt() else MOD_TEXT)
         posModeBtn.background = roundedBg(density, if (positioning) MOD_PINK else MOD_CARD, MOD_PINK, 10f)
     }
 }
@@ -852,7 +852,7 @@ class ZayonStableAimPanelController(
         val density = rootView.resources.displayMetrics.density
         enableBtn.text = if (enabled) "ATIVO" else "OFF"
         enableBtn.setTextColor(if (enabled) MOD_PINK_GLOW else MOD_MUTED)
-        enableBtn.background = roundedBg(density, if (enabled) 0xFF3A1328.toInt() else MOD_CARD, if (enabled) MOD_PINK else MOD_PINK_BORDER, 8f)
+        enableBtn.background = roundedBg(density, if (enabled) 0xFF2A2345.toInt() else MOD_CARD, if (enabled) MOD_PINK else MOD_PINK_BORDER, 8f)
         pctTv.text = "${pct}%"
         pctSlider.currentValue = pct.coerceIn(0, 100)
         sizeTv.text = "${sizeDp}dp"
@@ -1002,7 +1002,7 @@ class ZayonTaxaHzPanelController(
             val btn = TextView(rootView.context).apply {
                 text = label
                 gravity = Gravity.CENTER
-                setTextColor(if (isSelected) 0xFF1A0510.toInt() else MOD_TEXT)
+                setTextColor(if (isSelected) 0xFF130F22.toInt() else MOD_TEXT)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
                 typeface = if (hzValue == null) (spaceFont ?: Typeface.DEFAULT_BOLD) else (monoFont ?: Typeface.MONOSPACE)
                 setTypeface(typeface, Typeface.BOLD)
@@ -1083,7 +1083,7 @@ private fun buildModalHeader(
         gravity = Gravity.CENTER
         setTextColor(MOD_TEXT)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        background = roundedBg(density, 0xFF28101C.toInt(), MOD_PINK_BORDER, 8f)
+        background = roundedBg(density, 0xFF211B36.toInt(), MOD_PINK_BORDER, 8f)
         setOnClickListener { onClose() }
     }
     headerRow.addView(gripTv)

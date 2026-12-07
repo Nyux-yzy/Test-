@@ -410,11 +410,14 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         val modeCode = if (performanceMode) 2 else 1
         val modeRes = execCommand(listOf("cmd", "game", "mode", modeArg, pkg))
 
+        val burikStatus = configureBurikGlesLayer(pkg, if (forceGpu) {
+            if (crispPixels) "RETRO" else "SMOOTH"
+        } else "OFF")
+        if (burikStatus.startsWith("ERRO:")) return burikStatus
+
         if (requestedScale >= 0.99f && !forceGpu) {
             val downRes = execCommand(listOf("cmd", "game", "downscale", "disable", pkg))
             execCommand(listOf("cmd", "device_config", "delete", "game_overlay", pkg))
-            execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_pkgs"))
-            execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_values"))
             execCommand(listOf("setprop", "debug.egl.force_msaa", "0"))
             execCommand(listOf("setprop", "debug.egl.lod_bias", "0"))
             execCommand(listOf("setprop", "persist.vendor.qti.debug.lod_bias", "0"))
@@ -443,7 +446,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
                 )
             )
             execCommand(listOf("cmd", "game", "set", "--mode", modeCode.toString(), "--fps", "120", pkg))
-            "${gpuTag}Textura ($crispTag$stepTag); escala nativa solicitada em $pkg. Sensibilidade X/Y do perfil preservada (não alterada). ($modeRes)"
+            "${gpuTag}Textura ($crispTag$stepTag); escala nativa solicitada em $pkg. Sensibilidade X/Y do perfil preservada (não alterada). ($modeRes). $burikStatus"
         } else {
             val safeScale = requestedScale.coerceAtLeast(0.55f)
             val scaleArg = String.format(Locale.US, "%.2f", safeScale)
@@ -460,7 +463,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
                 )
             )
             val appliedPct = (safeScale * 100f).roundToInt()
-            "${gpuTag}$appliedPct% ($crispTag) solicitado para $pkg. Sensibilidade X/Y do perfil preservada (não alterada). HUD e imagem também podem ser redimensionados; reinicie o jogo. ($modeRes / $downRes)"
+            "${gpuTag}$appliedPct% ($crispTag) solicitado para $pkg. Sensibilidade X/Y do perfil preservada (não alterada). HUD e imagem também podem ser redimensionados; reinicie o jogo. ($modeRes / $downRes). $burikStatus"
         }
     }
 
@@ -500,8 +503,6 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
     ) {
         execCommand(listOf("settings", "put", "global", "game_driver_opt_in_apps", pkg))
         execCommand(listOf("settings", "put", "global", "updatable_driver_production_opt_in_apps", pkg))
-        execCommand(listOf("settings", "put", "global", "angle_gl_driver_selection_pkgs", pkg))
-        execCommand(listOf("settings", "put", "global", "angle_gl_driver_selection_values", "angle"))
 
         val lodBias = when {
             scaleFactor <= 0.40f -> "4.0"
@@ -645,28 +646,75 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         return pointerSpeed to outSpeed
     }
 
+    // ANGLE stores package, driver and feature lists in matching index order.
+    @Synchronized
+    private fun configureBurikAngle(pkg: String, mode: String): String {
+        val keys = listOf("angle_gl_driver_selection_pkgs", "angle_gl_driver_selection_values", "angle_egl_features")
+        val before = keys.map { execCommand(listOf("settings", "get", "global", it)) }
+        fun parse(value: String): MutableList<String> =
+            if (value == "null" || value.isEmpty()) mutableListOf() else value.split(',').toMutableList()
+        val packages = parse(before[0])
+        val drivers = parse(before[1])
+        val features = parse(before[2])
+        if (packages.any { !packageRegex.matches(it) } || packages.size != drivers.size ||
+            features.size > packages.size || packages.distinct().size != packages.size ||
+            drivers.any { it !in setOf("angle", "native", "default") }) {
+            return "ERRO: configuração ANGLE existente inconsistente; preservada."
+        }
+        while (features.size < packages.size) features.add("")
+        val index = packages.indexOf(pkg)
+        val managed = setOf("forceNearestFiltering", "forceNearestMipFiltering", "forceTextureLodOffset", "disableAnisotropicFiltering")
+        if (mode == "OFF") {
+            if (index < 0) return "Burik já desligado."
+            val current = features[index].split(':').filter { it.isNotBlank() }
+            if (current.none { it in managed }) return "Burik já desligado."
+            features[index] = current.filterNot { it in managed }.joinToString(":")
+            if (features[index].isEmpty() && drivers[index] == "angle") drivers[index] = "default"
+        } else {
+            val pos = if (index >= 0) index else {
+                packages.add(pkg)
+                drivers.add("angle")
+                features.add("")
+                packages.lastIndex
+            }
+            drivers[pos] = "angle"
+            val preset = if (mode == "RETRO") {
+                listOf("forceNearestFiltering", "forceNearestMipFiltering", "forceTextureLodOffset", "disableAnisotropicFiltering")
+            } else {
+                listOf("forceTextureLodOffset", "disableAnisotropicFiltering")
+            }
+            features[pos] = (features[pos].split(':').filter { it.isNotBlank() && it !in managed } + preset).distinct().joinToString(":")
+        }
+        val after = listOf(packages.joinToString(","), drivers.joinToString(","), features.joinToString(","))
+        fun write(key: String, value: String): String =
+            if (value == "null" || value.isEmpty()) execCommand(listOf("settings", "delete", "global", key))
+            else execCommand(listOf("settings", "put", "global", key, value))
+        for (i in keys.indices) {
+            val result = write(keys[i], after[i])
+            val read = execCommand(listOf("settings", "get", "global", keys[i]))
+            if (result != "OK" || (read != after[i] && !(after[i].isEmpty() && read == "null"))) {
+                for (j in keys.indices) write(keys[j], before[j])
+                return "ERRO: Android não confirmou a configuração ANGLE de ${keys[i]}."
+            }
+        }
+        return if (mode == "OFF") "Burik ANGLE desligado; reinicie o jogo."
+        else "Burik ANGLE $mode configurado para $pkg. Feche e reabra o jogo. Renderização ainda não verificada."
+    }
+
     override fun configureBurikGlesLayer(packageName: String?, mode: String?): String {
         val pkg = resolveTargetPackage(packageName) ?: return "Selecione um jogo válido."
         val selectedMode = (mode ?: "OFF").uppercase(Locale.US)
         if (selectedMode !in setOf("OFF", "RETRO", "SMOOTH")) return "Modo Burik inválido."
-
-        if (selectedMode == "OFF") {
-            execCommand(listOf("settings", "delete", "global", "enable_gpu_debug_layers"))
-            execCommand(listOf("settings", "delete", "global", "gpu_debug_app"))
-            execCommand(listOf("settings", "delete", "global", "gpu_debug_layers_gles"))
-            execCommand(listOf("settings", "delete", "global", "gpu_debug_layer_app"))
+        // Remove only the old layer owned by ZAYON, not third-party debug layers.
+        if (execCommand(listOf("settings", "get", "global", "gpu_debug_layer_app")) == BuildConfig.APPLICATION_ID &&
+            execCommand(listOf("settings", "get", "global", "gpu_debug_app")) == pkg &&
+            execCommand(listOf("settings", "get", "global", "gpu_debug_layers_gles")) == "libGLES_zayon_burik.so") {
+            for (key in listOf("enable_gpu_debug_layers", "gpu_debug_app", "gpu_debug_layers_gles", "gpu_debug_layer_app")) {
+                execCommand(listOf("settings", "delete", "global", key))
+            }
             execCommand(listOf("setprop", "debug.zayon.burik.mode", "off"))
-            return "Burik desligado. A configuração global de camadas GLES foi limpa."
         }
-
-        execCommand(listOf("settings", "put", "global", "enable_gpu_debug_layers", "1"))
-        execCommand(listOf("settings", "put", "global", "gpu_debug_app", pkg))
-        execCommand(listOf("settings", "put", "global", "gpu_debug_layers_gles", "libGLES_zayon_burik.so"))
-        execCommand(listOf("settings", "put", "global", "gpu_debug_layer_app", BuildConfig.APPLICATION_ID))
-        val propertyMode = if (selectedMode == "RETRO") "retro" else "smooth"
-        execCommand(listOf("setprop", "debug.zayon.burik.mode", propertyMode))
-
-        return "Perfil Burik $selectedMode configurado para $pkg. O Android só carrega a camada em apps depuráveis; em jogos comuns de produção, o sistema bloqueia a injeção sem root."
+        return configureBurikAngle(pkg, selectedMode)
     }
 
     override fun getDisplayOverrideStatus(): String {

@@ -27,18 +27,18 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-private const val COL_BG = 0xEE080D16.toInt()
-private const val COL_CARD = 0xFF101622.toInt()
-private const val COL_CARD_ACTIVE = 0xFF3A1328.toInt()
-private const val COL_PINK = 0xFFFF5FA2.toInt()
-private const val COL_PINK_GLOW = 0xFFF472B6.toInt()
-private const val COL_CYAN = 0xFF38BDF8.toInt()
+private const val COL_BG = 0xEE0B0A14.toInt()
+private const val COL_CARD = 0xFF151827.toInt()
+private const val COL_CARD_ACTIVE = 0xFF2A2345.toInt()
+private const val COL_PINK = 0xFFB49AFF.toInt()
+private const val COL_PINK_GLOW = 0xFFD0C3FF.toInt()
+private const val COL_CYAN = 0xFF5EEAD4.toInt()
 private const val COL_MINT = 0xFF34D399.toInt()
 private const val COL_AMBER = 0xFFFBBF24.toInt()
 private const val COL_CORAL = 0xFFFF4D6D.toInt()
 private const val COL_TEXT = 0xFFF8FAFC.toInt()
 private const val COL_TEXT_DIM = 0xFF94A3B8.toInt()
-private const val COL_BORDER = 0xFF5C3352.toInt()
+private const val COL_BORDER = 0xFF51456B.toInt()
 
 enum class BubbleDockEdge {
     LEFT,
@@ -785,7 +785,7 @@ class FloatingModMenuViewBuilder(
             addView(TextView(context).apply {
                 text = "Abrir Ajustes de Sensi completo"
                 gravity = Gravity.CENTER
-                setTextColor(0xFF1A0510.toInt())
+                setTextColor(0xFF130F22.toInt())
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 typeface = spaceFont ?: Typeface.DEFAULT_BOLD
                 setTypeface(typeface, Typeface.BOLD)
@@ -863,7 +863,7 @@ class FloatingModMenuViewBuilder(
 
         addPair("🎯 Ajustar Círculo Drag", { onOpenDragAdjustPanel() }, "🎨 Gráficos / Textura Leve", { toggleDrawer(HudDrawerSection.GRAFICOS) })
         addPair("⊕ Crosshair Tática", { toggleDrawer(HudDrawerSection.CROSSHAIR) }, "📊 Monitor & Telemetria", { toggleDrawer(HudDrawerSection.MONITOR) })
-        addPair("⚡ Desempenho & Foco", { toggleDrawer(HudDrawerSection.AJUSTES) }, "🏠 Voltar ao Zayon App", { onOpenAppRequested() })
+        addPair("⚡ Desempenho & Foco", { toggleDrawer(HudDrawerSection.AJUSTES) }, "🏠 Voltar ao Nexora", { onOpenAppRequested() })
         return col
     }
 
@@ -927,14 +927,14 @@ class FloatingModMenuViewBuilder(
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), dp(9), dp(10), dp(9))
-                background = roundedRect(0xFF0E1524.toInt(), 0xFF3A2538.toInt(), radiusDp = 10, strokeDp = 1f)
+                background = roundedRect(0xFF171A2B.toInt(), 0xFF302A46.toInt(), radiusDp = 10, strokeDp = 1f)
             }
             val iconCircle = TextView(context).apply {
                 text = badgeGlyph
                 gravity = Gravity.CENTER
                 setTextColor(COL_PINK)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                background = roundedRect(0xFF231020.toInt(), 0xFF5E2B49.toInt(), radiusDp = 14, strokeDp = 1f)
+                background = roundedRect(0xFF211B36.toInt(), 0xFF5A4BA0.toInt(), radiusDp = 14, strokeDp = 1f)
             }
             card.addView(iconCircle, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(10) })
 
@@ -1065,7 +1065,7 @@ class FloatingModMenuViewBuilder(
             setTypeface(typeface, Typeface.BOLD)
             letterSpacing = 0.08f
             setPadding(dp(8), dp(11), dp(8), dp(11))
-            background = roundedRect(0xFF0E1524.toInt(), 0xFF475569.toInt(), radiusDp = 8, strokeDp = 1f)
+            background = roundedRect(0xFF171A2B.toInt(), 0xFF475569.toInt(), radiusDp = 8, strokeDp = 1f)
             setOnClickListener {
                 performHapticIfEnabled(this)
                 onCloseScreen()
@@ -1074,7 +1074,7 @@ class FloatingModMenuViewBuilder(
         val saveBtn = TextView(context).apply {
             text = "💾  SALVAR"
             gravity = Gravity.CENTER
-            setTextColor(0xFF1A0510.toInt())
+            setTextColor(0xFF130F22.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             setTypeface(typeface, Typeface.BOLD)
@@ -1123,7 +1123,7 @@ class FloatingModMenuViewBuilder(
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
                 typeface = monoFont ?: Typeface.MONOSPACE
                 setTypeface(typeface, Typeface.BOLD)
-                background = roundedRect(0xFF280E1E.toInt(), 0xFF7B2B54.toInt(), radiusDp = 4, strokeDp = 1f)
+                background = roundedRect(0xFF211B36.toInt(), 0xFF6D5CC4.toInt(), radiusDp = 4, strokeDp = 1f)
             }
             val titleTv = TextView(context).apply {
                 text = axisTitle
@@ -1181,7 +1181,7 @@ class FloatingModMenuViewBuilder(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(11), dp(10), dp(11), dp(10))
-            background = roundedRect(0xFF0E1524.toInt(), 0xFF3A2538.toInt(), radiusDp = 10, strokeDp = 1f)
+            background = roundedRect(0xFF171A2B.toInt(), 0xFF302A46.toInt(), radiusDp = 10, strokeDp = 1f)
             setOnClickListener {
                 performHapticIfEnabled(this)
                 draftTouchAreaMode = TouchAreaMode.FOCUS_CIRCLE
@@ -1195,7 +1195,7 @@ class FloatingModMenuViewBuilder(
             gravity = Gravity.CENTER
             setTextColor(COL_PINK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            background = roundedRect(0xFF231020.toInt(), 0xFF5E2B49.toInt(), radiusDp = 14, strokeDp = 1f)
+            background = roundedRect(0xFF211B36.toInt(), 0xFF5A4BA0.toInt(), radiusDp = 14, strokeDp = 1f)
         }
         focusCard.addView(focusIcon, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(10) })
 
@@ -1253,12 +1253,12 @@ class FloatingModMenuViewBuilder(
         touchAreaButtons.forEach { (mode, tv) ->
             val selected = mode == draftTouchAreaMode
             tv.background = roundedRect(
-                if (selected) COL_PINK else 0xFF0E1524.toInt(),
+                if (selected) COL_PINK else 0xFF171A2B.toInt(),
                 if (selected) COL_PINK else 0xFF283548.toInt(),
                 radiusDp = 8,
                 strokeDp = 1f
             )
-            tv.setTextColor(if (selected) 0xFF1A0510.toInt() else COL_TEXT_DIM)
+            tv.setTextColor(if (selected) 0xFF130F22.toInt() else COL_TEXT_DIM)
         }
 
         val zoneLabel = when (draftTouchAreaMode) {
@@ -1276,8 +1276,8 @@ class FloatingModMenuViewBuilder(
         sensiXStepperSlider?.currentValue = (draftSensiX.coerceIn(0.5f, 20.0f) * 100f).roundToInt().coerceIn(50, 2000)
 
         sensiFocusCardView?.background = roundedRect(
-            if (draftTouchAreaMode == TouchAreaMode.FOCUS_CIRCLE) 0xFF220E1E.toInt() else 0xFF0E1524.toInt(),
-            if (draftTouchAreaMode == TouchAreaMode.FOCUS_CIRCLE) COL_PINK else 0xFF3A2538.toInt(),
+            if (draftTouchAreaMode == TouchAreaMode.FOCUS_CIRCLE) 0xFF220E1E.toInt() else 0xFF171A2B.toInt(),
+            if (draftTouchAreaMode == TouchAreaMode.FOCUS_CIRCLE) COL_PINK else 0xFF302A46.toInt(),
             radiusDp = 10,
             strokeDp = 1f
         )
@@ -1451,7 +1451,7 @@ class FloatingModMenuViewBuilder(
         val editorBtn = TextView(context).apply {
             text = "🎨 EDITOR VISUAL"
             gravity = Gravity.CENTER
-            setTextColor(0xFF1A0510.toInt())
+            setTextColor(0xFF130F22.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             setTypeface(typeface, Typeface.BOLD)
@@ -1637,7 +1637,7 @@ class FloatingModMenuViewBuilder(
         val testBtn = TextView(context).apply {
             text = "🔊 TESTAR SOM DE PASSOS"
             gravity = Gravity.CENTER
-            setTextColor(0xFF1A0510.toInt())
+            setTextColor(0xFF130F22.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             setTypeface(typeface, Typeface.BOLD)

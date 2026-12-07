@@ -86,7 +86,7 @@ fun ZayonTelemetryHeroCard(
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f), shape)
     ) {
         Image(
-            painter = painterResource(id = R.drawable.img_zayon_hero_1796507991541),
+            painter = painterResource(id = R.drawable.nexora_hero),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.matchParentSize()
@@ -127,7 +127,7 @@ fun ZayonTelemetryHeroCard(
                                 .background(secondaryColor)
                         )
                         Text(
-                            text = "MOTOR ZAYON ATIVO",
+                            text = "MOTOR NEXORA ATIVO",
                             style = MaterialTheme.typography.labelSmall,
                             color = secondaryColor
                         )

@@ -45,7 +45,7 @@ class MainActivity : Activity() {
         }
 
         val title = TextView(this).apply {
-            text = "Zayon Touch Engine"
+            text = "Nexora Touch Engine"
             textSize = 25f
             setTextColor(0xFF211B2B.toInt())
         }

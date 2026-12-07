@@ -144,10 +144,10 @@ fun ZayonProfileScreen(
                 Surface(
                     onClick = onOpenSystemSettings,
                     shape = CircleShape,
-                    color = Color(0xFF0E141C),
+                    color = Color(0xFF151827),
                     modifier = Modifier
                         .size(46.dp)
-                        .border(1.dp, Color(0xFF223042), CircleShape)
+                        .border(1.dp, Color(0xFF343650), CircleShape)
                         .testTag("profile_settings_button")
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -188,7 +188,7 @@ fun ZayonProfileScreen(
                             center = center
                         )
                         drawCircle(
-                            color = Color(0xFF0E141C),
+                            color = Color(0xFF151827),
                             radius = r * 0.80f,
                             center = center
                         )
@@ -293,7 +293,7 @@ fun ZayonProfileScreen(
             }
         }
 
-        // Blue Gradient "Acesso ZAYON" Card matching Screenshot 1
+        // Blue Gradient "Acesso Nexora" Card matching Screenshot 1
         item(key = "acesso_zayon_card") {
             ZayonHeroBlueSurface(
                 modifier = Modifier
@@ -333,7 +333,7 @@ fun ZayonProfileScreen(
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Acesso ZAYON",
+                                text = "Acesso Nexora",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
@@ -512,7 +512,7 @@ fun ZayonProfileScreen(
                 )
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFF0E141C),
+                    color = Color(0xFF151827),
                     modifier = Modifier.border(1.dp, Color(0xFF1E2B3B), RoundedCornerShape(14.dp))
                 ) {
                     Text(
@@ -535,7 +535,7 @@ fun ZayonProfileScreen(
                 // Tall Left RAM + CPU Capsule Bar Card
                 Surface(
                     shape = RoundedCornerShape(22.dp),
-                    color = Color(0xFF0C1118),
+                    color = Color(0xFF10121C),
                     modifier = Modifier
                         .weight(0.95f)
                         .fillMaxHeight()
@@ -610,7 +610,7 @@ fun ZayonProfileScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(22.dp),
-                        color = Color(0xFF0C1118),
+                        color = Color(0xFF10121C),
                         modifier = Modifier
                             .fillMaxWidth()
                             .border(1.dp, Color(0xFF1A2533), RoundedCornerShape(22.dp))
@@ -647,7 +647,7 @@ fun ZayonProfileScreen(
                                     .fillMaxWidth()
                                     .height(5.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF18222F))
+                                    .background(Color(0xFF24263B))
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -662,7 +662,7 @@ fun ZayonProfileScreen(
 
                     Surface(
                         shape = RoundedCornerShape(22.dp),
-                        color = Color(0xFF0C1118),
+                        color = Color(0xFF10121C),
                         modifier = Modifier
                             .fillMaxWidth()
                             .border(1.dp, Color(0xFF1A2533), RoundedCornerShape(22.dp))
@@ -714,7 +714,7 @@ fun ZayonProfileScreen(
                 Surface(
                     onClick = onOpenAudioHud,
                     shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFF0C1118),
+                    color = Color(0xFF10121C),
                     modifier = Modifier
                         .weight(1f)
                         .border(1.dp, Color(0xFF1A2533), RoundedCornerShape(20.dp))
@@ -748,7 +748,7 @@ fun ZayonProfileScreen(
                 Surface(
                     onClick = onOpenSystemSettings,
                     shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFF0C1118),
+                    color = Color(0xFF10121C),
                     modifier = Modifier
                         .weight(1f)
                         .border(1.dp, Color(0xFF1A2533), RoundedCornerShape(20.dp))

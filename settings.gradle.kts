@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Zayon Space"
+rootProject.name = "Nexora"
 
 include(":app")

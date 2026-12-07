@@ -52,24 +52,34 @@ jobs:
           path: debug.keystore
           key: zayon-debug-signing-burik-v1
 
-      - name: Generate debug signing key only on first cache miss
-        if: steps.signing-secret.outputs.present != 'true' && steps.signing-cache.outputs.cache-hit != 'true'
+      - name: Require existing signing identity
         run: |
-          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          chmod 600 debug.keystore
+          if [ ! -s debug.keystore ]; then
+            echo "::error::Original signing key unavailable. Restore ZAYON_DEBUG_KEYSTORE_BASE64; refusing to generate an incompatible APK."
+            exit 1
+          fi
+          fingerprint="$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | awk '/SHA256:/{print $2; exit}')"
+          if [ "$fingerprint" != "A5:04:0E:B7:34:04:D4:5E:32:20:00:41:2F:8B:29:80:F7:68:8F:B2:E2:45:F6:8C:62:83:B3:75:D2:A0:CB:7D" ]; then
+            echo "::error::Signing certificate differs from the existing Burik APK."
+            exit 1
+          fi
 
-      - name: Save debug signing key for subsequent builds
-        if: steps.signing-secret.outputs.present != 'true' && steps.signing-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: debug.keystore
-          key: zayon-debug-signing-burik-v1
-
-      - name: Check signing certificate
-        run: keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey
+      - name: Set increasing APK version
+        run: |
+          version=$((100 + GITHUB_RUN_NUMBER))
+          sed -i -E "s/versionCode = [0-9]+/versionCode = $version/" app/build.gradle.kts
+          grep -q "versionCode = $version" app/build.gradle.kts
 
       - name: Build debug APK
         run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Verify APK signing certificate
+        run: |
+          apk="$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)"
+          test -n "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" > apk-signing.txt
+          cat apk-signing.txt
+          grep -qi 'certificate SHA-256 digest: a5040eb73404d45e322000412f8b2980f7688fb2e245f68c6283b375d2a0cb7d' apk-signing.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

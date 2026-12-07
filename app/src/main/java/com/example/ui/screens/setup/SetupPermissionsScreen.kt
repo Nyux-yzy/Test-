@@ -177,7 +177,7 @@ fun SetupPermissionsScreen(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "ZAYON SPACE • CONFIGURAÇÃO INICIAL",
+                                    text = "NEXORA • CONFIGURAÇÃO INICIAL",
                                     style = ZayonMonoStyles.metricSmall,
                                     color = primaryColor
                                 )
@@ -370,7 +370,7 @@ fun SetupPermissionsScreen(
                         .testTag("setup_enter_app_button")
                 ) {
                     Text(
-                        text = if (activeCount == 5) "Tudo Pronto • Entrar" else "Entrar no Zayon Space",
+                        text = if (activeCount == 5) "Tudo Pronto • Entrar" else "Entrar no Nexora",
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.width(8.dp))

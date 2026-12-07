@@ -1,5 +1,5 @@
 {
-  "name": "Zayon Space",
+  "name": "Nexora",
   "description": "Espaço gamer e laboratório de desempenho com telemetria em tempo real, perfis por jogo, teste de toque e equalizador.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

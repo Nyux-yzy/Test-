@@ -8,6 +8,7 @@
 #include <unordered_map>
 
 using GetNextProc = void* (*)(void*, const char*);
+using EGLFuncPointer = __eglMustCastToProperFunctionPointerType;
 static std::unordered_map<std::string, EGLFuncPointer> g_next;
 static std::mutex g_mutex;
 

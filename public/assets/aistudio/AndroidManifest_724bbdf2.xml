@@ -3,7 +3,7 @@
 
     <application
         android:allowBackup="true"
-        android:label="Zayon Touch Engine"
+        android:label="Nexora Touch Engine"
         android:theme="@style/AppTheme">
         <activity
             android:name=".MainActivity"

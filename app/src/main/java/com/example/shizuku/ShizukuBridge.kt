@@ -404,6 +404,13 @@ object ShizukuBridge {
         result
     }
 
+    private fun isInjectionResultOk(res: String): Boolean {
+        if (res == "OK") return true
+        if (!res.startsWith("SHELL:")) return false
+        val body = res.removePrefix("SHELL:").lowercase()
+        return !body.contains("exception") && !body.contains("denied") && !body.contains("erro")
+    }
+
     suspend fun injectDragSwipe(
         startX: Float,
         startY: Float,
@@ -411,13 +418,10 @@ object ShizukuBridge {
         endY: Float,
         durationMs: Int
     ): Boolean = withContext(Dispatchers.IO) {
-        val service = privilegedService ?: run {
-            bindIfAuthorized()
-            return@withContext false
-        }
+        val service = ensureServiceBound() ?: return@withContext false
         runCatching {
             val res = service.injectDragSwipe(startX, startY, endX, endY, durationMs)
-            res == "OK" || res.startsWith("SHELL:")
+            isInjectionResultOk(res)
         }.getOrDefault(false)
     }
 
@@ -430,24 +434,23 @@ object ShizukuBridge {
         holdDurationMs: Int,
         initialDelayMs: Int = 0
     ): Boolean = withContext(Dispatchers.IO) {
-        val service = privilegedService ?: run {
-            bindIfAuthorized()
-            return@withContext false
-        }
+        val service = ensureServiceBound() ?: return@withContext false
         runCatching {
             val res = service.injectDragSwipeHold(
                 startX, startY, endX, endY,
                 moveDurationMs, holdDurationMs, initialDelayMs
             )
-            res == "OK" || res.startsWith("SHELL:")
+            isInjectionResultOk(res)
         }.getOrDefault(false)
     }
 
     suspend fun setStableAimTuning(enabled: Boolean, stablePercent: Int): String = withContext(Dispatchers.IO) {
         val service = ensureServiceBound() ?: return@withContext "Shizuku-Next desconectado"
-        runCatching {
+        val res = runCatching {
             service.setStableAimTuning(enabled, stablePercent)
         }.getOrElse { "Erro: ${it.message}" }
+        _status.update { it.copy(lastCommandResult = res) }
+        res
     }
 
     suspend fun getDisplayOverrideStatus(): String? = withContext(Dispatchers.IO) {
@@ -488,13 +491,10 @@ object ShizukuBridge {
     }
 
     suspend fun injectTap(x: Float, y: Float): Boolean = withContext(Dispatchers.IO) {
-        val service = privilegedService ?: run {
-            bindIfAuthorized()
-            return@withContext false
-        }
+        val service = ensureServiceBound() ?: return@withContext false
         runCatching {
             val res = service.injectTap(x, y)
-            res == "OK" || res.startsWith("SHELL:")
+            isInjectionResultOk(res)
         }.getOrDefault(false)
     }
 

@@ -13,13 +13,11 @@ import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -409,17 +407,15 @@ class ZayonSensiZonePreviewView(
 }
 
 /**
- * Interactive floating "Área de foco" circle overlay.
+ * Floating "Área de foco" circle overlay.
  * - In edit mode: draggable anywhere on screen to position the focus area.
- * - In gameplay: short taps (< 85ms & < 6dp) pass straight through via injectTap;
- *   drags scale via ZayonTouchEngineApi with sensiX, sensiY, and velocity acceleration.
+ * - In gameplay: strictly pass-through (`FLAG_NOT_TOUCHABLE` + false) so all touches
+ *   reach the game unimpeded while Shizuku applies Sensi calibration.
  */
 @SuppressLint("ClickableViewAccessibility")
 class ZayonFocusAreaCircleView(
     context: Context,
-    private val onDragCircle: (dx: Int, dy: Int) -> Unit,
-    private val onTriggerTap: (x: Float, y: Float) -> Unit,
-    private val onTriggerSwipe: (startX: Float, startY: Float, dx: Float, dy: Float, velocityPxPerSec: Float) -> Unit
+    private val onDragCircle: (dx: Int, dy: Int) -> Unit
 ) : View(context) {
 
     private val density = context.resources.displayMetrics.density
@@ -454,106 +450,40 @@ class ZayonFocusAreaCircleView(
     private var downRawY = 0f
     private var lastRawX = 0f
     private var lastRawY = 0f
-    private var downTimeMs = 0L
     private var moved = false
-    private var velocityTracker: VelocityTracker? = null
 
     init {
         setOnTouchListener { _, event ->
-            if (isEditMode) {
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        downRawX = event.rawX
-                        downRawY = event.rawY
-                        lastRawX = event.rawX
-                        lastRawY = event.rawY
-                        moved = false
-                        true
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        if (!moved && hypot(event.rawX - downRawX, event.rawY - downRawY) > touchSlop) {
-                            moved = true
-                            lastRawX = event.rawX
-                            lastRawY = event.rawY
-                        }
-                        if (moved) {
-                            val dx = (event.rawX - lastRawX).roundToInt()
-                            val dy = (event.rawY - lastRawY).roundToInt()
-                            if (dx != 0 || dy != 0) {
-                                lastRawX += dx
-                                lastRawY += dy
-                                onDragCircle(dx, dy)
-                            }
-                        }
-                        true
-                    }
-                    else -> true
+            if (!isEditMode) {
+                return@setOnTouchListener false
+            }
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    lastRawX = event.rawX
+                    lastRawY = event.rawY
+                    moved = false
+                    true
                 }
-            } else if (isAssistEnabled) {
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        val cx = width / 2f
-                        val cy = height / 2f
-                        val hitR = (min(width, height) / 2f) + 4f * density
-                        if (hypot(event.x - cx, event.y - cy) > hitR) {
-                            return@setOnTouchListener false
-                        }
-                        downRawX = event.rawX
-                        downRawY = event.rawY
+                MotionEvent.ACTION_MOVE -> {
+                    if (!moved && hypot(event.rawX - downRawX, event.rawY - downRawY) > touchSlop) {
+                        moved = true
                         lastRawX = event.rawX
                         lastRawY = event.rawY
-                        downTimeMs = System.currentTimeMillis()
-                        moved = false
-                        velocityTracker?.recycle()
-                        velocityTracker = VelocityTracker.obtain().apply {
-                            val copy = MotionEvent.obtain(event)
-                            copy.setLocation(event.rawX, event.rawY)
-                            addMovement(copy)
-                            copy.recycle()
-                        }
-                        true
                     }
-                    MotionEvent.ACTION_MOVE -> {
-                        lastRawX = event.rawX
-                        lastRawY = event.rawY
-                        velocityTracker?.let { vt ->
-                            val copy = MotionEvent.obtain(event)
-                            copy.setLocation(event.rawX, event.rawY)
-                            vt.addMovement(copy)
-                            copy.recycle()
+                    if (moved) {
+                        val dx = (event.rawX - lastRawX).roundToInt()
+                        val dy = (event.rawY - lastRawY).roundToInt()
+                        if (dx != 0 || dy != 0) {
+                            lastRawX += dx
+                            lastRawY += dy
+                            onDragCircle(dx, dy)
                         }
-                        if (hypot(event.rawX - downRawX, event.rawY - downRawY) >= 6f * density) {
-                            moved = true
-                        }
-                        true
                     }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        val elapsed = (System.currentTimeMillis() - downTimeMs).coerceAtLeast(1L)
-                        val dx = event.rawX - downRawX
-                        val dy = event.rawY - downRawY
-                        val dist = hypot(dx, dy)
-                        var speedPx = (dist / (elapsed / 1000f))
-                        velocityTracker?.let { vt ->
-                            vt.computeCurrentVelocity(1000)
-                            val vtSpeed = hypot(vt.xVelocity, vt.yVelocity)
-                            if (vtSpeed > speedPx) speedPx = vtSpeed
-                            vt.recycle()
-                        }
-                        velocityTracker = null
-
-                        if (event.actionMasked == MotionEvent.ACTION_UP) {
-                            if (!moved && dist < 6f * density && elapsed < 140L) {
-                                onTriggerTap(downRawX, downRawY)
-                            } else if (dist >= 4f * density) {
-                                onTriggerSwipe(downRawX, downRawY, dx, dy, speedPx)
-                            }
-                        }
-                        true
-                    }
-                    else -> false
+                    true
                 }
-            } else {
-                false
+                else -> true
             }
         }
     }
@@ -599,8 +529,7 @@ class ZayonFocusAreaPanelController(
     fun sync(
         sizeDp: Int,
         opacityPct: Int,
-        shizukuReady: Boolean,
-        accessibilityReady: Boolean
+        shizukuReady: Boolean
     ) {
         val safeSize = sizeDp.coerceIn(60, 240)
         val safeOpacity = opacityPct.coerceIn(10, 100)
@@ -609,22 +538,14 @@ class ZayonFocusAreaPanelController(
         opacityValueTv.text = "${safeOpacity}%"
         opacitySlider.currentValue = safeOpacity
 
-        when {
-            shizukuReady -> {
-                motorStatusTv.text = "✓ Shizuku-Next ativo • Arraste dentro do círculo aplica a Sensi"
-                motorStatusTv.setTextColor(0xFF34D399.toInt())
-                motorStatusTv.isClickable = false
-            }
-            accessibilityReady -> {
-                motorStatusTv.text = "✓ Acessibilidade ativa • Arraste dentro do círculo aplica a Sensi"
-                motorStatusTv.setTextColor(0xFF34D399.toInt())
-                motorStatusTv.isClickable = false
-            }
-            else -> {
-                motorStatusTv.text = "⚠ Ativar Shizuku ou Acessibilidade para área de foco"
-                motorStatusTv.setTextColor(0xFFFBBF24.toInt())
-                motorStatusTv.isClickable = true
-            }
+        if (shizukuReady) {
+            motorStatusTv.text = "✓ Shizuku-Next ativo • Sensi aplicada sem bloquear toque"
+            motorStatusTv.setTextColor(0xFF34D399.toInt())
+            motorStatusTv.isClickable = false
+        } else {
+            motorStatusTv.text = "⚠ Toque aqui para conectar o Shizuku-Next"
+            motorStatusTv.setTextColor(0xFFFBBF24.toInt())
+            motorStatusTv.isClickable = true
         }
     }
 }

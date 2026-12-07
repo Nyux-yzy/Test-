@@ -19,7 +19,6 @@ import com.example.engine.GpuHardwareInfo
 import com.example.engine.GpuInfoProvider
 import com.example.engine.UsageAccessHelper
 import com.example.overlay.FloatingOverlayBus
-import com.example.overlay.ZayonDragAccessibilityService
 import com.example.shizuku.ShizukuBridge
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +42,6 @@ data class SystemStatusUiState(
     val isIgnoringBatteryOptimization: Boolean = false,
     val hasOverlayPermission: Boolean = false,
     val hasUsagePermission: Boolean = false,
-    val hasAccessibilityDragPermission: Boolean = false,
     val hasNotificationPermission: Boolean = true,
     val notificationsEnabled: Boolean = true,
     val appLanguage: AppLanguageOption = AppLanguageOption.PT_BR,
@@ -69,7 +67,6 @@ class SystemViewModel(
     private val _ignoringBattery = MutableStateFlow(checkBatteryOptimization())
     private val _hasOverlay = MutableStateFlow(Settings.canDrawOverlays(context))
     private val _hasUsage = MutableStateFlow(UsageAccessHelper.hasUsageStatsPermission(context))
-    private val _hasAccessibility = MutableStateFlow(ZayonDragAccessibilityService.isReady())
     private val _hasNotifications = MutableStateFlow(checkNotificationPermission())
     private val _shizukuActiveSeconds = MutableStateFlow(0L)
     private val _cacheSizeBytes = MutableStateFlow(0L)
@@ -84,7 +81,6 @@ class SystemViewModel(
         _ignoringBattery,
         _hasOverlay,
         _hasUsage,
-        _hasAccessibility,
         _hasNotifications
     ) { arr -> arr }
 
@@ -109,8 +105,7 @@ class SystemViewModel(
             isIgnoringBatteryOptimization = l[5] as Boolean,
             hasOverlayPermission = l[6] as Boolean,
             hasUsagePermission = l[7] as Boolean,
-            hasAccessibilityDragPermission = l[8] as Boolean,
-            hasNotificationPermission = l[9] as Boolean,
+            hasNotificationPermission = l[8] as Boolean,
             notificationsEnabled = r[0] as Boolean,
             appLanguage = r[1] as AppLanguageOption,
             autoGameSpaceMode = r[2] as Boolean,
@@ -129,7 +124,6 @@ class SystemViewModel(
             isIgnoringBatteryOptimization = checkBatteryOptimization(),
             hasOverlayPermission = Settings.canDrawOverlays(context),
             hasUsagePermission = UsageAccessHelper.hasUsageStatsPermission(context),
-            hasAccessibilityDragPermission = ZayonDragAccessibilityService.isReady(),
             hasNotificationPermission = checkNotificationPermission()
         )
     )
@@ -195,7 +189,6 @@ class SystemViewModel(
         _ignoringBattery.value = checkBatteryOptimization()
         _hasOverlay.value = Settings.canDrawOverlays(context)
         _hasUsage.value = UsageAccessHelper.hasUsageStatsPermission(context)
-        _hasAccessibility.value = ZayonDragAccessibilityService.isReady()
         _hasNotifications.value = checkNotificationPermission()
     }
 

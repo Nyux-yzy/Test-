@@ -5,10 +5,7 @@ import android.hardware.input.InputManager
 import android.view.InputDevice
 import android.view.MotionEvent
 import com.example.overlay.TouchAreaMode
-import com.example.overlay.ZayonDragAccessibilityService
 import com.example.shizuku.ShizukuBridge
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -31,9 +28,9 @@ data class ScaledSwipeResult(
 )
 
 /**
- * Hardware InputDevice inspector + unified Touch API dispatcher combining:
- * 1) Shizuku-Next privileged InputManager.injectInputEvent Binder API
- * 2) Android official AccessibilityService.dispatchGesture API fallback
+ * Hardware InputDevice inspector + pure Shizuku-Next Touch API helper.
+ * AccessibilityService is never used or required; all gameplay touches pass
+ * directly to the game underneath without interception.
  */
 object ZayonTouchEngineApi {
 
@@ -57,10 +54,10 @@ object ZayonTouchEngineApi {
             }
         }
 
-        val backend = when {
-            ShizukuBridge.status.value.isReady -> "API Shizuku InputManager"
-            ZayonDragAccessibilityService.isReady() -> "API Acessibilidade (Gesture)"
-            else -> "Aguardando API (Shizuku ou Acessibilidade)"
+        val backend = if (ShizukuBridge.status.value.isReady) {
+            "API Shizuku-Next (${ShizukuBridge.status.value.uidLabel})"
+        } else {
+            "Aguardando Shizuku-Next"
         }
 
         return TouchDeviceApiInfo(
@@ -71,9 +68,7 @@ object ZayonTouchEngineApi {
         )
     }
 
-    fun isAnyInjectionApiReady(): Boolean {
-        return ShizukuBridge.status.value.isReady || ZayonDragAccessibilityService.isReady()
-    }
+    fun isShizukuTouchReady(): Boolean = ShizukuBridge.status.value.isReady
 
     fun isPointInTouchArea(
         rawX: Float,
@@ -112,8 +107,9 @@ object ZayonTouchEngineApi {
         val clampedX = Math.max(0.5f, Math.min(20.0f, sensiX))
         val clampedY = Math.max(0.5f, Math.min(20.0f, sensiY))
         val isUpward = rawDy < 0f
-        val dragMult = if (dragBoostEnabled && dragPercent > 0 && isUpward) {
-            1.0f + (dragPercent.coerceIn(0, 100) / 100f) * 0.85f
+        val dragMult = if (dragBoostEnabled && dragPercent > 0) {
+            val pct = dragPercent.coerceIn(0, 100) / 100f
+            if (isUpward) 1.0f + pct * 0.85f else 1.0f + pct * 0.35f
         } else {
             1.0f
         }
@@ -148,7 +144,7 @@ object ZayonTouchEngineApi {
             0f
         }
         if (stableFrac > 0f) {
-            // Suppress cross-axis micro-shake & jitter so aim tracks steadily without wobble
+            // Suppress unwanted micro-oscillations / cross-axis wobble while keeping intentional aim smooth
             if (abs(rawDy) > abs(rawDx) * 1.15f) {
                 stabilizedDx *= (1f - 0.65f * stableFrac)
             } else if (abs(rawDx) > abs(rawDy) * 1.15f) {
@@ -157,12 +153,12 @@ object ZayonTouchEngineApi {
         }
 
         val effectiveDx = stabilizedDx * scaleX * accelMult
-        val effectiveDy = stabilizedDy * scaleY * accelMult * dragMult * (1f - 0.18f * stableFrac)
+        val effectiveDy = stabilizedDy * scaleY * accelMult * dragMult * (1f - 0.16f * stableFrac)
 
-        val minDist = (10f + stableFrac * 4f) * density
+        val minDist = (2f + stableFrac * 4f) * density
         val mag = hypot(effectiveDx, effectiveDy)
-        val finalDx = if (mag < minDist && abs(rawDx) + abs(rawDy) < 3f * density) 0f else effectiveDx
-        val finalDy = if (mag < minDist && abs(rawDx) + abs(rawDy) < 3f * density) 0f else effectiveDy
+        val finalDx = if (mag < minDist && abs(rawDx) + abs(rawDy) < 2f * density) 0f else effectiveDx
+        val finalDy = if (mag < minDist && abs(rawDx) + abs(rawDy) < 2f * density) 0f else effectiveDy
 
         val endX = (startX + finalDx).coerceIn(10f, (screenWidthPx - 10f).coerceAtLeast(10f))
         val endY = (startY + finalDy).coerceIn(10f, (screenHeightPx - 10f).coerceAtLeast(10f))
@@ -183,34 +179,15 @@ object ZayonTouchEngineApi {
     }
 
     suspend fun dispatchScaledSwipe(swipe: ScaledSwipeResult): Boolean {
-        if (ShizukuBridge.status.value.isReady) {
-            val ok = ShizukuBridge.injectDragSwipeHold(
-                startX = swipe.startX,
-                startY = swipe.startY,
-                endX = swipe.endX,
-                endY = swipe.endY,
-                moveDurationMs = swipe.durationMs,
-                holdDurationMs = swipe.holdDurationMs,
-                initialDelayMs = swipe.initialDelayMs
-            )
-            if (ok) return true
-        }
-        if (ZayonDragAccessibilityService.isReady()) {
-            val done = CompletableDeferred<Boolean>()
-            val accepted = ZayonDragAccessibilityService.dispatchDragSwipe(
-                startX = swipe.startX,
-                startY = swipe.startY,
-                endX = swipe.endX,
-                endY = swipe.endY,
-                durationMs = swipe.durationMs.toLong(),
-                holdDurationMs = swipe.holdDurationMs.toLong(),
-                initialDelayMs = swipe.initialDelayMs.toLong()
-            ) {
-                if (!done.isCompleted) done.complete(true)
-            }
-            if (!accepted) return false
-            return withTimeoutOrNull(950L) { done.await() } ?: false
-        }
-        return false
+        if (!ShizukuBridge.status.value.isReady) return false
+        return ShizukuBridge.injectDragSwipeHold(
+            startX = swipe.startX,
+            startY = swipe.startY,
+            endX = swipe.endX,
+            endY = swipe.endY,
+            moveDurationMs = swipe.durationMs,
+            holdDurationMs = swipe.holdDurationMs,
+            initialDelayMs = swipe.initialDelayMs
+        )
     }
 }

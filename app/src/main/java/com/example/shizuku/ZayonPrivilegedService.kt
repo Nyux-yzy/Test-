@@ -17,6 +17,18 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
     private var recordingProcess: Process? = null
     private var recordingOutputPath: String? = null
 
+    // Unified touch calibration state so Drag, Stable Aim, and Sensi never clobber each other
+    @Volatile private var curSensiX: Float = 1.25f
+    @Volatile private var curSensiY: Float = 1.45f
+    @Volatile private var curSensiEnabled: Boolean = true
+    @Volatile private var curAcceleration: Boolean = true
+    @Volatile private var curDragEnabled: Boolean = false
+    @Volatile private var curDragIntensity: Float = 1.0f
+    @Volatile private var curTouchBoost: Boolean = true
+    @Volatile private var curStableEnabled: Boolean = false
+    @Volatile private var curStablePercent: Int = 0
+    @Volatile private var cachedTouchDeviceId: Int = -1
+
     override fun destroy() {
         stopRecordingInternal()
         exitProcess(0)
@@ -27,17 +39,13 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         sensiY: Float,
         touchBoost: Boolean
     ): String {
-        val clampedX = Math.max(0.5f, Math.min(20.0f, sensiX))
-        val clampedY = Math.max(0.5f, Math.min(20.0f, sensiY))
-        val (pointerSpeed, outSpeed) = applyTouchBoostInternal(
-            sensiX = clampedX,
-            sensiY = clampedY,
-            touchBoost = touchBoost,
-            downscaleCompensation = 0
-        )
-
-        val xFmt = String.format(Locale.US, "%.2f", clampedX)
-        val yFmt = String.format(Locale.US, "%.2f", clampedY)
+        curSensiX = sensiX.coerceIn(0.5f, 20.0f)
+        curSensiY = sensiY.coerceIn(0.5f, 20.0f)
+        curSensiEnabled = true
+        curTouchBoost = touchBoost
+        val (pointerSpeed, outSpeed) = applyUnifiedTouchCalibration()
+        val xFmt = String.format(Locale.US, "%.2f", curSensiX)
+        val yFmt = String.format(Locale.US, "%.2f", curSensiY)
         return "Sensi X:${xFmt}x Y:${yFmt}x • Ponteiro $pointerSpeed/7 + Resposta Tátil ($outSpeed)"
     }
 
@@ -51,8 +59,8 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         return applyTouchProfile(
             sensiX = sensiX,
             sensiY = sensiY,
-            sensiEnabled = true,
-            acceleration = true,
+            sensiEnabled = curSensiEnabled,
+            acceleration = curAcceleration,
             dragEnabled = dragEnabled,
             dragIntensity = dragIntensity,
             touchBoost = touchBoost
@@ -68,37 +76,27 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         dragIntensity: Float,
         touchBoost: Boolean
     ): String {
-        if (!sensiEnabled) {
+        curSensiX = sensiX.coerceIn(0.5f, 20.0f)
+        curSensiY = sensiY.coerceIn(0.5f, 20.0f)
+        curSensiEnabled = sensiEnabled
+        curAcceleration = acceleration
+        curDragEnabled = dragEnabled
+        curDragIntensity = dragIntensity.coerceIn(1.0f, 5.0f)
+        curTouchBoost = touchBoost
+
+        if (!curSensiEnabled && !curDragEnabled && !curStableEnabled) {
             resetTouchSensitivity()
             return "Sensi desativada • Toque nativo 1.00x"
         }
-        val clampedX = Math.max(0.5f, Math.min(20.0f, sensiX))
-        val clampedY = Math.max(0.5f, Math.min(20.0f, sensiY))
-        val safeDrag = Math.max(1.0f, Math.min(5.0f, dragIntensity))
-        val effectiveY = if (dragEnabled) {
-            Math.max(0.5f, Math.min(20.0f, clampedY * (1.0f + (safeDrag - 1.0f) * 0.55f)))
-        } else {
-            clampedY
-        }
 
-        val (pointerSpeed, outSpeed) = applyTouchBoostInternal(
-            sensiX = clampedX,
-            sensiY = effectiveY,
-            touchBoost = touchBoost || dragEnabled,
-            downscaleCompensation = if (dragEnabled && safeDrag >= 1.85f) 1 else 0,
-            acceleration = acceleration
-        )
+        val (pointerSpeed, outSpeed) = applyUnifiedTouchCalibration()
 
-        if (dragEnabled) {
-            val dragTapTimeout = (64f / (1f + (safeDrag - 1.0f) * 0.65f)).roundToInt().coerceIn(8, 64)
-            execCommand(listOf("settings", "put", "system", "tap_timeout", dragTapTimeout.toString()))
-            execCommand(listOf("setprop", "view.scroll_friction", "0"))
-        }
-
-        val xFmt = String.format(Locale.US, "%.2f", clampedX)
-        val yFmt = String.format(Locale.US, "%.2f", clampedY)
-        val accelTag = if (acceleration) "Acel. ON" else "1:1 Raw"
-        return "Sensi X:${xFmt}x Y:${yFmt}x • Ponteiro $pointerSpeed/7 • $accelTag ($outSpeed)"
+        val xFmt = String.format(Locale.US, "%.2f", curSensiX)
+        val yFmt = String.format(Locale.US, "%.2f", curSensiY)
+        val accelTag = if (curAcceleration) "Acel. ON" else "1:1 Raw"
+        val dragTag = if (curDragEnabled) " • Drag ON" else ""
+        val stableTag = if (curStableEnabled && curStablePercent > 0) " • Stable ${curStablePercent}%" else ""
+        return "Sensi X:${xFmt}x Y:${yFmt}x • Ponteiro $pointerSpeed/7 • $accelTag$dragTag$stableTag ($outSpeed)"
     }
 
     override fun injectDragSwipe(
@@ -140,10 +138,10 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
                     (safeMove + safeHold).coerceIn(70, 500).toString()
                 )
             )
+            if (isShellPermissionDenied(out)) return "DENIED:$out"
             return "SHELL:$out"
         }
 
-        // Optional initial stabilization hold at touch-down point so shot #1 registers before climb
         if (safeDelay > 0) {
             var remainingDelay = safeDelay
             while (remainingDelay > 0) {
@@ -156,7 +154,6 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
             }
         }
 
-        // Smooth ease-out-cubic climb so crosshair raises fast cleanly onto head level without snapping past
         val steps = 16
         val stepDelayMs = (safeMove / steps).coerceAtLeast(3).toLong()
         for (i in 1..steps) {
@@ -170,7 +167,6 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
             injectTouchMotionEvent(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, curX, curY)
         }
 
-        // Hold steadily at apex so weapon burst fires accurately at head level before release
         if (safeHold > 0) {
             var remainingHold = safeHold
             while (remainingHold > 0) {
@@ -186,22 +182,34 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
     }
 
     override fun setStableAimTuning(enabled: Boolean, stablePercent: Int): String {
-        val safePct = stablePercent.coerceIn(0, 100)
-        val frac = safePct / 100f
-        return if (enabled && safePct > 0) {
-            val slop = (4f + frac * 6f).roundToInt().coerceIn(4, 10)
-            val minDur = (4f + frac * 8f).roundToInt().coerceIn(4, 12)
-            execCommand(listOf("settings", "put", "system", "touch_slop", slop.toString()))
-            execCommand(listOf("setprop", "view.touch_slop", slop.toString()))
-            execCommand(listOf("setprop", "debug.input.touch_resampling", "1"))
-            execCommand(listOf("setprop", "ro.min_pointer_dur", minDur.toString()))
-            "Stable Aim ${safePct}% ativo (slop=$slop)"
-        } else {
+        curStableEnabled = enabled
+        curStablePercent = stablePercent.coerceIn(0, 100)
+        if (!curStableEnabled && !curSensiEnabled && !curDragEnabled) {
             execCommand(listOf("settings", "put", "system", "touch_slop", "4"))
             execCommand(listOf("setprop", "view.touch_slop", "4"))
-            execCommand(listOf("setprop", "ro.min_pointer_dur", "4"))
+            execCommand(listOf("setprop", "debug.input.touch_resampling", "1"))
+            execCommand(listOf("cmd", "device_config", "put", "input_native_boot", "deep_press_enabled", "true"))
+            return "Stable Aim desativado"
+        }
+        applyUnifiedTouchCalibration()
+        return if (curStableEnabled && curStablePercent > 0) {
+            "Stable Aim ${curStablePercent}% ativo"
+        } else {
             "Stable Aim desativado"
         }
+    }
+
+    private fun findTouchscreenDeviceId(): Int {
+        if (cachedTouchDeviceId >= 0) return cachedTouchDeviceId
+        val found = runCatching {
+            val ids = InputDevice.getDeviceIds()
+            ids.firstOrNull { id ->
+                val dev = InputDevice.getDevice(id)
+                dev != null && dev.supportsSource(InputDevice.SOURCE_TOUCHSCREEN)
+            } ?: 0
+        }.getOrDefault(0)
+        cachedTouchDeviceId = found
+        return found
     }
 
     private fun injectTouchMotionEvent(
@@ -222,7 +230,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
                 this.x = x
                 this.y = y
                 pressure = if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) 0f else 1f
-                size = 1f
+                size = 0.5f
             }
         )
         val event = MotionEvent.obtain(
@@ -236,11 +244,15 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
             0,
             1.0f,
             1.0f,
-            0,
+            findTouchscreenDeviceId(),
             0,
             InputDevice.SOURCE_TOUCHSCREEN,
             0
         )
+        runCatching {
+            MotionEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType)
+                .invoke(event, 0)
+        }
         return try {
             injectInputEventReflect(event)
         } finally {
@@ -263,26 +275,47 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
                     Int::class.javaPrimitiveType
                 )
                 (method.invoke(instance, event, 0) as? Boolean) ?: true
-            }.getOrDefault(false)
+            }.getOrElse { false }
             if (ok) return true
         }
         return false
     }
 
+    private fun isShellPermissionDenied(output: String): Boolean {
+        val lower = output.lowercase(Locale.US)
+        return lower.contains("securityexception") ||
+            lower.contains("permission denial") ||
+            lower.contains("inject_events") ||
+            lower.startsWith("erro:")
+    }
+
     override fun resetTouchSensitivity(): String {
+        curSensiX = 1.0f
+        curSensiY = 1.0f
+        curSensiEnabled = false
+        curAcceleration = true
+        curDragEnabled = false
+        curDragIntensity = 1.0f
+        curTouchBoost = false
+        curStableEnabled = false
+        curStablePercent = 0
+
         val outSpeed = execCommand(listOf("settings", "put", "system", "pointer_speed", "0"))
         execCommand(listOf("settings", "put", "system", "tap_timeout", "100"))
         execCommand(listOf("settings", "put", "system", "long_press_timeout", "400"))
         execCommand(listOf("settings", "put", "secure", "long_press_timeout", "400"))
+        execCommand(listOf("settings", "put", "secure", "multi_press_timeout", "300"))
         execCommand(listOf("settings", "delete", "system", "touch_slop"))
+        execCommand(listOf("setprop", "view.touch_slop", "8"))
         execCommand(listOf("settings", "put", "secure", "touch_sensitivity_mode", "0"))
         execCommand(listOf("settings", "put", "system", "touch_sensitivity", "0"))
         execCommand(listOf("settings", "put", "system", "glove_mode", "0"))
         execCommand(listOf("setprop", "windowsmgr.max_events_per_sec", "120"))
         execCommand(listOf("setprop", "debug.input.touch_resampling", "1"))
-        execCommand(listOf("setprop", "ro.min_pointer_dur", "8"))
+        execCommand(listOf("cmd", "device_config", "put", "input_native_boot", "deep_press_enabled", "true"))
         execCommand(listOf("setprop", "touch.pressure.scale", "1.0"))
         execCommand(listOf("setprop", "touch.size.scale", "1.0"))
+        execCommand(listOf("cmd", "power", "set-fixed-performance-mode-enabled", "false"))
         return "Sensi restaurada ao padrão (Ponteiro 0 • $outSpeed)"
     }
 
@@ -315,7 +348,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
                     "mode=$modeCode,downscaleFactor=$scaleArg,useAngle=true,fps=120,loadingBoost=5000"
                 )
             )
-            applyTouchBoostInternal(sensiX = 2.5f, sensiY = 3.0f, touchBoost = true, downscaleCompensation = 2)
+            applyUnifiedTouchCalibration(downscaleCompensation = 2)
         }
 
         val pct = (safeScale * 100f).roundToInt()
@@ -494,17 +527,20 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         }
     }
 
-    private fun applyTouchBoostInternal(
-        sensiX: Float,
-        sensiY: Float,
-        touchBoost: Boolean,
-        downscaleCompensation: Int,
-        acceleration: Boolean = true
+    private fun applyUnifiedTouchCalibration(
+        downscaleCompensation: Int = 0
     ): Pair<Int, String> {
-        val clampedX = Math.max(0.5f, Math.min(20.0f, sensiX))
-        val clampedY = Math.max(0.5f, Math.min(20.0f, sensiY))
-        val peak = maxOf(clampedX, clampedY)
-        val avg = (clampedX + clampedY) / 2f
+        val baseX = if (curSensiEnabled) curSensiX.coerceIn(0.5f, 20.0f) else 1.0f
+        val baseY = if (curSensiEnabled) curSensiY.coerceIn(0.5f, 20.0f) else 1.0f
+        val dragMult = if (curDragEnabled) {
+            1.0f + ((curDragIntensity - 1.0f).coerceIn(0f, 4f) * 0.45f)
+        } else {
+            1.0f
+        }
+        val effectiveY = (baseY * dragMult).coerceIn(0.5f, 20.0f)
+
+        val peak = maxOf(baseX, effectiveY)
+        val avg = (baseX + effectiveY) / 2f
         val weighted = avg * 0.45f + peak * 0.55f
 
         val basePointerSpeed = when {
@@ -517,38 +553,68 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
             weighted <= 4.00f -> 6
             else -> 7
         }
-        val pointerSpeed = (basePointerSpeed + downscaleCompensation).coerceIn(-7, 7)
+        val dragBoostStep = if (curDragEnabled && curDragIntensity >= 1.85f) 1 else 0
+        val pointerSpeed = (basePointerSpeed + dragBoostStep + downscaleCompensation).coerceIn(-7, 7)
 
         val outSpeed = execCommand(
             listOf("settings", "put", "system", "pointer_speed", pointerSpeed.toString())
         )
-        execCommand(listOf("setprop", "debug.input.touch_resampling", if (acceleration) "1" else "0"))
 
-        if (weighted < 1.0f) {
-            // Low-sensi micro-control tuning
+        // Stable Aim disables linear touch resampling extrapolation when >=35% to eliminate aim jitter/overshoot
+        val resamplingVal = when {
+            curStableEnabled && curStablePercent >= 35 -> "0"
+            curAcceleration || curDragEnabled -> "1"
+            else -> "0"
+        }
+        execCommand(listOf("setprop", "debug.input.touch_resampling", resamplingVal))
+
+        // Deep-press suppression prevents micro pressure jitter while tracking/holding aim
+        if (curStableEnabled && curStablePercent > 0) {
+            execCommand(listOf("cmd", "device_config", "put", "input_native_boot", "deep_press_enabled", "false"))
+        } else {
+            execCommand(listOf("cmd", "device_config", "put", "input_native_boot", "deep_press_enabled", "true"))
+        }
+
+        // Coordinated touch_slop: Drag lowers initial swipe friction, Stable Aim dampens micro-tremors
+        val stableFrac = if (curStableEnabled) (curStablePercent.coerceIn(0, 100) / 100f) else 0f
+        val dragFrac = if (curDragEnabled) ((curDragIntensity - 1f).coerceIn(0f, 4f) / 4f) else 0f
+        val coordinatedSlop = when {
+            curDragEnabled && curStableEnabled && stableFrac > 0f -> {
+                (3f + stableFrac * 3.5f - dragFrac * 1.5f).roundToInt().coerceIn(2, 6)
+            }
+            curDragEnabled -> {
+                (4f / (1f + dragFrac * 2.2f)).roundToInt().coerceIn(1, 4)
+            }
+            curStableEnabled && stableFrac > 0f -> {
+                (3f + stableFrac * 4f).roundToInt().coerceIn(3, 7)
+            }
+            weighted < 1.0f -> {
+                (8f + (1.0f - weighted) * 14f).roundToInt().coerceIn(8, 16)
+            }
+            else -> {
+                (6f / (1f + (weighted - 1.0f).coerceAtLeast(0f) * 0.45f)).roundToInt().coerceIn(1, 6)
+            }
+        }
+        execCommand(listOf("settings", "put", "system", "touch_slop", coordinatedSlop.toString()))
+        execCommand(listOf("setprop", "view.touch_slop", coordinatedSlop.toString()))
+
+        if (weighted < 1.0f && !curDragEnabled && !curTouchBoost) {
             val slowTap = (100f + (1.0f - weighted) * 80f).roundToInt().coerceIn(100, 145)
-            val slop = (8f + (1.0f - weighted) * 16f).roundToInt().coerceIn(8, 18)
             execCommand(listOf("settings", "put", "system", "tap_timeout", slowTap.toString()))
-            execCommand(listOf("settings", "put", "system", "touch_slop", slop.toString()))
             execCommand(listOf("settings", "put", "secure", "touch_sensitivity_mode", "0"))
             execCommand(listOf("settings", "put", "system", "touch_sensitivity", "0"))
             execCommand(listOf("settings", "put", "system", "glove_mode", "0"))
-            execCommand(listOf("setprop", "windowsmgr.max_events_per_sec", "90"))
-            execCommand(listOf("setprop", "ro.min_pointer_dur", "12"))
+            execCommand(listOf("setprop", "windowsmgr.max_events_per_sec", "120"))
             execCommand(listOf("setprop", "touch.pressure.scale", "0.75"))
             execCommand(listOf("setprop", "touch.size.scale", "0.85"))
-        } else if (touchBoost || weighted >= 1.35f) {
-            val factor = 1f + (weighted - 1.0f).coerceAtLeast(0f) * 0.65f
-            val tapTimeoutMs = (72f / factor).roundToInt().coerceIn(8, 72)
-            val longPressMs = (220f / (1f + (clampedX - 1.0f).coerceAtLeast(0f) * 0.25f))
+        } else {
+            val factor = (1f + (weighted - 1.0f).coerceAtLeast(0f) * 0.55f + dragFrac * 0.85f)
+            val tapTimeoutMs = (64f / factor).roundToInt().coerceIn(8, 64)
+            val longPressMs = (220f / (1f + (baseX - 1.0f).coerceAtLeast(0f) * 0.25f))
                 .roundToInt().coerceIn(75, 240)
             val multiPressMs = (160f / factor).roundToInt().coerceIn(75, 180)
-            val touchSlop = (6f / (1f + (weighted - 1.0f).coerceAtLeast(0f) * 0.45f))
-                .roundToInt().coerceIn(1, 6)
 
             execCommand(listOf("settings", "put", "system", "tap_timeout", tapTimeoutMs.toString()))
-            execCommand(listOf("settings", "put", "system", "touch_slop", touchSlop.toString()))
-            execCommand(listOf("setprop", "view.touch_slop", touchSlop.toString()))
             execCommand(listOf("settings", "put", "system", "long_press_timeout", longPressMs.toString()))
             execCommand(listOf("settings", "put", "secure", "long_press_timeout", longPressMs.toString()))
             execCommand(listOf("settings", "put", "secure", "multi_press_timeout", multiPressMs.toString()))
@@ -557,27 +623,23 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
             execCommand(listOf("settings", "put", "system", "touch_sensitivity", "1"))
             execCommand(listOf("settings", "put", "system", "glove_mode", "1"))
 
-            if (weighted >= 3.0f) {
-                execCommand(listOf("settings", "put", "system", "pointer_speed", "7"))
-                execCommand(listOf("setprop", "windowsmgr.max_events_per_sec", "300"))
-                execCommand(listOf("setprop", "ro.min_pointer_dur", "1"))
-                execCommand(listOf("setprop", "touch.pressure.scale", "0.15"))
-                execCommand(listOf("setprop", "touch.size.scale", "1.75"))
+            if (curDragEnabled) {
                 execCommand(listOf("setprop", "view.scroll_friction", "0"))
-                execCommand(listOf("settings", "put", "global", "window_animation_scale", "0.25"))
-                execCommand(listOf("settings", "put", "global", "transition_animation_scale", "0.25"))
-                execCommand(listOf("settings", "put", "global", "animator_duration_scale", "0.25"))
-            } else {
-                execCommand(listOf("setprop", "windowsmgr.max_events_per_sec", "180"))
-                execCommand(listOf("setprop", "ro.min_pointer_dur", "4"))
-                execCommand(listOf("setprop", "touch.pressure.scale", "0.35"))
-                execCommand(listOf("touch.size.scale".let { "touch.size.scale" }, "1.30").let {
-                    listOf("setprop", "touch.size.scale", "1.30")
-                })
-                execCommand(listOf("settings", "put", "global", "window_animation_scale", "0.5"))
-                execCommand(listOf("settings", "put", "global", "transition_animation_scale", "0.5"))
-                execCommand(listOf("settings", "put", "global", "animator_duration_scale", "0.5"))
+                execCommand(listOf("cmd", "power", "set-fixed-performance-mode-enabled", "true"))
             }
+
+            val eventsPerSec = if (weighted >= 3.0f || curDragEnabled) "300" else "240"
+            execCommand(listOf("setprop", "windowsmgr.max_events_per_sec", eventsPerSec))
+
+            val pressureScale = if (curStableEnabled && stableFrac > 0f) {
+                String.format(Locale.US, "%.2f", 0.50f + 0.15f * stableFrac)
+            } else if (weighted >= 3.0f || curDragEnabled) {
+                "0.25"
+            } else {
+                "0.40"
+            }
+            execCommand(listOf("setprop", "touch.pressure.scale", pressureScale))
+            execCommand(listOf("setprop", "touch.size.scale", if (weighted >= 3.0f || curDragEnabled) "1.50" else "1.20"))
         }
 
         return pointerSpeed to outSpeed
@@ -612,11 +674,12 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         val now = SystemClock.uptimeMillis()
         val downOk = injectTouchMotionEvent(now, now, MotionEvent.ACTION_DOWN, x, y)
         if (downOk) {
-            SystemClock.sleep(16)
+            SystemClock.sleep(45L)
             injectTouchMotionEvent(now, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y)
             return "OK"
         }
         val out = execCommand(listOf("input", "tap", x.roundToInt().toString(), y.roundToInt().toString()))
+        if (isShellPermissionDenied(out)) return "DENIED:$out"
         return "SHELL:$out"
     }
 

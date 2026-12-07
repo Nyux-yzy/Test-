@@ -64,7 +64,6 @@ import com.example.data.local.PreferencesRepository
 import com.example.engine.ZayonTouchEngineApi
 import com.example.overlay.FloatingOverlayBus
 import com.example.overlay.TouchAreaMode
-import com.example.overlay.ZayonDragAccessibilityService
 import com.example.overlay.ZayonFloatingService
 import com.example.shizuku.ShizukuBridge
 import com.example.ui.components.FloatingModMenuControlCard
@@ -93,8 +92,7 @@ fun ZayonTouchScreen(
     val prefs = remember(context) { PreferencesRepository(context.applicationContext) }
     val overlayState by FloatingOverlayBus.state.collectAsStateWithLifecycle()
     val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
-    val accessibilityReady by ZayonDragAccessibilityService.isConnected.collectAsStateWithLifecycle()
-    val touchApiInfo = remember(shizukuStatus.isReady, accessibilityReady) {
+    val touchApiInfo = remember(shizukuStatus.isReady, shizukuStatus.uidLabel) {
         ZayonTouchEngineApi.inspectTouchscreenApi(context)
     }
     val scope = rememberCoroutineScope()
@@ -288,8 +286,7 @@ fun ZayonTouchScreen(
                     item(key = "fix_touch_diagnostics") {
                         TouchFixDiagnosticsCard(
                             touchApiInfo = touchApiInfo,
-                            shizukuReady = shizukuStatus.isReady,
-                            accessibilityReady = accessibilityReady
+                            shizukuReady = shizukuStatus.isReady
                         )
                     }
 
@@ -502,7 +499,7 @@ fun ZayonTouchScreen(
                                             .fillMaxWidth()
                                             .border(
                                                 1.dp,
-                                                if (overlayState.touchZoneApiEnabled && (shizukuStatus.isReady || accessibilityReady)) {
+                                                if (overlayState.touchZoneApiEnabled && shizukuStatus.isReady) {
                                                     ZayonEmerald.copy(alpha = 0.5f)
                                                 } else {
                                                     Color(0xFF1D2D3F)
@@ -534,7 +531,7 @@ fun ZayonTouchScreen(
                                                     Text(
                                                         text = touchApiInfo.activeBackendLabel,
                                                         style = ZayonMonoStyles.metricSmall,
-                                                        color = if (shizukuStatus.isReady || accessibilityReady) {
+                                                        color = if (shizukuStatus.isReady) {
                                                             ZayonEmerald
                                                         } else {
                                                             MaterialTheme.colorScheme.primary
@@ -556,8 +553,8 @@ fun ZayonTouchScreen(
                                                                     touchBoost = overlayState.touchBoostEnabled
                                                                 )
                                                                 snackbarHostState.showSnackbar(msg)
-                                                            } else if (enabled && !accessibilityReady) {
-                                                                snackbarHostState.showSnackbar("Ative Shizuku-Next ou Acessibilidade para aplicar na tela do jogo.")
+                                                            } else if (enabled) {
+                                                                snackbarHostState.showSnackbar("Conecte o Shizuku-Next para aplicar a calibração de toque.")
                                                             }
                                                         }
                                                         if (enabled && !Settings.canDrawOverlays(context)) {
@@ -571,16 +568,22 @@ fun ZayonTouchScreen(
                                                     modifier = Modifier.testTag("touch_zone_api_switch")
                                                 )
                                             }
-                                            if (overlayState.touchZoneApiEnabled && !shizukuStatus.isReady && !accessibilityReady) {
+                                            if (overlayState.touchZoneApiEnabled && !shizukuStatus.isReady) {
                                                 OutlinedButton(
-                                                    onClick = { ZayonDragAccessibilityService.openAccessibilitySettings(context) },
+                                                    onClick = {
+                                                        when {
+                                                            shizukuStatus.isBinderAlive -> ShizukuBridge.requestPermission()
+                                                            shizukuStatus.isShizukuInstalled -> ShizukuBridge.openShizukuApp(context)
+                                                            else -> ShizukuBridge.openShizukuNextDownload(context)
+                                                        }
+                                                    },
                                                     shape = RoundedCornerShape(10.dp),
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .height(42.dp)
                                                         .testTag("touch_zone_enable_api_btn")
                                                 ) {
-                                                    Text("Ativar API de Toque (Acessibilidade)")
+                                                    Text("Conectar Shizuku-Next (API de Toque)")
                                                 }
                                             }
                                         }
@@ -689,27 +692,28 @@ fun ZayonTouchScreen(
                                             Text("Abrir Ajustes de Drag na Tela")
                                         }
 
-                                        val motorActive = shizukuStatus.isReady || accessibilityReady
-                                        if (motorActive) {
+                                        if (shizukuStatus.isReady) {
                                             Text(
-                                                text = if (shizukuStatus.isReady) {
-                                                    "✓ Motor de Drag ativo via Shizuku-Next (toque no círculo puxa a mira)"
-                                                } else {
-                                                    "✓ Motor de Drag ativo via Acessibilidade (toque no círculo puxa a mira)"
-                                                },
+                                                text = "✓ Drag ativo via Shizuku-Next (resposta de arrasto sem bloquear o botão)",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = ZayonEmerald
                                             )
                                         } else {
                                             OutlinedButton(
-                                                onClick = { ZayonDragAccessibilityService.openAccessibilitySettings(context) },
+                                                onClick = {
+                                                    when {
+                                                        shizukuStatus.isBinderAlive -> ShizukuBridge.requestPermission()
+                                                        shizukuStatus.isShizukuInstalled -> ShizukuBridge.openShizukuApp(context)
+                                                        else -> ShizukuBridge.openShizukuNextDownload(context)
+                                                    }
+                                                },
                                                 shape = RoundedCornerShape(12.dp),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .height(44.dp)
-                                                    .testTag("touch_enable_drag_accessibility_btn")
+                                                    .testTag("touch_enable_drag_shizuku_btn")
                                             ) {
-                                                Text("Ativar Motor do Drag (Acessibilidade)")
+                                                Text("Conectar Shizuku-Next para Drag")
                                             }
                                         }
                                     }

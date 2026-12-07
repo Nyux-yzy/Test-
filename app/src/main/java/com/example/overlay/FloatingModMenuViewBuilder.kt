@@ -1922,8 +1922,7 @@ class FloatingModMenuViewBuilder(
             dragPercent = state.dragPercent,
             circleSizeDp = state.dragCircleSizeDp,
             opacityPercent = state.dragCircleOpacity,
-            shizukuReady = com.example.shizuku.ShizukuBridge.status.value.isReady,
-            accessibilityReady = ZayonDragAccessibilityService.isReady()
+            shizukuReady = com.example.shizuku.ShizukuBridge.status.value.isReady
         )
     }
 

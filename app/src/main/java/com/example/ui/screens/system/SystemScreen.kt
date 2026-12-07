@@ -30,7 +30,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.DeveloperMode
@@ -78,7 +77,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.data.model.AppLanguageOption
-import com.example.overlay.ZayonDragAccessibilityService
 import com.example.ui.components.ShizukuControlCard
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.ZayonMonoStyles
@@ -247,17 +245,6 @@ fun SystemScreen(
                                     )
                                 }
                             }
-                        )
-
-                        HorizontalDivider(color = outlineColor)
-
-                        SystemShortcutItem(
-                            icon = Icons.Rounded.AccessibilityNew,
-                            title = "Acessibilidade (Motor Drag)",
-                            statusText = if (state.hasAccessibilityDragPermission) "Ativo" else "Opcional para gestos assistidos",
-                            isActive = state.hasAccessibilityDragPermission,
-                            buttonLabel = "Abrir",
-                            onClick = { ZayonDragAccessibilityService.openAccessibilitySettings(context) }
                         )
 
                         HorizontalDivider(color = outlineColor)
@@ -753,7 +740,7 @@ fun SystemScreen(
                 Text(
                     "• Processamento local: perfis, mapeamentos de toque, preferências de sensibilidade, GPU e escala de resolução são armazenados localmente no seu aparelho.\n" +
                         "• Sem coleta externa de credenciais: o Token Visual exibido no perfil é apenas um identificador de sessão local e não expõe dados sensíveis.\n" +
-                        "• Permissões sob demanda: Sobreposição, Acesso de Uso, Acessibilidade e Notificações são solicitadas somente quando você ativa a função correspondente."
+                        "• Permissões sob demanda: Sobreposição, Acesso de Uso, Shizuku-Next e Notificações são solicitadas somente quando você ativa a função correspondente."
                 )
             },
             confirmButton = {

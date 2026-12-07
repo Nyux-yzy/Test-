@@ -12,13 +12,11 @@ import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -322,16 +320,13 @@ class ZayonDragStepperSlider(
 /**
  * Translucent on-screen "Círculo de Drag" zone positioned over the fire/aim button.
  * - In edit mode (`isEditMode = true`): draggable to reposition over the fire button.
- * - In gameplay (`isAssistEnabled = true`): intercepts touches inside the ring and triggers
- *   the amplified upward Drag swipe directly into the game underneath.
+ * - In gameplay (`isEditMode = false`): strictly pass-through (`FLAG_NOT_TOUCHABLE` + false)
+ *   so 100% of clicks and upward/downward swipes reach the game button underneath unimpeded.
  */
 @SuppressLint("ClickableViewAccessibility")
 class ZayonDragCircleView(
     context: Context,
-    private val onDragCircle: (dx: Int, dy: Int) -> Unit,
-    private val onTriggerDragSwipe: (startX: Float, startY: Float, dx: Float, dy: Float, velocityPxPerSec: Float) -> Unit = { _, _, _, _, _ -> },
-    private val onTriggerDragHold: (startX: Float, startY: Float) -> Unit = { _, _ -> },
-    private val onTriggerTap: (x: Float, y: Float) -> Unit = { _, _ -> }
+    private val onDragCircle: (dx: Int, dy: Int) -> Unit
 ) : View(context) {
 
     private val density = context.resources.displayMetrics.density
@@ -376,142 +371,41 @@ class ZayonDragCircleView(
     private var downRawY = 0f
     private var lastUsedRawX = 0f
     private var lastUsedRawY = 0f
-    private var downTimeMs = 0L
     private var moved = false
-    private var assistTriggered = false
     private var pulseStartMs = 0L
-    private var velocityTracker: VelocityTracker? = null
-
-    private val pendingHoldRunnable = Runnable {
-        if (!isEditMode && isAssistEnabled && dragPercent > 0 && !assistTriggered) {
-            assistTriggered = true
-            pulseStartMs = System.currentTimeMillis()
-            invalidate()
-            onTriggerDragHold(downRawX, downRawY)
-        }
-    }
-
-    private fun triggerSwipe(dx: Float, dy: Float, speedPx: Float) {
-        if (assistTriggered) return
-        assistTriggered = true
-        removeCallbacks(pendingHoldRunnable)
-        pulseStartMs = System.currentTimeMillis()
-        invalidate()
-        onTriggerDragSwipe(downRawX, downRawY, dx, dy, speedPx)
-    }
 
     init {
         setOnTouchListener { _, event ->
-            if (isEditMode) {
-                removeCallbacks(pendingHoldRunnable)
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        downRawX = event.rawX
-                        downRawY = event.rawY
-                        lastUsedRawX = event.rawX
-                        lastUsedRawY = event.rawY
-                        moved = false
-                        true
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        if (!moved && hypot(event.rawX - downRawX, event.rawY - downRawY) > touchSlop) {
-                            moved = true
-                            lastUsedRawX = event.rawX
-                            lastUsedRawY = event.rawY
-                        }
-                        if (moved) {
-                            val dx = (event.rawX - lastUsedRawX).roundToInt()
-                            val dy = (event.rawY - lastUsedRawY).roundToInt()
-                            if (dx != 0 || dy != 0) {
-                                lastUsedRawX += dx
-                                lastUsedRawY += dy
-                                onDragCircle(dx, dy)
-                            }
-                        }
-                        true
-                    }
-                    else -> true
+            if (!isEditMode) {
+                return@setOnTouchListener false
+            }
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    lastUsedRawX = event.rawX
+                    lastUsedRawY = event.rawY
+                    moved = false
+                    true
                 }
-            } else if (isAssistEnabled && dragPercent > 0) {
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        val cx = width / 2f
-                        val cy = height / 2f
-                        val hitR = (min(width, height) / 2f) + 4f * density
-                        if (hypot(event.x - cx, event.y - cy) > hitR) {
-                            return@setOnTouchListener false
-                        }
-                        downRawX = event.rawX
-                        downRawY = event.rawY
+                MotionEvent.ACTION_MOVE -> {
+                    if (!moved && hypot(event.rawX - downRawX, event.rawY - downRawY) > touchSlop) {
+                        moved = true
                         lastUsedRawX = event.rawX
                         lastUsedRawY = event.rawY
-                        downTimeMs = System.currentTimeMillis()
-                        assistTriggered = false
-                        velocityTracker?.recycle()
-                        velocityTracker = VelocityTracker.obtain().apply {
-                            val copy = MotionEvent.obtain(event)
-                            copy.setLocation(event.rawX, event.rawY)
-                            addMovement(copy)
-                            copy.recycle()
-                        }
-                        removeCallbacks(pendingHoldRunnable)
-                        postDelayed(pendingHoldRunnable, 175L)
-                        true
                     }
-                    MotionEvent.ACTION_MOVE -> {
-                        lastUsedRawX = event.rawX
-                        lastUsedRawY = event.rawY
-                        velocityTracker?.let { vt ->
-                            val copy = MotionEvent.obtain(event)
-                            copy.setLocation(event.rawX, event.rawY)
-                            vt.addMovement(copy)
-                            copy.recycle()
+                    if (moved) {
+                        val dx = (event.rawX - lastUsedRawX).roundToInt()
+                        val dy = (event.rawY - lastUsedRawY).roundToInt()
+                        if (dx != 0 || dy != 0) {
+                            lastUsedRawX += dx
+                            lastUsedRawY += dy
+                            onDragCircle(dx, dy)
                         }
-                        val dx = event.rawX - downRawX
-                        val dy = event.rawY - downRawY
-                        val dist = hypot(dx, dy)
-                        if (!assistTriggered && dist >= 5f * density) {
-                            val elapsed = (System.currentTimeMillis() - downTimeMs).coerceAtLeast(1L)
-                            var speedPx = dist / (elapsed / 1000f)
-                            velocityTracker?.let { vt ->
-                                vt.computeCurrentVelocity(1000)
-                                val vtSpeed = hypot(vt.xVelocity, vt.yVelocity)
-                                if (vtSpeed > speedPx) speedPx = vtSpeed
-                            }
-                            triggerSwipe(dx, dy, speedPx)
-                        }
-                        true
                     }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        removeCallbacks(pendingHoldRunnable)
-                        val elapsed = (System.currentTimeMillis() - downTimeMs).coerceAtLeast(1L)
-                        val dx = event.rawX - downRawX
-                        val dy = event.rawY - downRawY
-                        val dist = hypot(dx, dy)
-                        var speedPx = dist / (elapsed / 1000f)
-                        velocityTracker?.let { vt ->
-                            vt.computeCurrentVelocity(1000)
-                            val vtSpeed = hypot(vt.xVelocity, vt.yVelocity)
-                            if (vtSpeed > speedPx) speedPx = vtSpeed
-                            vt.recycle()
-                        }
-                        velocityTracker = null
-
-                        if (!assistTriggered && event.actionMasked == MotionEvent.ACTION_UP) {
-                            if (dist < 5f * density) {
-                                pulseStartMs = System.currentTimeMillis()
-                                invalidate()
-                                onTriggerTap(downRawX, downRawY)
-                            } else {
-                                triggerSwipe(dx, dy, speedPx)
-                            }
-                        }
-                        true
-                    }
-                    else -> false
+                    true
                 }
-            } else {
-                false
+                else -> true
             }
         }
     }
@@ -587,8 +481,7 @@ class ZayonDragAdjustPanelController(
         dragPercent: Int,
         circleSizeDp: Int,
         opacityPercent: Int,
-        shizukuReady: Boolean,
-        accessibilityReady: Boolean
+        shizukuReady: Boolean
     ) {
         val density = rootView.resources.displayMetrics.density
         enableBtn.text = if (dragEnabled) "ATIVO" else "OFF"
@@ -610,22 +503,18 @@ class ZayonDragAdjustPanelController(
         opacityValueTv.text = "${safeOpacity}%"
         opacitySlider.currentValue = safeOpacity
 
-        when {
-            shizukuReady -> {
-                motorStatusTv.text = "✓ Motor Shizuku-Next ativo • Arraste no botão de tiro"
-                motorStatusTv.setTextColor(0xFF34D399.toInt())
-                motorStatusTv.isClickable = false
+        if (shizukuReady) {
+            motorStatusTv.text = if (dragEnabled && safePct > 0) {
+                "✓ Shizuku-Next ativo • Resposta de arrasto ${safePct}% (toque livre)"
+            } else {
+                "✓ Shizuku-Next conectado • Ative o Drag acima"
             }
-            accessibilityReady -> {
-                motorStatusTv.text = "✓ Motor Acessibilidade ativo • Arraste no botão de tiro"
-                motorStatusTv.setTextColor(0xFF34D399.toInt())
-                motorStatusTv.isClickable = false
-            }
-            else -> {
-                motorStatusTv.text = "⚠ Ativar Motor Drag (Acessibilidade / Shizuku)"
-                motorStatusTv.setTextColor(0xFFFBBF24.toInt())
-                motorStatusTv.isClickable = true
-            }
+            motorStatusTv.setTextColor(0xFF34D399.toInt())
+            motorStatusTv.isClickable = false
+        } else {
+            motorStatusTv.text = "⚠ Toque aqui para conectar o Shizuku-Next"
+            motorStatusTv.setTextColor(0xFFFBBF24.toInt())
+            motorStatusTv.isClickable = true
         }
     }
 }
@@ -841,7 +730,7 @@ fun buildZayonDragAdjustPanel(
     )
 
     val motorStatusTv = TextView(context).apply {
-        text = "⚠ Ativar Motor Drag (Acessibilidade / Shizuku)"
+        text = "⚠ Toque aqui para conectar o Shizuku-Next"
         setTextColor(0xFFFBBF24.toInt())
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
         typeface = bodyFont ?: Typeface.DEFAULT_BOLD
@@ -852,7 +741,7 @@ fun buildZayonDragAdjustPanel(
     col.addView(motorStatusTv)
 
     val footerHint = TextView(context).apply {
-        text = "Arraste o círculo para mover"
+        text = "Arraste o círculo para posicionar • Toque livre no jogo"
         setTextColor(DRAG_TEXT_MUTED)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
         typeface = bodyFont ?: Typeface.DEFAULT

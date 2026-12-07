@@ -965,8 +965,7 @@ fun collectTouchDiagnostic(context: Context): TouchscreenDiagnosticSnapshot {
 @Composable
 fun TouchFixDiagnosticsCard(
     touchApiInfo: TouchDeviceApiInfo,
-    shizukuReady: Boolean,
-    accessibilityReady: Boolean
+    shizukuReady: Boolean
 ) {
     val context = LocalContext.current
     var snapshot by remember { mutableStateOf(collectTouchDiagnostic(context)) }
@@ -1018,7 +1017,7 @@ fun TouchFixDiagnosticsCard(
             DiagnosticCheckRow("Controlador Touchscreen", "${snapshot.deviceName} (#${snapshot.deviceId})", snapshot.deviceId >= 0)
             DiagnosticCheckRow("Multitouch Hardware", if (snapshot.supportsMultiTouch) "Suportado" else "Básico", snapshot.supportsMultiTouch)
             DiagnosticCheckRow("Eixos X/Y & Pressão", "${snapshot.axisXMax.roundToInt()}×${snapshot.axisYMax.roundToInt()} • Pressão: ${if (snapshot.supportsPressure) "Sim" else "Não"}", true)
-            DiagnosticCheckRow("Via de Calibração (API)", touchApiInfo.activeBackendLabel, shizukuReady || accessibilityReady)
+            DiagnosticCheckRow("Via de Calibração (API)", touchApiInfo.activeBackendLabel, shizukuReady)
 
             // Display information panel
             Surface(

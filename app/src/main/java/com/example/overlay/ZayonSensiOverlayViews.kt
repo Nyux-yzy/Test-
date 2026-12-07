@@ -22,10 +22,10 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private const val SENSI_BG_TOP = 0xF2080C15.toInt()
-private const val SENSI_BG_BOTTOM = 0xF704070D.toInt()
-private const val SENSI_PINK = 0xFFFF5FA2.toInt()
-private const val SENSI_PINK_BORDER = 0xFF9C3665.toInt()
+private const val SENSI_BG_TOP = 0xF20A0A14.toInt()
+private const val SENSI_BG_BOTTOM = 0xF70A0A14.toInt()
+private const val SENSI_PINK = 0xFFB49AFF.toInt()
+private const val SENSI_PINK_BORDER = 0xFF6D5CC4.toInt()
 private const val SENSI_WHITE = 0xFFF8FAFC.toInt()
 private const val SENSI_MUTED = 0xFF94A3B8.toInt()
 
@@ -40,7 +40,7 @@ class ZayonSensiCardFrameLayout(context: Context) : FrameLayout(context) {
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 4.2f * density
-        color = 0x33FF5FA2
+        color = 0x33B49AFF
     }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -159,7 +159,7 @@ class ZayonPinkDiamondSwitch(
         pillPath.lineTo(pad, h / 2f)
         pillPath.close()
 
-        bgPaint.color = if (isChecked) SENSI_PINK else 0xFF141C2B.toInt()
+        bgPaint.color = if (isChecked) SENSI_PINK else 0xFF1D1D31.toInt()
         strokePaint.color = if (isChecked) SENSI_PINK else 0xFF475569.toInt()
         canvas.drawPath(pillPath, bgPaint)
         canvas.drawPath(pillPath, strokePaint)
@@ -190,7 +190,7 @@ class ZayonSensiHexIconView(context: Context) : View(context) {
     private val hexPath = Path()
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = 0xFF280E1E.toInt()
+        color = 0xFF211B36.toInt()
     }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -291,7 +291,7 @@ class ZayonSensiZonePreviewView(
         style = Paint.Style.FILL
     }
     private val zonePinkFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0x44FF5FA2
+        color = 0x44B49AFF
         style = Paint.Style.FILL
     }
     private val zoneStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -300,7 +300,7 @@ class ZayonSensiZonePreviewView(
         strokeWidth = 1.8f * density
     }
     private val labelBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xCC190A14.toInt()
+        color = 0xCC130F22.toInt()
         style = Paint.Style.FILL
     }
     private val labelTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -609,7 +609,7 @@ fun buildZayonFocusAreaPanel(
     val confirmBtn = TextView(context).apply {
         text = "✓"
         gravity = Gravity.CENTER
-        setTextColor(0xFF1A0510.toInt())
+        setTextColor(0xFF130F22.toInt())
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         typeface = Typeface.DEFAULT_BOLD
         background = GradientDrawable().apply {

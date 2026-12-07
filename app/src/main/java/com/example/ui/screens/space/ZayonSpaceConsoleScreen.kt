@@ -106,7 +106,7 @@ private enum class ConsoleRailTab(val icon: ImageVector, val label: String) {
     GRAPHICS(Icons.Rounded.Tune, "Gráficos")
 }
 
-private val CONSOLE_CYAN = Color(0xFF38BDF8)
+private val CONSOLE_CYAN = Color(0xFF5EEAD4)
 private val CONSOLE_BG = Color(0xFF06090D)
 private val CONSOLE_PANEL = Color(0xFF0C1016)
 private val CONSOLE_BORDER = Color(0xFF1D2735)
@@ -239,7 +239,7 @@ fun ZayonSpaceConsoleScreen(
                 Surface(
                     onClick = onExitConsole,
                     shape = CircleShape,
-                    color = Color(0xFF0E141C),
+                    color = Color(0xFF151827),
                     modifier = Modifier
                         .size(if (isCompactPortrait) 38.dp else 44.dp)
                         .border(1.dp, CONSOLE_BORDER, CircleShape)
@@ -645,7 +645,7 @@ private fun DesempenhoConsoleTab(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 PerfMetricBox("CPU", "${telemetry.cpuLoadPercent}%", "—", CONSOLE_CYAN, Modifier.weight(1f))
-                PerfMetricBox("GPU", "${telemetry.gpuLoadPercent}%", "—", Color(0xFFF472B6), Modifier.weight(1f))
+                PerfMetricBox("GPU", "${telemetry.gpuLoadPercent}%", "—", Color(0xFFD0C3FF), Modifier.weight(1f))
                 PerfMetricBox("RAM", "${telemetry.ramUsagePercent}%", String.format("%.1fG livres", telemetry.ramAvailableMb / 1024f), CONSOLE_GREEN, Modifier.weight(1f))
                 PerfMetricBox("FPS", "${telemetry.displayRefreshRateHz}", "Tela ${telemetry.displayRefreshRateHz} Hz", CONSOLE_AMBER, Modifier.weight(1f))
             }
@@ -671,7 +671,7 @@ private fun DesempenhoConsoleTab(
                         Text("HISTÓRICO EM TEMPO REAL", style = ZayonMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("● CPU", style = ZayonMonoStyles.metricSmall, color = CONSOLE_CYAN)
-                            Text("● GPU", style = ZayonMonoStyles.metricSmall, color = Color(0xFFF472B6))
+                            Text("● GPU", style = ZayonMonoStyles.metricSmall, color = Color(0xFFD0C3FF))
                             Text("● RAM", style = ZayonMonoStyles.metricSmall, color = CONSOLE_GREEN)
                         }
                     }
@@ -873,7 +873,7 @@ private fun RollingMultiSeriesChart(
         }
 
         drawSeries(cpuHistory, CONSOLE_CYAN)
-        drawSeries(gpuHistory, Color(0xFFF472B6))
+        drawSeries(gpuHistory, Color(0xFFD0C3FF))
         drawSeries(ramHistory, CONSOLE_GREEN)
     }
 }
@@ -1495,7 +1495,7 @@ private fun ConsoleGameShowcaseCard(
             .testTag("console_card_${profile.packageName}")
     ) {
         Image(
-            painter = painterResource(id = R.drawable.img_zayon_hero_1796507991541),
+            painter = painterResource(id = R.drawable.nexora_hero),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier

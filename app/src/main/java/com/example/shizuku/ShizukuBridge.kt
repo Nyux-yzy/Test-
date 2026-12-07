@@ -298,6 +298,16 @@ object ShizukuBridge {
         result
     }
 
+    suspend fun beginGraphicsSession(packageName: String): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext "ERRO: Shizuku não conectado"
+        runCatching { service.beginGraphicsSession(packageName) }.getOrElse { "ERRO: ${it.message}" }
+    }
+
+    suspend fun endGraphicsSession(packageName: String): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext "ERRO: Shizuku não conectado"
+        runCatching { service.endGraphicsSession(packageName) }.getOrElse { "ERRO: ${it.message}" }
+    }
+
     suspend fun applyReducedGraphics(
         packageName: String,
         scaleFactor: Float,

@@ -384,18 +384,11 @@ class GameSpaceViewModel(
             val overlayCur = FloatingOverlayBus.state.value
             val shizukuReady = ShizukuBridge.status.value.isReady
             if (shizukuReady) {
-                ShizukuBridge.applyTexturaLeve(
-                    packageName = profile.packageName,
-                    scaleFactor = effectiveScale,
-                    crispPixels = overlayCur.texturaCrispPixels,
-                    steppedDistance = overlayCur.texturaSteppedDistance,
-                    performanceMode = profile.performanceMode != "ECO",
-                    sensiX = profile.sensiX,
-                    sensiY = profile.sensiY,
-                    touchBoost = overlayCur.touchBoostEnabled,
-                    preserveSensiAndHud = overlayCur.texturaPreserveSensiAndHud && !modoLeveOn && gfx.gameScalePct >= 100,
-                    forceGpu = overlayCur.texturaForceGpu
-                )
+                val session = ShizukuBridge.beginGraphicsSession(profile.packageName)
+                if (session != "OK") {
+                    _launchFeedback.value = session
+                    return@launch
+                }
                 ShizukuBridge.applyTouchProfile(
                     sensiX = profile.sensiX,
                     sensiY = profile.sensiY,
@@ -422,6 +415,18 @@ class GameSpaceViewModel(
                     driverMode = gfx.driverMode,
                     disableVsync = gfx.disableVsync
                 )
+                ShizukuBridge.applyTexturaLeve(
+                    packageName = profile.packageName,
+                    scaleFactor = effectiveScale,
+                    crispPixels = overlayCur.texturaCrispPixels,
+                    steppedDistance = overlayCur.texturaSteppedDistance,
+                    performanceMode = profile.performanceMode != "ECO",
+                    sensiX = profile.sensiX,
+                    sensiY = profile.sensiY,
+                    touchBoost = overlayCur.touchBoostEnabled,
+                    preserveSensiAndHud = overlayCur.texturaPreserveSensiAndHud && !modoLeveOn && gfx.gameScalePct >= 100,
+                    forceGpu = overlayCur.texturaForceGpu
+                )
                 if (gfx.refreshRateHz > 0) {
                     ShizukuBridge.setRefreshRateHz(gfx.refreshRateHz)
                 }
@@ -443,6 +448,7 @@ class GameSpaceViewModel(
                 )
             }
             val launched = appsScanner.launchPackage(profile.packageName)
+            if (!launched && shizukuReady) ShizukuBridge.endGraphicsSession(profile.packageName)
             _launchFeedback.value = if (launched) {
                 val shizukuSuffix = if (shizukuReady) " • Shizuku-Next ON" else ""
                 "Perfil ${profile.modeEnum.label} (${profile.targetFps} FPS • X:${String.format("%.2f", profile.sensiX)} Y:${String.format("%.2f", profile.sensiY)}$shizukuSuffix) aplicado."

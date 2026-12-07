@@ -31,4 +31,6 @@ interface IZayonPrivilegedService {
     String injectDragSwipeHold(float startX, float startY, float endX, float endY, int moveDurationMs, int holdDurationMs, int initialDelayMs) = 27;
     String setStableAimTuning(boolean enabled, int stablePercent) = 28;
     String configureBurikGlesLayer(String packageName, String mode) = 29;
+    String beginGraphicsSession(String packageName) = 30;
+    String endGraphicsSession(String packageName) = 31;
 }

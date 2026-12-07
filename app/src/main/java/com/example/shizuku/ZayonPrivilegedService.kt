@@ -14,6 +14,71 @@ import kotlin.system.exitProcess
 class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
 
     private val packageRegex = Regex("^[a-zA-Z0-9._]+$")
+    private var graphicsSessionPackage: String? = null
+    private var graphicsSessionGeneration = 0L
+    private var graphicsSessionStartedAt = 0L
+    private var graphicsSeen = false
+    private var graphicsOutsideSince = 0L
+
+    // The Shizuku service watches even when the floating overlay is not enabled.
+    @Synchronized
+    override fun beginGraphicsSession(packageName: String?): String {
+        val pkg = packageName?.trim().orEmpty()
+        if (!packageRegex.matches(pkg) || pkg == BuildConfig.APPLICATION_ID) return "ERRO: jogo inválido"
+        graphicsSessionPackage?.let { endGraphicsSession(it) }
+        // A process already running may have cached ANGLE settings from an old session.
+        execCommand(listOf("am", "force-stop", pkg))
+        resetReducedGraphics(pkg)
+        graphicsSessionPackage = pkg
+        graphicsSessionGeneration++
+        val generation = graphicsSessionGeneration
+        graphicsSessionStartedAt = SystemClock.elapsedRealtime()
+        graphicsSeen = false
+        graphicsOutsideSince = 0L
+        Thread {
+            while (true) {
+                try { Thread.sleep(500L) } catch (_: InterruptedException) { break }
+                synchronized(this) {
+                    if (graphicsSessionGeneration != generation || graphicsSessionPackage != pkg) return@Thread
+                    val now = SystemClock.elapsedRealtime()
+                    val fg = detectForegroundPackage(includeOwn = true)
+                    if (fg == pkg) {
+                        graphicsSeen = true
+                        graphicsOutsideSince = 0L
+                    } else if (!graphicsSeen && now - graphicsSessionStartedAt > 30000L) {
+                        endGraphicsSession(pkg)
+                        return@Thread
+                    } else if (graphicsSeen && !fg.isNullOrBlank() &&
+                        !fg.contains("permissioncontroller") && !fg.contains("inputmethod") &&
+                        !fg.contains("packageinstaller") && fg != "com.android.systemui") {
+                        if (graphicsOutsideSince == 0L) graphicsOutsideSince = now
+                        if (now - graphicsOutsideSince >= 1500L) {
+                            endGraphicsSession(pkg)
+                            return@Thread
+                        }
+                    } else {
+                        graphicsOutsideSince = 0L
+                    }
+                }
+            }
+        }.apply { name = "zayon-graphics-session"; isDaemon = true }.start()
+        return "OK"
+    }
+
+    @Synchronized
+    override fun endGraphicsSession(packageName: String?): String {
+        val pkg = graphicsSessionPackage ?: return "OK"
+        if (packageName != pkg) return "OK"
+        graphicsSessionPackage = null
+        graphicsSessionGeneration++
+        val result = resetReducedGraphics(pkg)
+        // Stop the old process so a normal launch does not reuse its loaded driver.
+        execCommand(listOf("am", "force-stop", pkg))
+        return result
+    }
+
+    private fun graphicsSessionAllows(pkg: String): Boolean = graphicsSessionPackage == pkg
+
     private var recordingProcess: Process? = null
     private var recordingOutputPath: String? = null
 
@@ -30,6 +95,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
     @Volatile private var cachedTouchDeviceId: Int = -1
 
     override fun destroy() {
+        graphicsSessionPackage?.let { endGraphicsSession(it) }
         stopRecordingInternal()
         exitProcess(0)
     }
@@ -319,6 +385,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         return "Sensi restaurada ao padrão (Ponteiro 0 • $outSpeed)"
     }
 
+    @Synchronized
     override fun applyReducedGraphics(
         packageName: String?,
         downscaleFactor: Float,
@@ -327,6 +394,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         val safeScale = downscaleFactor.coerceIn(0.50f, 1.0f)
         val pkg = resolveTargetPackage(packageName)
             ?: return "Abra um jogo ou selecione-o no Espaço (resolução da tela intacta)."
+        if (!graphicsSessionAllows(pkg)) return "Perfil salvo. Abra o jogo pelo ZAYON para aplicar os gráficos."
 
         val modeArg = if (performanceMode) "performance" else "standard"
         val modeCode = if (performanceMode) 2 else 1
@@ -356,6 +424,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         return "Gráfico $label em $pkg ($modeRes / $downRes)"
     }
 
+    @Synchronized
     override fun resetReducedGraphics(packageName: String?): String {
         val pkg = resolveTargetPackage(packageName)
             ?: return "Nenhum jogo ativo selecionado (tela global não foi alterada)."
@@ -363,10 +432,22 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         val r1 = execCommand(listOf("cmd", "game", "downscale", "disable", pkg))
         val r2 = execCommand(listOf("cmd", "game", "mode", "standard", pkg))
         execCommand(listOf("cmd", "device_config", "delete", "game_overlay", pkg))
-        execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_pkgs"))
-        execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_values"))
-        execCommand(listOf("settings", "delete", "global", "game_driver_opt_in_apps"))
-        execCommand(listOf("settings", "delete", "global", "updatable_driver_production_opt_in_apps"))
+        clearSessionAngleSettings(pkg)
+        for (key in listOf("game_driver_opt_in_apps", "updatable_driver_production_opt_in_apps")) {
+            val raw = execCommand(listOf("settings", "get", "global", key))
+            if (raw != "null" && raw.split(',').contains(pkg)) {
+                val keep = raw.split(',').filter { it != pkg }.joinToString(",")
+                if (keep.isBlank()) execCommand(listOf("settings", "delete", "global", key))
+                else execCommand(listOf("settings", "put", "global", key, keep))
+            }
+        }
+        if (execCommand(listOf("settings", "get", "global", "gpu_debug_app")) == pkg &&
+            execCommand(listOf("settings", "get", "global", "gpu_debug_layer_app")) == BuildConfig.APPLICATION_ID) {
+            for (key in listOf("enable_gpu_debug_layers", "gpu_debug_app", "gpu_debug_layers_gles", "gpu_debug_layer_app")) {
+                execCommand(listOf("settings", "delete", "global", key))
+            }
+            execCommand(listOf("setprop", "debug.zayon.burik.mode", "off"))
+        }
         execCommand(listOf("setprop", "debug.egl.lod_bias", "0"))
         execCommand(listOf("setprop", "persist.vendor.qti.debug.lod_bias", "0"))
         execCommand(listOf("setprop", "debug.hwui.renderer", "skiagl"))
@@ -390,6 +471,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         return detectForegroundPackage().orEmpty()
     }
 
+    @Synchronized
     override fun applyTexturaLeve(
         packageName: String?,
         downscaleFactor: Float,
@@ -405,6 +487,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         val requestedScale = downscaleFactor.coerceIn(0.35f, 1.0f)
         val pkg = resolveTargetPackage(packageName)
             ?: return "Selecione um jogo no Espaço ou abra o jogo antes de aplicar."
+        if (!graphicsSessionAllows(pkg)) return "Perfil salvo. Abra o jogo pelo ZAYON para aplicar os gráficos."
 
         // Ultra Burik reuses the existing controls; only the selected game's buffer is resized.
         val ultraBurik = forceGpu && crispPixels && steppedDistance && !preserveSensiAndHud
@@ -471,6 +554,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         }
     }
 
+    @Synchronized
     override fun forceGpuGraphics(
         packageName: String?,
         lodScale: Float,
@@ -479,6 +563,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
     ): String {
         val pkg = resolveTargetPackage(packageName)
             ?: return "Selecione um jogo no Espaço ou abra o jogo para forçar a GPU."
+        if (!graphicsSessionAllows(pkg)) return "Perfil salvo. Abra o jogo pelo ZAYON para aplicar os gráficos."
 
         val modeCode = if (performanceMode) 2 else 1
         execCommand(listOf("cmd", "game", "mode", if (performanceMode) "performance" else "standard", pkg))
@@ -650,6 +735,40 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         return pointerSpeed to outSpeed
     }
 
+    private fun clearSessionAngleSettings(pkg: String) {
+        val keys = listOf("angle_gl_driver_selection_pkgs", "angle_gl_driver_selection_values", "angle_egl_features")
+        fun read(key: String): MutableList<String> {
+            val raw = execCommand(listOf("settings", "get", "global", key))
+            return if (raw == "null" || raw.isEmpty()) mutableListOf() else raw.split(',').toMutableList()
+        }
+        fun write(key: String, values: List<String>) {
+            val raw = values.joinToString(",")
+            if (raw.isEmpty()) execCommand(listOf("settings", "delete", "global", key))
+            else execCommand(listOf("settings", "put", "global", key, raw))
+        }
+        val packages = read(keys[0])
+        val drivers = read(keys[1])
+        val features = read(keys[2])
+        if (packages.isEmpty()) {
+            // Earlier ZAYON builds could leave features behind after deleting driver lists.
+            val managed = setOf("forceNearestFiltering", "forceNearestMipFiltering", "forceTextureLodOffset", "disableAnisotropicFiltering")
+            if (features.isNotEmpty() && features.flatMap { it.split(':') }.all { it.isEmpty() || it in managed }) {
+                write(keys[2], emptyList())
+            }
+            return
+        }
+        if (packages.size != drivers.size || features.size > packages.size) return
+        val index = packages.indexOf(pkg)
+        if (index < 0) return
+        while (features.size < packages.size) features.add("")
+        packages.removeAt(index)
+        drivers.removeAt(index)
+        features.removeAt(index)
+        write(keys[0], packages)
+        write(keys[1], drivers)
+        write(keys[2], features)
+    }
+
     // ANGLE stores package, driver and feature lists in matching index order.
     @Synchronized
     private fun configureBurikAngle(pkg: String, mode: String): String {
@@ -705,8 +824,10 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         else "Burik ANGLE $mode configurado para $pkg. Feche e reabra o jogo. Renderização ainda não verificada."
     }
 
+    @Synchronized
     override fun configureBurikGlesLayer(packageName: String?, mode: String?): String {
         val pkg = resolveTargetPackage(packageName) ?: return "Selecione um jogo válido."
+        if (!graphicsSessionAllows(pkg)) return "Perfil salvo. Abra o jogo pelo ZAYON para aplicar os gráficos."
         val selectedMode = (mode ?: "OFF").uppercase(Locale.US)
         if (selectedMode !in setOf("OFF", "RETRO", "SMOOTH")) return "Modo Burik inválido."
         // Remove only the old layer owned by ZAYON, not third-party debug layers.
@@ -874,6 +995,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         )
     }
 
+    @Synchronized
     override fun applyFullGraphicsProfile(
         packageName: String?,
         fpsLimit: Int,
@@ -887,6 +1009,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         disableVsync: Boolean
     ): String {
         val pkg = resolveTargetPackage(packageName) ?: return "Selecione um jogo"
+        if (!graphicsSessionAllows(pkg)) return "Perfil salvo. Abra o jogo pelo ZAYON para aplicar os gráficos."
         val safeScale = downscaleFactor.coerceIn(0.40f, 1.0f)
         val scaleArg = if (safeScale >= 0.99f) "disable" else String.format(Locale.US, "%.2f", safeScale)
         val modeArg = when (gameModeCode) {
@@ -975,7 +1098,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         return detectForegroundPackage()
     }
 
-    private fun detectForegroundPackage(): String? {
+    private fun detectForegroundPackage(includeOwn: Boolean = false): String? {
         val dumpsys = execCommand(listOf("dumpsys", "activity", "activities"))
         val patterns = listOf(
             Regex("mResumedActivity:.* ([a-zA-Z0-9._]+)/"),
@@ -984,7 +1107,7 @@ class ZayonPrivilegedService : IZayonPrivilegedService.Stub() {
         )
         for (pattern in patterns) {
             val match = pattern.find(dumpsys)?.groupValues?.getOrNull(1)
-            if (!match.isNullOrBlank() && packageRegex.matches(match) && match != BuildConfig.APPLICATION_ID) {
+            if (!match.isNullOrBlank() && packageRegex.matches(match) && (includeOwn || match != BuildConfig.APPLICATION_ID)) {
                 return match
             }
         }

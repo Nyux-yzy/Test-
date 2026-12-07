@@ -117,7 +117,7 @@ fun VisualTokenStatusCard(
 
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = Color(0xFF0C1118),
+        color = Color(0xFF10121C),
         modifier = Modifier
             .fillMaxWidth()
             .border(1.dp, Color(0xFF1E2D3F), RoundedCornerShape(22.dp))
@@ -246,7 +246,7 @@ private fun IntegrationChip(label: String, active: Boolean) {
         color = if (active) ZayonEmerald.copy(alpha = 0.14f) else Color(0xFF111923),
         modifier = Modifier.border(
             1.dp,
-            if (active) ZayonEmerald.copy(alpha = 0.45f) else Color(0xFF223042),
+            if (active) ZayonEmerald.copy(alpha = 0.45f) else Color(0xFF343650),
             RoundedCornerShape(10.dp)
         )
     ) {
@@ -406,7 +406,7 @@ fun SavedProfilesManagerCard(
 
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = Color(0xFF0C1118),
+        color = Color(0xFF10121C),
         modifier = Modifier
             .fillMaxWidth()
             .border(1.dp, Color(0xFF1E2D3F), RoundedCornerShape(22.dp))
@@ -568,7 +568,7 @@ fun SavedProfilesManagerCard(
                         if (savedProfiles.isEmpty()) {
                             onFeedback("Crie pelo menos um perfil antes de exportar.")
                         } else {
-                            exportLauncher.launch("zayon-perfis.json")
+                            exportLauncher.launch("nexora-perfis.json")
                         }
                     },
                     shape = RoundedCornerShape(14.dp),
@@ -588,7 +588,7 @@ fun SavedProfilesManagerCard(
     if (showCreateDialog) {
         AlertDialog(
             onDismissRequest = { showCreateDialog = false },
-            title = { Text("Novo Perfil Zayon") },
+            title = { Text("Novo Perfil Nexora") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -609,7 +609,7 @@ fun SavedProfilesManagerCard(
             confirmButton = {
                 Button(
                     onClick = {
-                        val cleanName = newProfileName.trim().ifBlank { "Perfil Zayon" }
+                        val cleanName = newProfileName.trim().ifBlank { "Perfil Nexora" }
                         showCreateDialog = false
                         scope.launch {
                             val profile = snapshotCurrentAsProfile(UUID.randomUUID().toString(), cleanName)

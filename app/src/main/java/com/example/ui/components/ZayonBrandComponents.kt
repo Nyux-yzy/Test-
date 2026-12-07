@@ -19,10 +19,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -143,8 +141,7 @@ enum class ZayonMainTab(
     val testTag: String
 ) {
     PROFILE("Perfil", Icons.Rounded.GridView, Icons.Rounded.GridView, "nav_tab_profile"),
-    HOME("Início", Icons.Rounded.Home, Icons.Outlined.Home, "nav_tab_home"),
-    TOUCH("Toque", Icons.Rounded.TouchApp, Icons.Outlined.TouchApp, "nav_tab_touch")
+    HOME("Início", Icons.Rounded.Home, Icons.Outlined.Home, "nav_tab_home")
 }
 
 @Composable

@@ -401,6 +401,7 @@ class GameSpaceViewModel(
             val gfx = savedPrefs.graphicsConsoleConfig
             val tex = savedPrefs.texturaLeveConfig
             val effectiveScale = when {
+                gfx.graphicsPreset == "ULTRA_BAIXO" -> gfx.gameScalePct / 100f
                 modoLeveOn -> levePct / 100f
                 gfx.gameScalePct < 100 -> gfx.gameScalePct / 100f
                 savedPrefs.reducedGraphicsScale < 0.99f -> savedPrefs.reducedGraphicsScale

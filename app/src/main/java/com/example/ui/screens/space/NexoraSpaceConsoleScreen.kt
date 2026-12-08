@@ -1207,7 +1207,7 @@ private fun GraficosConsoleTab(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(
-                        "ULTRA_BAIXO" to "Massinha (30%)",
+                        "ULTRA_BAIXO" to "Massinha (texturas)",
                         "BAIXO" to "Baixo (65%)",
                         "EQUILIBRADO" to "Equilibrado",
                         "ALTO" to "Alto",

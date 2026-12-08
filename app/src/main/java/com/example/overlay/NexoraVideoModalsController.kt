@@ -15,6 +15,7 @@ import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.example.data.model.AudioPresetType
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -1073,6 +1074,134 @@ fun buildNexoraTaxaHzDialog(
 
     return NexoraTaxaHzPanelController(root, optionsCol, spaceFont, monoFont, onSelectHz).also {
         it.syncRates(listOf(120, 90, 60), null)
+    }
+}
+
+class NexoraAudioPanelController(
+    val rootView: View,
+    private val presetButtons: Map<AudioPresetType, TextView>
+) {
+    private val density = rootView.resources.displayMetrics.density
+    private fun dp(v: Int): Int = (v * density).roundToInt()
+
+    fun sync(selectedPresetLabel: String) {
+        presetButtons.forEach { (preset, btn) ->
+            val isSelected = preset.label == selectedPresetLabel
+            if (btn.tag == isSelected) return@forEach
+            btn.tag = isSelected
+            btn.setTextColor(if (isSelected) 0xFF130F22.toInt() else MOD_TEXT)
+            btn.background = roundedBg(
+                density,
+                if (isSelected) MOD_VIOLET else MOD_CARD,
+                if (isSelected) MOD_VIOLET else MOD_VIOLET_BORDER,
+                10f
+            )
+            btn.setPadding(dp(8), dp(10), dp(8), dp(10))
+        }
+    }
+}
+
+fun buildNexoraAudioPanel(
+    context: Context,
+    spaceFont: Typeface?,
+    monoFont: Typeface?,
+    bodyFont: Typeface?,
+    initialPresetLabel: String,
+    onPanelDrag: (dx: Int, dy: Int) -> Unit,
+    onSelectPreset: (AudioPresetType) -> Unit,
+    onPlayTestAudio: () -> Unit,
+    onClose: () -> Unit
+): NexoraAudioPanelController {
+    val density = context.resources.displayMetrics.density
+    fun dp(v: Int): Int = (v * density).roundToInt()
+
+    val root = NexoraDragPanelFrameLayout(context).apply {
+        setPadding(dp(16), dp(14), dp(16), dp(14))
+        onPanelDragDelta = onPanelDrag
+    }
+    val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    col.addView(buildModalHeader(context, spaceFont, "SOM DO JOGO", onClose))
+
+    val subtitleTv = TextView(context).apply {
+        text = "Perfil de Equalização"
+        setTextColor(MOD_MUTED)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+        typeface = bodyFont ?: Typeface.DEFAULT_BOLD
+        setTypeface(typeface, Typeface.BOLD)
+        setPadding(dp(2), 0, 0, dp(8))
+    }
+    col.addView(subtitleTv)
+
+    val presetRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    val presets = listOf(
+        AudioPresetType.FOOTSTEPS to "Passos",
+        AudioPresetType.DEEP_BASS to "Graves",
+        AudioPresetType.VOICE_CLARITY to "Voz"
+    )
+    val presetButtons = linkedMapOf<AudioPresetType, TextView>()
+    presets.forEachIndexed { idx, (preset, shortLabel) ->
+        val btn = TextView(context).apply {
+            text = shortLabel
+            gravity = Gravity.CENTER
+            maxLines = 1
+            setSingleLine(true)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = bodyFont ?: Typeface.DEFAULT_BOLD
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            setOnClickListener { onSelectPreset(preset) }
+        }
+        presetButtons[preset] = btn
+        presetRow.addView(
+            btn,
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (idx < presets.lastIndex) marginEnd = dp(8)
+            }
+        )
+    }
+    col.addView(
+        presetRow,
+        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(12)
+        }
+    )
+
+    val testBtn = TextView(context).apply {
+        text = "🔊  TESTAR SOM DE PASSOS"
+        gravity = Gravity.CENTER
+        maxLines = 1
+        setSingleLine(true)
+        setTextColor(0xFF130F22.toInt())
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+        typeface = spaceFont ?: Typeface.DEFAULT_BOLD
+        setTypeface(typeface, Typeface.BOLD)
+        letterSpacing = 0.04f
+        setPadding(dp(12), dp(11), dp(12), dp(11))
+        background = roundedBg(density, MOD_VIOLET, MOD_VIOLET, 10f)
+        setOnClickListener { onPlayTestAudio() }
+    }
+    col.addView(
+        testBtn,
+        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(6)
+        }
+    )
+
+    val hintTv = TextView(context).apply {
+        text = "Equalização aplicada em tempo real durante a partida."
+        setTextColor(MOD_MUTED)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+        typeface = monoFont ?: Typeface.MONOSPACE
+        gravity = Gravity.CENTER
+    }
+    col.addView(hintTv)
+
+    root.addView(col)
+    return NexoraAudioPanelController(root, presetButtons).also {
+        it.sync(initialPresetLabel)
     }
 }
 

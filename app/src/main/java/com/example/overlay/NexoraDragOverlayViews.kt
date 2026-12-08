@@ -215,6 +215,7 @@ class NexoraDragStepperSlider(
 
     init {
         setOnTouchListener { v, event ->
+            if (!isEnabled) return@setOnTouchListener false
             v.parent?.requestDisallowInterceptTouchEvent(true)
             val btnRadius = 13f * density
             val leftBtnCx = btnRadius + 2f * density

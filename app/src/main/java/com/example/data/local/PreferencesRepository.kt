@@ -261,7 +261,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     val showTouchZoneBorder: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
-        prefs[Keys.SHOW_TOUCH_ZONE_BORDER] ?: true
+        prefs[Keys.SHOW_TOUCH_ZONE_BORDER] ?: false
     }
 
     val reducedGraphicsScale: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
@@ -822,7 +822,7 @@ class PreferencesRepository(private val context: Context) {
             dragCircleYPercent = prefs[Keys.DRAG_CIRCLE_Y_PCT] ?: -1f,
             touchAreaMode = touchArea,
             touchZoneApiEnabled = prefs[Keys.TOUCH_ZONE_API_ENABLED] ?: false,
-            showTouchZoneBorder = prefs[Keys.SHOW_TOUCH_ZONE_BORDER] ?: true,
+            showTouchZoneBorder = prefs[Keys.SHOW_TOUCH_ZONE_BORDER] ?: false,
             reducedGraphicsScale = prefs[Keys.REDUCED_GRAPHICS_SCALE] ?: 1.0f,
             texturaLeveConfig = texConfig,
             overlayBubbleScale = (prefs[Keys.OVERLAY_BUBBLE_SCALE] ?: 100).coerceIn(60, 150),

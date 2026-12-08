@@ -138,6 +138,7 @@ class NexoraVioletDiamondSwitch(
 
     init {
         setOnClickListener {
+            if (!isEnabled) return@setOnClickListener
             setChecked(!isChecked, notify = true)
         }
     }
@@ -363,18 +364,15 @@ class NexoraSensiZonePreviewView(
         when (areaMode) {
             TouchAreaMode.LEFT_SIDE -> {
                 canvas.drawRect(0f, 0f, w / 2f, h, zoneVioletFillPaint)
-                canvas.drawLine(w / 2f, 0f, w / 2f, h, zoneStrokePaint)
-                zoneTag = "ÁREA ESQ."
+                zoneTag = "ESQUERDA"
             }
             TouchAreaMode.FULL_SCREEN -> {
                 canvas.drawRect(0f, 0f, w, h, zoneVioletFillPaint)
-                canvas.drawRect(2f * density, 2f * density, w - 2f * density, h - 2f * density, zoneStrokePaint)
                 zoneTag = "TELA INTEIRA"
             }
             TouchAreaMode.RIGHT_SIDE -> {
                 canvas.drawRect(w / 2f, 0f, w, h, zoneVioletFillPaint)
-                canvas.drawLine(w / 2f, 0f, w / 2f, h, zoneStrokePaint)
-                zoneTag = "ÁREA DIR."
+                zoneTag = "DIREITA"
             }
             TouchAreaMode.FOCUS_CIRCLE -> {
                 val cx = (focusXPercent * w).coerceIn(18f * density, w - 18f * density)

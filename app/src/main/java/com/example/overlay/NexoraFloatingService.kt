@@ -153,6 +153,7 @@ class NexoraFloatingService : Service() {
     private var stableAimOverlayView: NexoraStableAimOverlayView? = null
     private var focusAreaPanelController: NexoraFocusAreaPanelController? = null
     private var focusAreaCircleView: NexoraFocusAreaCircleView? = null
+    private var audioPanelController: NexoraAudioPanelController? = null
     private var ramBoostOverlayView: NexoraRamBoostOverlayView? = null
     private var bottomToastPillView: NexoraBottomToastPillView? = null
 
@@ -174,6 +175,7 @@ class NexoraFloatingService : Service() {
     private var stableAimOverlayParams: WindowManager.LayoutParams? = null
     private var focusAreaPanelParams: WindowManager.LayoutParams? = null
     private var focusAreaCircleParams: WindowManager.LayoutParams? = null
+    private var audioPanelParams: WindowManager.LayoutParams? = null
     private var ramBoostParams: WindowManager.LayoutParams? = null
     private var bottomToastParams: WindowManager.LayoutParams? = null
 
@@ -372,6 +374,7 @@ class NexoraFloatingService : Service() {
                         isHzPanelOpen = false,
                         isStableAimPanelOpen = false,
                         isFocusAreaPanelOpen = false,
+                        isAudioPanelOpen = false,
                         activeGamePackage = launchedPkg.ifBlank { it.activeGamePackage },
                         activeGameName = launchedName.ifBlank { it.activeGameName }
                     )
@@ -453,7 +456,8 @@ class NexoraFloatingService : Service() {
                         alwaysShowBubble = true,
                         isMenuExpanded = true,
                         isDragAdjustOpen = false,
-                        isResolutionPanelOpen = false
+                        isResolutionPanelOpen = false,
+                        isAudioPanelOpen = false
                     )
                 }
                 updateNotificationText("Toque na bolha Z flutuante para abrir o painel")
@@ -475,7 +479,8 @@ class NexoraFloatingService : Service() {
                         alwaysShowBubble = true,
                         isMenuExpanded = false,
                         isDragAdjustOpen = true,
-                        isResolutionPanelOpen = false
+                        isResolutionPanelOpen = false,
+                        isAudioPanelOpen = false
                     )
                 }
                 updateNotificationText("Ajuste e arraste o círculo de Drag sobre o botão de tiro")
@@ -574,6 +579,7 @@ class NexoraFloatingService : Service() {
                 isHzPanelOpen = false,
                 isStableAimPanelOpen = false,
                 isFocusAreaPanelOpen = false,
+                isAudioPanelOpen = false,
                 crosshairEnabled = false,
                 isRecordingScreen = false,
                 sessionHzOverride = 0
@@ -616,6 +622,7 @@ class NexoraFloatingService : Service() {
         stableAimOverlayView?.visibility = View.GONE
         focusAreaPanelController?.rootView?.visibility = View.GONE
         focusAreaCircleView?.visibility = View.GONE
+        audioPanelController?.rootView?.visibility = View.GONE
         ramBoostOverlayView?.visibility = View.GONE
         bottomToastPillView?.visibility = View.GONE
     }
@@ -758,7 +765,7 @@ class NexoraFloatingService : Service() {
         }
         val anyBlockingModal = cur.isMenuExpanded || cur.isDragAdjustOpen || cur.isResolutionPanelOpen ||
             cur.isOverlayAjustesOpen || cur.isMacroPanelOpen || cur.isHzPanelOpen ||
-            cur.isStableAimPanelOpen || cur.isFocusAreaPanelOpen
+            cur.isStableAimPanelOpen || cur.isFocusAreaPanelOpen || cur.isAudioPanelOpen
 
         val (screenW, screenH, rotation) = readRealDisplaySizeAndRotation()
         val density = resources.displayMetrics.density
@@ -847,7 +854,8 @@ class NexoraFloatingService : Service() {
                         isMacroPanelOpen = false,
                         isOverlayAjustesOpen = false,
                         isHzPanelOpen = false,
-                        isStableAimPanelOpen = false
+                        isStableAimPanelOpen = false,
+                        isAudioPanelOpen = false
                     )
                 }
             },
@@ -910,13 +918,15 @@ class NexoraFloatingService : Service() {
                     preferencesRepository.setSensiXY(clampedX, clampedY)
                     if (ShizukuBridge.status.value.isReady) {
                         val cur = FloatingOverlayBus.state.value
-                        ShizukuBridge.applyDragCurve(
-                            sensiX = clampedX,
-                            sensiY = clampedY,
-                            dragEnabled = cur.dragBoostEnabled,
-                            dragIntensity = cur.dragBoostIntensity,
-                            touchBoost = cur.touchBoostEnabled
-                        )
+                        if (cur.sensiEnabled || cur.dragBoostEnabled) {
+                            ShizukuBridge.applyDragCurve(
+                                sensiX = clampedX,
+                                sensiY = clampedY,
+                                dragEnabled = cur.dragBoostEnabled,
+                                dragIntensity = cur.dragBoostIntensity,
+                                touchBoost = cur.touchBoostEnabled
+                            )
+                        }
                     }
                 }
             },
@@ -1230,7 +1240,7 @@ class NexoraFloatingService : Service() {
                         touchAreaMode = areaMode,
                         sensiX = clampedX,
                         sensiY = clampedY,
-                        touchZoneApiEnabled = enabled || areaMode != TouchAreaMode.FULL_SCREEN,
+                        touchZoneApiEnabled = enabled,
                         isMenuExpanded = false
                     )
                 }
@@ -1243,14 +1253,14 @@ class NexoraFloatingService : Service() {
                     preferencesRepository.setSensiFlags(enabled, accel)
                     preferencesRepository.setTouchAreaMode(areaMode)
                     preferencesRepository.setSensiXY(clampedX, clampedY)
-                    preferencesRepository.setTouchZoneApiEnabled(enabled || areaMode != TouchAreaMode.FULL_SCREEN)
+                    preferencesRepository.setTouchZoneApiEnabled(enabled)
                     if (ShizukuBridge.status.value.isReady) {
                         val cur = FloatingOverlayBus.state.value
                         lastBoostBanner = ShizukuBridge.applyTouchProfile(
                             sensiX = clampedX,
                             sensiY = clampedY,
                             sensiEnabled = enabled,
-                            acceleration = accel,
+                            acceleration = enabled && accel,
                             dragEnabled = cur.dragBoostEnabled,
                             dragIntensity = cur.dragBoostIntensity,
                             touchBoost = cur.touchBoostEnabled
@@ -1261,12 +1271,14 @@ class NexoraFloatingService : Service() {
             onOpenFocusAreaPanel = {
                 FloatingOverlayBus.update {
                     it.copy(
+                        sensiEnabled = true,
                         isMenuExpanded = false,
                         isFocusAreaPanelOpen = true,
                         touchAreaMode = TouchAreaMode.FOCUS_CIRCLE
                     )
                 }
                 serviceScope.launch {
+                    preferencesRepository.setSensiFlags(true, FloatingOverlayBus.state.value.sensiAcceleration)
                     preferencesRepository.setTouchAreaMode(TouchAreaMode.FOCUS_CIRCLE)
                 }
             },
@@ -1374,6 +1386,9 @@ class NexoraFloatingService : Service() {
                     }
                     showBottomToastPill("Textura LOD: ${String.format(Locale.US, "%+.1f", lodBias)}")
                 }
+            },
+            onOpenAudioPanel = {
+                FloatingOverlayBus.update { it.copy(isMenuExpanded = false, isAudioPanelOpen = true) }
             }
         )
 
@@ -1383,7 +1398,7 @@ class NexoraFloatingService : Service() {
             height = WindowManager.LayoutParams.WRAP_CONTENT,
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL,
             x = 0,
-            y = (6 * density).roundToInt()
+            y = if (currentIsLandscape) (2 * density).roundToInt() else (6 * density).roundToInt()
         )
     }
 
@@ -2032,6 +2047,41 @@ class NexoraFloatingService : Service() {
             runCatching { windowManager.addView(focusAreaCircleView, focusAreaCircleParams) }
         }
 
+        if (audioPanelController == null) {
+            audioPanelController = buildNexoraAudioPanel(
+                context = this,
+                spaceFont = spaceFont,
+                monoFont = monoFont,
+                bodyFont = bodyFont,
+                initialPresetLabel = state.audioPresetLabel,
+                onPanelDrag = { dx, dy ->
+                    val p = audioPanelParams ?: return@buildNexoraAudioPanel
+                    val v = audioPanelController?.rootView ?: return@buildNexoraAudioPanel
+                    p.x = (p.x + dx).coerceIn(-dm.widthPixels / 3, dm.widthPixels / 3)
+                    p.y = (p.y + dy).coerceIn(-dm.heightPixels / 3, dm.heightPixels / 3)
+                    runCatching { windowManager.updateViewLayout(v, p) }
+                },
+                onSelectPreset = { preset ->
+                    serviceScope.launch { preferencesRepository.setAudioPreset(preset, preset.bandLevels) }
+                    FloatingOverlayBus.update { it.copy(audioPresetLabel = preset.label) }
+                    showBottomToastPill("Equalização: ${preset.label}")
+                },
+                onPlayTestAudio = {
+                    serviceScope.launch {
+                        audioEngine.playTestFootstepCue(audioPresetLookup(FloatingOverlayBus.state.value.audioPresetLabel))
+                    }
+                },
+                onClose = { FloatingOverlayBus.update { it.copy(isAudioPanelOpen = false) } }
+            )
+            audioPanelController?.rootView?.visibility = View.GONE
+            val audioModalW = (310 * density).roundToInt().coerceAtMost((dm.widthPixels - (24 * density).roundToInt()).coerceAtLeast((250 * density).roundToInt()))
+            audioPanelParams = createOverlayLayoutParams(
+                audioModalW, WindowManager.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER, 0, 0, touchable = true
+            )
+            runCatching { windowManager.addView(audioPanelController?.rootView, audioPanelParams) }
+        }
+
         if (bottomToastPillView == null) {
             bottomToastPillView = NexoraBottomToastPillView(this, bodyFont).apply { visibility = View.GONE }
             bottomToastParams = createOverlayLayoutParams(
@@ -2146,6 +2196,7 @@ class NexoraFloatingService : Service() {
         val view = touchZoneView ?: return
         val params = touchZoneParams ?: return
         val active = overlayVisible &&
+            state.sensiEnabled &&
             state.touchZoneApiEnabled &&
             state.touchAreaMode != TouchAreaMode.FOCUS_CIRCLE &&
             !state.isMenuExpanded &&
@@ -2153,9 +2204,10 @@ class NexoraFloatingService : Service() {
             !state.isFocusAreaPanelOpen &&
             !state.isResolutionPanelOpen
         view.areaMode = state.touchAreaMode
-        view.showBorder = state.showTouchZoneBorder
-        view.visibility = if (active && state.showTouchZoneBorder) View.VISIBLE else View.GONE
+        view.showBorder = false
+        view.visibility = View.GONE
 
+        if (!active) return
         val dm = resources.displayMetrics
         val (zoneX, zoneW) = computeTouchZoneBounds(state.touchAreaMode, dm.widthPixels)
         val passThroughFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -2175,7 +2227,7 @@ class NexoraFloatingService : Service() {
         val params = dragCircleParams ?: return
         val anyBlockingModal = state.isMenuExpanded || state.isResolutionPanelOpen ||
             state.isOverlayAjustesOpen || state.isMacroPanelOpen || state.isHzPanelOpen ||
-            state.isStableAimPanelOpen || state.isFocusAreaPanelOpen
+            state.isStableAimPanelOpen || state.isFocusAreaPanelOpen || state.isAudioPanelOpen
         val canAssist = NexoraTouchEngineApi.isShizukuTouchReady()
         val assistActive = !state.isDragAdjustOpen && !anyBlockingModal &&
             state.dragBoostEnabled && state.dragPercent > 0 && canAssist
@@ -2200,7 +2252,7 @@ class NexoraFloatingService : Service() {
         val circle = focusAreaCircleView ?: return
         val params = focusAreaCircleParams ?: return
         val anyBlockingModal = state.isMenuExpanded || state.isDragAdjustOpen || state.isResolutionPanelOpen ||
-            state.isOverlayAjustesOpen || state.isMacroPanelOpen || state.isHzPanelOpen || state.isStableAimPanelOpen
+            state.isOverlayAjustesOpen || state.isMacroPanelOpen || state.isHzPanelOpen || state.isStableAimPanelOpen || state.isAudioPanelOpen
         val canAssist = NexoraTouchEngineApi.isShizukuTouchReady()
         val assistActive = !state.isFocusAreaPanelOpen && !anyBlockingModal &&
             state.sensiEnabled &&
@@ -2225,7 +2277,7 @@ class NexoraFloatingService : Service() {
         val aim = stableAimOverlayView ?: return
         val params = stableAimOverlayParams ?: return
         val anyBlockingModal = state.isMenuExpanded || state.isDragAdjustOpen || state.isResolutionPanelOpen ||
-            state.isOverlayAjustesOpen || state.isMacroPanelOpen || state.isHzPanelOpen || state.isFocusAreaPanelOpen
+            state.isOverlayAjustesOpen || state.isMacroPanelOpen || state.isHzPanelOpen || state.isFocusAreaPanelOpen || state.isAudioPanelOpen
         val canAssist = NexoraTouchEngineApi.isShizukuTouchReady()
         val assistActive = !state.isStableAimPanelOpen && !anyBlockingModal &&
             state.stableAimEnabled && state.stableAimPercent > 0 && canAssist
@@ -2305,7 +2357,7 @@ class NexoraFloatingService : Service() {
             runCatching { windowManager.removeView(menuView) }
             menuParams = createMenuOverlayLayoutParams(
                 computeMenuWidthPx(nowLandscape), WindowManager.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, (6 * dm.density).roundToInt()
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, if (nowLandscape) (2 * dm.density).roundToInt() else (6 * dm.density).roundToInt()
             )
             menuView = viewBuilder.createMenuView(readBrightnessRatio(), audioEngine.getMediaVolumeRatio(), nowLandscape).apply {
                 visibility = if (curVisible && curState.isMenuExpanded) View.VISIBLE else View.GONE
@@ -2323,7 +2375,7 @@ class NexoraFloatingService : Service() {
                 val overlayVisible = state.isServiceRunning && (state.isBubbleVisible || state.alwaysShowBubble)
                 val anyModalOpen = state.isMenuExpanded || state.isDragAdjustOpen || state.isResolutionPanelOpen ||
                     state.isOverlayAjustesOpen || state.isMacroPanelOpen || state.isHzPanelOpen ||
-                    state.isStableAimPanelOpen || state.isFocusAreaPanelOpen
+                    state.isStableAimPanelOpen || state.isFocusAreaPanelOpen || state.isAudioPanelOpen
 
                 val menuVisible = overlayVisible && state.isMenuExpanded
                 bubbleView?.visibility = if (overlayVisible && !anyModalOpen) View.VISIBLE else View.GONE
@@ -2335,10 +2387,14 @@ class NexoraFloatingService : Service() {
                 hzPanelController?.rootView?.visibility = if (overlayVisible && state.isHzPanelOpen) View.VISIBLE else View.GONE
                 stableAimPanelController?.rootView?.visibility = if (overlayVisible && state.isStableAimPanelOpen) View.VISIBLE else View.GONE
                 focusAreaPanelController?.rootView?.visibility = if (overlayVisible && state.isFocusAreaPanelOpen) View.VISIBLE else View.GONE
+                audioPanelController?.rootView?.visibility = if (overlayVisible && state.isAudioPanelOpen) View.VISIBLE else View.GONE
 
                 val shizukuSnap = ShizukuBridge.status.value
                 if (overlayVisible && state.isOverlayAjustesOpen) {
                     overlayAjustesController?.sync(state.overlayBubbleScale, state.overlayBubbleOpacity, state.overlayMenuVibration)
+                }
+                if (overlayVisible && state.isAudioPanelOpen) {
+                    audioPanelController?.sync(state.audioPresetLabel)
                 }
                 if (overlayVisible && state.isStableAimPanelOpen) {
                     stableAimPanelController?.sync(
@@ -2756,7 +2812,7 @@ class NexoraFloatingService : Service() {
             macroPanelController?.rootView, macroTrigger1View, macroTrigger2View, macroTargetView,
             overlayAjustesController?.rootView, hzPanelController?.rootView,
             stableAimPanelController?.rootView, stableAimOverlayView,
-            focusAreaPanelController?.rootView, focusAreaCircleView,
+            focusAreaPanelController?.rootView, focusAreaCircleView, audioPanelController?.rootView,
             ramBoostOverlayView, bottomToastPillView
         ).forEach { v -> v?.let { runCatching { windowManager.removeView(it) } } }
         serviceScope.cancel()

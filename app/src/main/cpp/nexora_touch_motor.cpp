@@ -14,6 +14,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/time.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -42,6 +44,12 @@ inline bool test_bit(const unsigned long* arr, int bit) {
 
 inline int64_t timeval_to_us(const struct timeval& tv) {
     return static_cast<int64_t>(tv.tv_sec) * 1000000LL + static_cast<int64_t>(tv.tv_usec);
+}
+
+inline int64_t now_monotonic_us() {
+    struct timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return static_cast<int64_t>(ts.tv_sec) * 1000000LL + static_cast<int64_t>(ts.tv_nsec) / 1000LL;
 }
 
 inline float clampf_val(float v, float lo, float hi) {
@@ -111,6 +119,7 @@ struct SlotState {
     bool inStable = false;
     bool inFocus = false;
     bool inSensiZone = false;
+    bool pendingAutoEmit = false;
 
     bool isCaptured() const {
         return inDrag || inStable || inFocus || inSensiZone;
@@ -121,6 +130,7 @@ struct SlotState {
         justStarted = false;
         hasSentOut = false;
         touchedInPacket = false;
+        pendingAutoEmit = false;
         trackingId = -1;
         inDrag = false;
         inStable = false;
@@ -554,6 +564,81 @@ inline bool is_inside_circle(float px, float py, float cx, float cy, float radiu
     return (dx * dx + dy * dy) <= (radius * radius);
 }
 
+float compute_auto_hold_dy(
+    const SlotState& slot,
+    const MotorConfig& cfg,
+    int64_t nowUs,
+    float dtMs,
+    float manualSpeedY
+) {
+    const float safeDtMs = clampf_val(dtMs, 0.0f, 50.0f);
+    if (safeDtMs <= 0.1f) return 0.0f;
+
+    const int64_t elapsedMs = (nowUs - slot.downTimeUs) / 1000LL;
+    const float h = static_cast<float>(std::max(100, cfg.screenH));
+
+    // Drag Aim: holding finger inside Drag circle automatically pulls aim upward (-Y)
+    if (slot.inDrag && cfg.dragEnabled && cfg.dragPercent > 0) {
+        if (elapsedMs < 18LL) return 0.0f;
+        // Let intentional downward swipe override auto-climb so player retains full control
+        if (manualSpeedY > 0.30f) return 0.0f;
+
+        const float dragFrac = clampf_val(static_cast<float>(cfg.dragPercent) / 100.0f, 0.0f, 1.0f);
+        const float phaseFactor = (elapsedMs < 240LL) ? 1.22f : ((elapsedMs < 650LL) ? 0.78f : 0.52f);
+        float stableBalance = 1.0f;
+        if (slot.inStable && cfg.stableEnabled && cfg.stablePercent > 0) {
+            const float stFrac = clampf_val(static_cast<float>(cfg.stablePercent) / 100.0f, 0.0f, 1.0f);
+            stableBalance = 1.0f - 0.25f * stFrac;
+        }
+        const float sensiMul = cfg.sensiEnabled
+            ? clampf_val(0.85f + 0.15f * cfg.sensiY, 0.85f, 1.45f)
+            : 1.0f;
+
+        const float upPxPerSec = h * (0.11f + 0.54f * dragFrac) * phaseFactor * stableBalance * sensiMul;
+        return -(upPxPerSec * (safeDtMs / 1000.0f));
+    }
+
+    // Stable Aim: holding inside Stable circle stabilizes tremor & generates controlled downward recoil counter (+Y)
+    if (slot.inStable && cfg.stableEnabled && cfg.stablePercent > 0) {
+        const int64_t delayGateMs = std::max<int64_t>(20LL, static_cast<int64_t>(cfg.stableDelayMs));
+        if (elapsedMs < delayGateMs) return 0.0f;
+        // Let intentional fast upward flick override downward hold
+        if (manualSpeedY < -0.35f) return 0.0f;
+
+        const float stableFrac = clampf_val(static_cast<float>(cfg.stablePercent) / 100.0f, 0.0f, 1.0f);
+        const float downPxPerSec = h * (0.06f + 0.34f * stableFrac);
+        return downPxPerSec * (safeDtMs / 1000.0f);
+    }
+
+    return 0.0f;
+}
+
+void advance_auto_hold_slot(
+    SlotState& slot,
+    const TouchDeviceCaps& caps,
+    const MotorConfig& cfg,
+    int64_t nowUs
+) {
+    if (!slot.active || !slot.hasSentOut) return;
+    if (!slot.inDrag && !slot.inStable) return;
+
+    const float dtMs = clampf_val(static_cast<float>(nowUs - slot.lastTimeUs) / 1000.0f, 0.0f, 50.0f);
+    slot.lastTimeUs = nowUs;
+
+    const float autoDy = compute_auto_hold_dy(slot, cfg, nowUs, dtMs, 0.0f);
+    if (fabsf(autoDy) < 0.0001f) return;
+
+    const float maxScrY = static_cast<float>(std::max(1, cfg.screenH - 1));
+    slot.outScrY = clampf_val(slot.outScrY + autoDy, 0.0f, maxScrY);
+
+    const int32_t prevRawX = slot.outRawX;
+    const int32_t prevRawY = slot.outRawY;
+    screen_to_raw(slot.outScrX, slot.outScrY, caps, cfg, slot.outRawX, slot.outRawY);
+    if (slot.outRawX != prevRawX || slot.outRawY != prevRawY) {
+        slot.pendingAutoEmit = true;
+    }
+}
+
 void compute_slot_trajectory(
     SlotState& slot,
     const TouchDeviceCaps& caps,
@@ -579,6 +664,7 @@ void compute_slot_trajectory(
         slot.downTimeUs = packetTimeUs;
         slot.lastTimeUs = packetTimeUs;
         slot.hasSentOut = false;
+        slot.pendingAutoEmit = false;
 
         slot.inDrag = cfg.dragEnabled && cfg.dragPercent > 0 &&
             is_inside_circle(rawScrX, rawScrY, cfg.dragCxPx, cfg.dragCyPx, cfg.dragRadiusPx);
@@ -631,6 +717,7 @@ void compute_slot_trajectory(
     const float stepDy = rawScrY - slot.prevRawScrY;
     const float stepDist = hypotf(stepDx, stepDy);
     const float speedPxPerMs = stepDist / dtMs;
+    const float manualSpeedY = stepDy / dtMs;
 
     float workScrX = rawScrX;
     float workScrY = rawScrY;
@@ -666,16 +753,6 @@ void compute_slot_trajectory(
         }
         workScrX = slot.emaScrX;
         workScrY = slot.emaScrY;
-    }
-
-    // Optional initial delay gate only for Stable Aim hold-still phase (never freezes DOWN)
-    if (slot.inStable && !slot.inDrag && cfg.stableDelayMs > 0) {
-        const int64_t elapsedMs = (packetTimeUs - slot.downTimeUs) / 1000LL;
-        if (elapsedMs < cfg.stableDelayMs && hypotf(workScrX - slot.startScrX, workScrY - slot.startScrY) < 18.0f) {
-            const float blend = clampf_val(static_cast<float>(elapsedMs) / static_cast<float>(cfg.stableDelayMs), 0.15f, 1.0f);
-            workScrX = slot.startScrX + (workScrX - slot.startScrX) * blend;
-            workScrY = slot.startScrY + (workScrY - slot.startScrY) * blend;
-        }
     }
 
     // 2. Step-integrated delta from filtered coordinates (zero jump on DOWN, instant response on reversal)
@@ -715,8 +792,9 @@ void compute_slot_trajectory(
         slot.outScrX = clampf_val(slot.startScrX, 0.0f, maxScrX);
         slot.outScrY = clampf_val(slot.startScrY, 0.0f, maxScrY);
     } else {
+        const float autoHoldDy = compute_auto_hold_dy(slot, cfg, packetTimeUs, dtMs, manualSpeedY);
         slot.outScrX = clampf_val(slot.outScrX + dStepX * scaleX * accelMult, 0.0f, maxScrX);
-        slot.outScrY = clampf_val(slot.outScrY + dStepY * scaleY * accelMult, 0.0f, maxScrY);
+        slot.outScrY = clampf_val(slot.outScrY + dStepY * scaleY * accelMult + autoHoldDy, 0.0f, maxScrY);
     }
 
     screen_to_raw(slot.outScrX, slot.outScrY, caps, cfg, slot.outRawX, slot.outRawY);
@@ -726,6 +804,7 @@ void compute_slot_trajectory(
     slot.prevWorkScrY = workScrY;
     slot.lastTimeUs = packetTimeUs;
     slot.hasSentOut = true;
+    slot.pendingAutoEmit = false;
 }
 
 struct WorkerArgs {
@@ -789,7 +868,7 @@ void process_packet(
     }
 
     int slotCursor = scanSlot;
-    int64_t packetTimeUs = timeval_to_us(packet.back().time);
+    const int64_t packetTimeUs = now_monotonic_us();
 
     // Pass 1: Update raw slot states for this packet
     const bool hasMtSlot = caps.hasAbs[ABS_MT_SLOT];
@@ -846,38 +925,95 @@ void process_packet(
     }
     scanSlot = slotCursor;
 
-    // Pass 2: Evaluate hit-tests & trajectories for all touched/active slots
+    // Pass 2: Evaluate trajectories for touched slots AND advance stationary hold slots (multi-touch concurrent)
     for (int i = 0; i < kMaxSlots; ++i) {
+        if (!slots[i].active) continue;
         if (slots[i].touchedInPacket || slots[i].justStarted) {
-            if (slots[i].active) {
-                compute_slot_trajectory(slots[i], caps, cfgSnapshot, packetTimeUs);
-            }
+            compute_slot_trajectory(slots[i], caps, cfgSnapshot, packetTimeUs);
+        } else if (slots[i].inDrag || slots[i].inStable) {
+            advance_auto_hold_slot(slots[i], caps, cfgSnapshot, packetTimeUs);
         }
     }
 
     // Pass 3: Re-emit frame preserving every unmodified slot verbatim and rewriting captured slots
     std::vector<struct input_event> outEvents;
-    outEvents.reserve(packet.size() + 8);
+    outEvents.reserve(packet.size() + 16);
     bool emittedCapturedXY[kMaxSlots]{};
     int curSlot = emitSlot;
 
     auto flushCapturedSlotXYIfNeeded = [&](int s, const struct timeval& tv) {
         if (s >= 0 && s < kMaxSlots && slots[s].active && slots[s].isCaptured() &&
             slots[s].touchedInPacket && !emittedCapturedXY[s]) {
-            struct input_event ex{};
-            ex.time = tv;
-            ex.type = EV_ABS;
-            ex.code = ABS_MT_POSITION_X;
-            ex.value = slots[s].outRawX;
-            outEvents.push_back(ex);
+            if (hasMtSlot || caps.hasAbs[ABS_MT_POSITION_X]) {
+                struct input_event ex{};
+                ex.time = tv;
+                ex.type = EV_ABS;
+                ex.code = ABS_MT_POSITION_X;
+                ex.value = slots[s].outRawX;
+                outEvents.push_back(ex);
 
-            struct input_event ey{};
-            ey.time = tv;
-            ey.type = EV_ABS;
-            ey.code = ABS_MT_POSITION_Y;
-            ey.value = slots[s].outRawY;
-            outEvents.push_back(ey);
+                struct input_event ey{};
+                ey.time = tv;
+                ey.type = EV_ABS;
+                ey.code = ABS_MT_POSITION_Y;
+                ey.value = slots[s].outRawY;
+                outEvents.push_back(ey);
+            }
             emittedCapturedXY[s] = true;
+        }
+    };
+
+    auto flushPendingAutoHoldSlots = [&](const struct timeval& tv) {
+        for (int s = 0; s < kMaxSlots; ++s) {
+            if (!slots[s].active || !slots[s].pendingAutoEmit) continue;
+            if (hasMtSlot) {
+                if (curSlot != s) {
+                    struct input_event es{};
+                    es.time = tv;
+                    es.type = EV_ABS;
+                    es.code = ABS_MT_SLOT;
+                    es.value = s;
+                    outEvents.push_back(es);
+                    curSlot = s;
+                }
+                struct input_event ex{};
+                ex.time = tv;
+                ex.type = EV_ABS;
+                ex.code = ABS_MT_POSITION_X;
+                ex.value = slots[s].outRawX;
+                outEvents.push_back(ex);
+
+                struct input_event ey{};
+                ey.time = tv;
+                ey.type = EV_ABS;
+                ey.code = ABS_MT_POSITION_Y;
+                ey.value = slots[s].outRawY;
+                outEvents.push_back(ey);
+            } else if (s == 0) {
+                struct input_event ex{};
+                ex.time = tv;
+                ex.type = EV_ABS;
+                ex.code = ABS_X;
+                ex.value = slots[0].outRawX;
+                outEvents.push_back(ex);
+
+                struct input_event ey{};
+                ey.time = tv;
+                ey.type = EV_ABS;
+                ey.code = ABS_Y;
+                ey.value = slots[0].outRawY;
+                outEvents.push_back(ey);
+            }
+            slots[s].pendingAutoEmit = false;
+        }
+        if (hasMtSlot && curSlot != scanSlot) {
+            struct input_event er{};
+            er.time = tv;
+            er.type = EV_ABS;
+            er.code = ABS_MT_SLOT;
+            er.value = scanSlot;
+            outEvents.push_back(er);
+            curSlot = scanSlot;
         }
     };
 
@@ -906,6 +1042,7 @@ void process_packet(
             }
         } else if (ev.type == EV_SYN && ev.code == SYN_REPORT) {
             flushCapturedSlotXYIfNeeded(curSlot, ev.time);
+            flushPendingAutoHoldSlots(ev.time);
             outEvents.push_back(ev);
             continue;
         }
@@ -916,6 +1053,97 @@ void process_packet(
 
     write_events_reliable(ufd, outEvents.data(), outEvents.size());
     g_filtered_packets.fetch_add(1, std::memory_order_relaxed);
+}
+
+void emit_auto_hold_tick(
+    int ufd,
+    const TouchDeviceCaps& caps,
+    SlotState* slots,
+    int scanSlot,
+    int& emitSlot
+) {
+    MotorConfig cfgSnapshot;
+    {
+        std::lock_guard<std::mutex> lock(g_cfg_mutex);
+        cfgSnapshot = g_cfg;
+    }
+
+    const int64_t nowUs = now_monotonic_us();
+    struct timeval tv{};
+    gettimeofday(&tv, nullptr);
+
+    const bool hasMtSlot = caps.hasAbs[ABS_MT_SLOT];
+    std::vector<struct input_event> tickEvents;
+    tickEvents.reserve(16);
+
+    for (int s = 0; s < kMaxSlots; ++s) {
+        if (!slots[s].active || !slots[s].hasSentOut) continue;
+        if (!slots[s].inDrag && !slots[s].inStable) continue;
+
+        advance_auto_hold_slot(slots[s], caps, cfgSnapshot, nowUs);
+        if (!slots[s].pendingAutoEmit) continue;
+
+        if (hasMtSlot) {
+            if (emitSlot != s) {
+                struct input_event es{};
+                es.time = tv;
+                es.type = EV_ABS;
+                es.code = ABS_MT_SLOT;
+                es.value = s;
+                tickEvents.push_back(es);
+                emitSlot = s;
+            }
+            struct input_event ex{};
+            ex.time = tv;
+            ex.type = EV_ABS;
+            ex.code = ABS_MT_POSITION_X;
+            ex.value = slots[s].outRawX;
+            tickEvents.push_back(ex);
+
+            struct input_event ey{};
+            ey.time = tv;
+            ey.type = EV_ABS;
+            ey.code = ABS_MT_POSITION_Y;
+            ey.value = slots[s].outRawY;
+            tickEvents.push_back(ey);
+        } else if (s == 0) {
+            struct input_event ex{};
+            ex.time = tv;
+            ex.type = EV_ABS;
+            ex.code = ABS_X;
+            ex.value = slots[0].outRawX;
+            tickEvents.push_back(ex);
+
+            struct input_event ey{};
+            ey.time = tv;
+            ey.type = EV_ABS;
+            ey.code = ABS_Y;
+            ey.value = slots[0].outRawY;
+            tickEvents.push_back(ey);
+        }
+        slots[s].pendingAutoEmit = false;
+    }
+
+    if (!tickEvents.empty()) {
+        if (hasMtSlot && emitSlot != scanSlot) {
+            struct input_event er{};
+            er.time = tv;
+            er.type = EV_ABS;
+            er.code = ABS_MT_SLOT;
+            er.value = scanSlot;
+            tickEvents.push_back(er);
+            emitSlot = scanSlot;
+        }
+        struct input_event syn{};
+        syn.time = tv;
+        syn.type = EV_SYN;
+        syn.code = SYN_REPORT;
+        syn.value = 0;
+        tickEvents.push_back(syn);
+
+        write_events_reliable(ufd, tickEvents.data(), tickEvents.size());
+        g_filtered_packets.fetch_add(1, std::memory_order_relaxed);
+    }
 }
 
 void* touch_worker_main(void* arg) {
@@ -943,13 +1171,25 @@ void* touch_worker_main(void* arg) {
     pfd.events = POLLIN;
 
     while (g_running.load(std::memory_order_acquire)) {
-        int pr = poll(&pfd, 1, 80);
+        bool anyAutoHoldActive = false;
+        for (int i = 0; i < kMaxSlots; ++i) {
+            if (slots[i].active && slots[i].hasSentOut && (slots[i].inDrag || slots[i].inStable)) {
+                anyAutoHoldActive = true;
+                break;
+            }
+        }
+        int pr = poll(&pfd, 1, anyAutoHoldActive ? 8 : 80);
         if (pr < 0) {
             if (errno == EINTR) continue;
             LOGW("poll failed errno=%d", errno);
             break;
         }
-        if (pr == 0) continue;
+        if (pr == 0) {
+            if (anyAutoHoldActive) {
+                emit_auto_hold_tick(ufd, caps, slots, scanSlot, emitSlot);
+            }
+            continue;
+        }
 
         if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) {
             LOGW("poll hangup/error revents=%d", pfd.revents);

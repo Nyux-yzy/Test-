@@ -751,15 +751,9 @@ std::string start_or_update_graphics_motor_internal(const GraphicsMotorConfig& n
         g_cfg_generation++;
     }
 
-    // Apply immediately on caller thread so UI gets deterministic instant result
-    exec_sh_batch(build_full_apply_script(nextCfg));
-    try_sysfs_gpu_boost(nextCfg.gameModeCode == 2 || nextCfg.forceGpu);
-    g_apply_count.fetch_add(1, std::memory_order_relaxed);
-
-    GpuTelemetrySnapshot tel = read_live_gpu_telemetry();
-    g_gpu_clock_mhz.store(tel.clockMhz, std::memory_order_relaxed);
-    g_gpu_busy_pct.store(tel.busyPercent, std::memory_order_relaxed);
-
+    // Start or wake the worker and let it apply settings off the caller thread.
+    // This avoids blocking the overlay/game-launch path with shell commands and
+    // duplicate GPU telemetry reads.
     {
         std::lock_guard<std::mutex> llock(g_lifecycle_mutex);
         if (!g_running.load(std::memory_order_acquire)) {
@@ -777,16 +771,9 @@ std::string start_or_update_graphics_motor_internal(const GraphicsMotorConfig& n
 
     int scalePct = static_cast<int>(roundf(clampf_val(nextCfg.downscaleFactor, 0.30f, 1.0f) * 100.0f));
     char resBuf[256];
-    if (tel.clockMhz > 0 && tel.busyPercent >= 0) {
-        snprintf(resBuf, sizeof(resBuf),
-                 "ATIVO:%s · %d%% · LOD %+.1f · %dMHz (%d%%)",
-                 nextCfg.driverMode.c_str(), scalePct, nextCfg.textureLodBias,
-                 tel.clockMhz, tel.busyPercent);
-    } else {
-        snprintf(resBuf, sizeof(resBuf),
-                 "ATIVO:%s · %d%% · LOD %+.1f",
-                 nextCfg.driverMode.c_str(), scalePct, nextCfg.textureLodBias);
-    }
+    snprintf(resBuf, sizeof(resBuf),
+             "ATIVO:%s · %d%% · LOD %+.1f",
+             nextCfg.driverMode.c_str(), scalePct, nextCfg.textureLodBias);
     set_status_text(resBuf);
     return std::string(resBuf);
 }

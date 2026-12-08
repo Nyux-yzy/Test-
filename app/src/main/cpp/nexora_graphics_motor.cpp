@@ -493,34 +493,8 @@ std::string build_full_apply_script(const GraphicsMotorConfig& cfg) {
     }
 
     // Driver & HWUI pipeline selection
-    const char* hwuiRenderer = "skiagl";
-    if (drv == "ANGLE_VULKAN" || (cfg.forceGpu && drv == "DEFAULT")) {
-        if (!pkg.empty()) {
-            s += "settings put global game_driver_opt_in_apps " + pkg + "\n";
-            s += "settings put global updatable_driver_production_opt_in_apps " + pkg + "\n";
-            s += "settings put global angle_gl_driver_selection_pkgs " + pkg + "\n";
-            s += "settings put global angle_gl_driver_selection_values angle\n";
-        }
-        hwuiRenderer = "skiavk";
-    } else if (drv == "GAME_DRIVER") {
-        if (!pkg.empty()) {
-            s += "settings put global game_driver_opt_in_apps " + pkg + "\n";
-            s += "settings put global updatable_driver_production_opt_in_apps " + pkg + "\n";
-        }
-        s += "settings delete global angle_gl_driver_selection_pkgs\n";
-        s += "settings delete global angle_gl_driver_selection_values\n";
-        hwuiRenderer = "skiagl";
-    } else if (drv == "SKIAVK") {
-        s += "settings delete global angle_gl_driver_selection_pkgs\n";
-        s += "settings delete global angle_gl_driver_selection_values\n";
-        hwuiRenderer = "skiavk";
-    } else {
-        s += "settings delete global angle_gl_driver_selection_pkgs\n";
-        s += "settings delete global angle_gl_driver_selection_values\n";
-        s += "settings delete global game_driver_opt_in_apps\n";
-        s += "settings delete global updatable_driver_production_opt_in_apps\n";
-        hwuiRenderer = "skiagl";
-    }
+    const bool useVulkan = drv == "ANGLE_VULKAN" || drv == "SKIAVK" || (cfg.forceGpu && drv == "DEFAULT");
+    const char* hwuiRenderer = useVulkan ? "skiavk" : "skiagl";
 
     s += "setprop debug.hwui.renderer ";
     s += hwuiRenderer;
@@ -594,12 +568,8 @@ std::string build_restore_script(const std::string& pkgRaw) {
     if (!pkg.empty()) {
         s += "cmd game mode standard " + pkg + "\n";
         s += "cmd game downscale disable " + pkg + "\n";
-        s += "cmd device_config delete game_overlay " + pkg + "\n";
+
     }
-    s += "settings delete global angle_gl_driver_selection_pkgs\n";
-    s += "settings delete global angle_gl_driver_selection_values\n";
-    s += "settings delete global game_driver_opt_in_apps\n";
-    s += "settings delete global updatable_driver_production_opt_in_apps\n";
     s += "setprop debug.egl.lod_bias 0\n";
     s += "setprop persist.vendor.qti.debug.lod_bias 0\n";
     s += "setprop debug.egl.force_msaa 0\n";
@@ -613,6 +583,85 @@ std::string build_restore_script(const std::string& pkgRaw) {
     s += "service call SurfaceFlinger 1022 f 1.0\n";
     s += "settings put system display_color_mode 0\n";
     return s;
+}
+
+// ANGLE is selected through the per-game overlay. Track only driver entries
+// inserted by this process so other games keep their choices.
+std::mutex graphicsSettingsMutex;
+std::string sessionPackage;
+std::string originalOverlay;
+bool overlayKnown = false;
+const char* driverKeys[] = {"game_driver_opt_in_apps", "updatable_driver_production_opt_in_apps"};
+bool addedDriver[2]{};
+
+bool readSetting(const std::string& command, std::string& result) {
+    FILE* pipe = popen(command.c_str(), "r");
+    if (!pipe) return false;
+    result.clear();
+    char buffer[512];
+    while (fgets(buffer, sizeof(buffer), pipe)) result += buffer;
+    if (pclose(pipe) != 0) return false;
+    while (!result.empty() && (result.back() == '\n' || result.back() == '\r')) result.pop_back();
+    return !result.empty();
+}
+
+std::string quoteSetting(const std::string& value) {
+    std::string out = "'";
+    for (char c : value) {
+        if (c == '\'') out += "'\\''";
+        else out += c;
+    }
+    return out + "'";
+}
+
+void setDriverMembership(bool enable) {
+    for (int i = 0; i < 2; ++i) {
+        if (!enable && !addedDriver[i]) continue;
+        std::string key(driverKeys[i]), value;
+        if (!readSetting("settings get global " + key, value)) continue;
+        if (value == "null") value.clear();
+        std::string list = "," + value + ",";
+        std::string entry = "," + sessionPackage + ",";
+        size_t found = list.find(entry);
+        if (enable && found == std::string::npos) {
+            std::string next = value.empty() ? sessionPackage : value + "," + sessionPackage;
+            addedDriver[i] = exec_sh_batch("settings put global " + key + " " + quoteSetting(next)) == 0;
+        } else if (!enable) {
+            if (found != std::string::npos) {
+                list.replace(found, entry.size(), ",");
+                std::string next = list.size() <= 2 ? "" : list.substr(1, list.size() - 2);
+                if (exec_sh_batch(next.empty() ? "settings delete global " + key :
+                    "settings put global " + key + " " + quoteSetting(next)) != 0) continue;
+            }
+            addedDriver[i] = false;
+        }
+    }
+}
+
+void restoreSessionSettings() {
+    if (sessionPackage.empty()) return;
+    setDriverMembership(false);
+    exec_sh_batch(build_restore_script(sessionPackage));
+    if (overlayKnown) {
+        exec_sh_batch(originalOverlay == "null" ? "cmd device_config delete game_overlay " + sessionPackage :
+            "cmd device_config put game_overlay " + sessionPackage + " " + quoteSetting(originalOverlay));
+    }
+    sessionPackage.clear();
+    overlayKnown = false;
+}
+
+void applySessionSettings(const GraphicsMotorConfig& cfg) {
+    std::lock_guard<std::mutex> lock(graphicsSettingsMutex);
+    const std::string pkg = sanitize_pkg(cfg.packageName);
+    if (pkg.empty()) return;
+    if (pkg != sessionPackage) {
+        restoreSessionSettings();
+        sessionPackage = pkg;
+        addedDriver[0] = addedDriver[1] = false;
+        overlayKnown = readSetting("cmd device_config get game_overlay " + pkg, originalOverlay);
+    }
+    setDriverMembership(cfg.driverMode == "GAME_DRIVER" || cfg.driverMode == "ANGLE_VULKAN" || cfg.forceGpu);
+    if (overlayKnown) exec_sh_batch(build_full_apply_script(cfg));
 }
 
 std::mutex g_cfg_mutex;
@@ -663,8 +712,7 @@ void* graphics_worker_main(void* /*arg*/) {
         }
 
         if (localGen != appliedGen) {
-            std::string script = build_full_apply_script(localCfg);
-            exec_sh_batch(script);
+            applySessionSettings(localCfg);
             try_sysfs_gpu_boost(localCfg.gameModeCode == 2 || localCfg.forceGpu);
             appliedGen = localGen;
             g_apply_count.fetch_add(1, std::memory_order_relaxed);
@@ -735,7 +783,8 @@ std::string stop_graphics_motor_internal(bool restoreSystem) {
 
     if (restoreSystem) {
         try_sysfs_gpu_boost(false);
-        exec_sh_batch(build_restore_script(pkgCopy));
+        std::lock_guard<std::mutex> settingsLock(graphicsSettingsMutex);
+        restoreSessionSettings();
     }
 
     g_gpu_clock_mhz.store(0, std::memory_order_relaxed);
@@ -752,7 +801,7 @@ std::string start_or_update_graphics_motor_internal(const GraphicsMotorConfig& n
     }
 
     // Apply immediately on caller thread so UI gets deterministic instant result
-    exec_sh_batch(build_full_apply_script(nextCfg));
+    applySessionSettings(nextCfg);
     try_sysfs_gpu_boost(nextCfg.gameModeCode == 2 || nextCfg.forceGpu);
     g_apply_count.fetch_add(1, std::memory_order_relaxed);
 

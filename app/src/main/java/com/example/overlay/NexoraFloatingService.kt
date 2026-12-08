@@ -350,109 +350,131 @@ class NexoraFloatingService : Service() {
         prefsLoaded = true
     }
 
+    private var pendingGameStart: Job? = null
+
+    private fun activateLaunchedGame(intent: Intent) {
+        if (!Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return
+        }
+        isShuttingDown = false
+        ensureWindowsCreated()
+        val launchedPkg = intent.getStringExtra(EXTRA_GAME_PACKAGE).orEmpty()
+        val launchedName = intent.getStringExtra(EXTRA_GAME_NAME).orEmpty()
+        sessionGamePackage = launchedPkg
+        sessionGameSeenInForeground = true
+        sessionLaunchTimestampMs = System.currentTimeMillis()
+        macroPositioningMode = false
+
+        val expandNow = FloatingOverlayBus.state.value.autoExpandOnGameOpen
+        FloatingOverlayBus.update {
+            it.copy(
+                isServiceRunning = true,
+                isBubbleVisible = true,
+                alwaysShowBubble = false,
+                isMenuExpanded = expandNow,
+                isDragAdjustOpen = false,
+                isResolutionPanelOpen = false,
+                isOverlayAjustesOpen = false,
+                isMacroPanelOpen = false,
+                isHzPanelOpen = false,
+                isStableAimPanelOpen = false,
+                isFocusAreaPanelOpen = false,
+                isAudioPanelOpen = false,
+                activeGamePackage = launchedPkg.ifBlank { it.activeGamePackage },
+                activeGameName = launchedName.ifBlank { it.activeGameName }
+            )
+        }
+
+        // Re-apply saved resolution, touch profile & graphics profile automatically during Game Space game session
+        serviceScope.launch {
+            initialPrefsJob?.join()
+            if (!isGameSessionActive()) return@launch
+            val savedRes = preferencesRepository.savedResolutionState.first()
+            if (savedRes.currentWidthPx >= 480 && savedRes.currentHeightPx >= 480 &&
+                (savedRes.currentWidthPx != savedRes.baselineWidthPx ||
+                    savedRes.currentHeightPx != savedRes.baselineHeightPx ||
+                    savedRes.currentDensityDpi != savedRes.baselineDensityDpi)
+            ) {
+                if (ShizukuBridge.status.value.isReady) {
+                    ShizukuBridge.applyResolutionAndDensity(
+                        savedRes.currentWidthPx,
+                        savedRes.currentHeightPx,
+                        savedRes.currentDensityDpi
+                    )
+                    sessionAppliedResolution = true
+                    preferencesRepository.setResolutionOverridden(true)
+                }
+            }
+            val gfx = preferencesRepository.graphicsConsoleConfig.first()
+            if (gfx.refreshRateHz > 0) {
+                FloatingOverlayBus.update { it.copy(sessionHzOverride = gfx.refreshRateHz) }
+            }
+            val cur = FloatingOverlayBus.state.value
+            if (ShizukuBridge.status.value.isReady) {
+                if (gfx.refreshRateHz > 0) {
+                    ShizukuBridge.setRefreshRateHz(gfx.refreshRateHz)
+                }
+                if (gfx.systemAnimScale != "NORMAL") {
+                    val anim = if (gfx.systemAnimScale == "OFF") 0.0f else 0.5f
+                    ShizukuBridge.setSystemAnimationScale(anim)
+                    sessionAppliedSystemAnimOrPerf = true
+                }
+                if (gfx.fixedPerfMode) {
+                    ShizukuBridge.setFixedPerformanceMode(true)
+                    sessionAppliedSystemAnimOrPerf = true
+                }
+                if (gfx.batterySaver) {
+                    ShizukuBridge.setBatterySaverMode(true)
+                    sessionAppliedSystemAnimOrPerf = true
+                }
+                ShizukuBridge.applyTouchProfile(
+                    sensiX = cur.sensiX.coerceIn(0.5f, 5.0f),
+                    sensiY = cur.sensiY.coerceIn(0.5f, 5.0f),
+                    sensiEnabled = cur.sensiEnabled,
+                    acceleration = cur.sensiAcceleration,
+                    dragEnabled = cur.dragBoostEnabled,
+                    dragIntensity = cur.dragBoostIntensity,
+                    touchBoost = cur.touchBoostEnabled
+                )
+                ShizukuBridge.setStableAimTuning(cur.stableAimEnabled, cur.stableAimPercent)
+            }
+            lastNativeMotorSignature = ""
+            lastNativeGraphicsSignature = ""
+            scheduleNativeTouchMotorSync(80L)
+            scheduleNativeGraphicsMotorSync(100L)
+        }
+
+        updateNotificationText(
+            if (launchedName.isNotBlank()) "Nexora ativo em $launchedName"
+            else "Nexora HUD ativo na sessão do jogo"
+        )
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        pendingGameStart?.cancel()
         when (intent?.action) {
             ACTION_STOP, ACTION_WATCH_GAMES -> {
                 exitSessionAndStopService()
                 return START_NOT_STICKY
             }
             ACTION_GAME_LAUNCHED -> {
-                if (!Settings.canDrawOverlays(this)) {
-                    stopSelf()
-                    return START_NOT_STICKY
-                }
-                isShuttingDown = false
-                ensureWindowsCreated()
-                val launchedPkg = intent.getStringExtra(EXTRA_GAME_PACKAGE).orEmpty()
-                val launchedName = intent.getStringExtra(EXTRA_GAME_NAME).orEmpty()
-                sessionGamePackage = launchedPkg
-                sessionGameSeenInForeground = false
-                sessionLaunchTimestampMs = System.currentTimeMillis()
-                macroPositioningMode = false
-
-                val expandNow = FloatingOverlayBus.state.value.autoExpandOnGameOpen
-                FloatingOverlayBus.update {
-                    it.copy(
-                        isServiceRunning = true,
-                        isBubbleVisible = true,
-                        alwaysShowBubble = false,
-                        isMenuExpanded = expandNow,
-                        isDragAdjustOpen = false,
-                        isResolutionPanelOpen = false,
-                        isOverlayAjustesOpen = false,
-                        isMacroPanelOpen = false,
-                        isHzPanelOpen = false,
-                        isStableAimPanelOpen = false,
-                        isFocusAreaPanelOpen = false,
-                        isAudioPanelOpen = false,
-                        activeGamePackage = launchedPkg.ifBlank { it.activeGamePackage },
-                        activeGameName = launchedName.ifBlank { it.activeGameName }
-                    )
-                }
-
-                // Re-apply saved resolution, touch profile & graphics profile automatically during Game Space game session
-                serviceScope.launch {
-                    initialPrefsJob?.join()
-                    if (!isGameSessionActive()) return@launch
-                    val savedRes = preferencesRepository.savedResolutionState.first()
-                    if (savedRes.currentWidthPx >= 480 && savedRes.currentHeightPx >= 480 &&
-                        (savedRes.currentWidthPx != savedRes.baselineWidthPx ||
-                            savedRes.currentHeightPx != savedRes.baselineHeightPx ||
-                            savedRes.currentDensityDpi != savedRes.baselineDensityDpi)
-                    ) {
-                        if (ShizukuBridge.status.value.isReady) {
-                            ShizukuBridge.applyResolutionAndDensity(
-                                savedRes.currentWidthPx,
-                                savedRes.currentHeightPx,
-                                savedRes.currentDensityDpi
-                            )
-                            sessionAppliedResolution = true
-                            preferencesRepository.setResolutionOverridden(true)
+                val target = intent.getStringExtra(EXTRA_GAME_PACKAGE).orEmpty()
+                pendingGameStart = serviceScope.launch {
+                    val confirmed = kotlinx.coroutines.withTimeoutOrNull(12_000L) {
+                        while (true) {
+                            val foreground = if (ShizukuBridge.status.value.isReady)
+                                ShizukuBridge.getForegroundPackage() else null
+                            val observed = foreground?.takeIf { it.isNotBlank() } ?: withContext(Dispatchers.IO) {
+                                UsageAccessHelper.queryRecentForegroundPackage(applicationContext)
+                            }
+                            if (target.isNotBlank() && observed == target) break
+                            delay(250L)
                         }
+                        true
                     }
-                    val gfx = preferencesRepository.graphicsConsoleConfig.first()
-                    if (gfx.refreshRateHz > 0) {
-                        FloatingOverlayBus.update { it.copy(sessionHzOverride = gfx.refreshRateHz) }
-                    }
-                    val cur = FloatingOverlayBus.state.value
-                    if (ShizukuBridge.status.value.isReady) {
-                        if (gfx.refreshRateHz > 0) {
-                            ShizukuBridge.setRefreshRateHz(gfx.refreshRateHz)
-                        }
-                        if (gfx.systemAnimScale != "NORMAL") {
-                            val anim = if (gfx.systemAnimScale == "OFF") 0.0f else 0.5f
-                            ShizukuBridge.setSystemAnimationScale(anim)
-                            sessionAppliedSystemAnimOrPerf = true
-                        }
-                        if (gfx.fixedPerfMode) {
-                            ShizukuBridge.setFixedPerformanceMode(true)
-                            sessionAppliedSystemAnimOrPerf = true
-                        }
-                        if (gfx.batterySaver) {
-                            ShizukuBridge.setBatterySaverMode(true)
-                            sessionAppliedSystemAnimOrPerf = true
-                        }
-                        ShizukuBridge.applyTouchProfile(
-                            sensiX = cur.sensiX.coerceIn(0.5f, 5.0f),
-                            sensiY = cur.sensiY.coerceIn(0.5f, 5.0f),
-                            sensiEnabled = cur.sensiEnabled,
-                            acceleration = cur.sensiAcceleration,
-                            dragEnabled = cur.dragBoostEnabled,
-                            dragIntensity = cur.dragBoostIntensity,
-                            touchBoost = cur.touchBoostEnabled
-                        )
-                        ShizukuBridge.setStableAimTuning(cur.stableAimEnabled, cur.stableAimPercent)
-                    }
-                    lastNativeMotorSignature = ""
-                    lastNativeGraphicsSignature = ""
-                    scheduleNativeTouchMotorSync(80L)
-                    scheduleNativeGraphicsMotorSync(100L)
+                    if (confirmed == true) activateLaunchedGame(intent) else stopSelf(startId)
                 }
-
-                updateNotificationText(
-                    if (launchedName.isNotBlank()) "Nexora ativo em $launchedName"
-                    else "Nexora HUD ativo na sessão do jogo"
-                )
             }
             ACTION_EXPAND -> {
                 if (!Settings.canDrawOverlays(this)) {
@@ -835,9 +857,8 @@ class NexoraFloatingService : Service() {
         if (sig == lastNativeMotorSignature && ShizukuBridge.status.value.isServiceBound) {
             return
         }
-        lastNativeMotorSignature = sig
-
-        ShizukuBridge.updateNativeTouchMotor(
+        lastNativeMotorSignature = ""
+        val result = ShizukuBridge.updateNativeTouchMotor(
             screenW = screenW,
             screenH = screenH,
             rotation = rotation,
@@ -862,6 +883,11 @@ class NexoraFloatingService : Service() {
             sensiX = cur.sensiX.coerceIn(0.5f, 5.0f),
             sensiY = cur.sensiY.coerceIn(0.5f, 5.0f)
         )
+        if (result.startsWith("ATIVO:") || result.startsWith("STANDBY:")) {
+            lastNativeMotorSignature = sig
+        } else if (isGameSessionActive()) {
+            scheduleNativeTouchMotorSync(3_000L)
+        }
     }
 
     private fun scheduleNativeGraphicsMotorSync(delayMs: Long = 90L) {

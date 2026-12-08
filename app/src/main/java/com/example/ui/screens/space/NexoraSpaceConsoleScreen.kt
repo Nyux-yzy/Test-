@@ -167,14 +167,16 @@ fun NexoraSpaceConsoleScreen(
     }
 
     fun launchWithFloating(profile: GameProfile) {
-        if (Settings.canDrawOverlays(context)) {
-            NexoraFloatingService.startForGameLaunch(
-                context = context,
-                packageName = profile.packageName,
-                gameName = profile.appName
-            )
+        viewModel.launchGame(profile) {
+            if (Settings.canDrawOverlays(context)) {
+                NexoraFloatingService.startForGameLaunch(
+                    context = context,
+                    packageName = profile.packageName,
+                    gameName = profile.appName
+                )
+                true
+            } else false
         }
-        viewModel.launchGame(profile)
     }
 
     BoxWithConstraints(

@@ -390,8 +390,13 @@ class GameSpaceViewModel(
         }
     }
 
-    fun launchGame(profile: GameProfile) {
+    fun launchGame(profile: GameProfile, startFloating: () -> Boolean = { false }) {
         viewModelScope.launch {
+            if (!appsScanner.launchPackage(profile.packageName)) {
+                _launchFeedback.value = "Não foi possível abrir ${profile.appName} neste dispositivo."
+                return@launch
+            }
+            val floatingStarted = runCatching { startFloating() }.getOrDefault(false)
             gameRepository.recordLaunch(profile.packageName)
             val savedPrefs = preferencesRepository.readInitialOverlayPrefs()
             val savedSensiX = savedPrefs.sensiX.coerceIn(0.5f, 5.0f)
@@ -408,7 +413,7 @@ class GameSpaceViewModel(
                 else -> profile.resolutionScale / 100f
             }
             val shizukuReady = ShizukuBridge.status.value.isReady
-            if (shizukuReady) {
+            if (shizukuReady && !floatingStarted) {
                 ShizukuBridge.applyTouchProfile(
                     sensiX = savedSensiX,
                     sensiY = savedSensiY,
@@ -460,8 +465,8 @@ class GameSpaceViewModel(
                     sensiY = savedSensiY,
                     sensiEnabled = savedPrefs.sensiEnabled,
                     sensiAcceleration = savedPrefs.sensiAcceleration,
-                    activeGamePackage = profile.packageName,
-                    activeGameName = profile.appName,
+                    activeGamePackage = if (floatingStarted) it.activeGamePackage else profile.packageName,
+                    activeGameName = if (floatingStarted) it.activeGameName else profile.appName,
                     reducedGraphicsScale = effectiveScale,
                     graphicsPreset = gfx.graphicsPreset,
                     textureLodBias = gfx.textureLodBias,
@@ -472,12 +477,9 @@ class GameSpaceViewModel(
                     sessionHzOverride = gfx.refreshRateHz
                 )
             }
-            val launched = appsScanner.launchPackage(profile.packageName)
-            _launchFeedback.value = if (launched) {
+            _launchFeedback.value = run {
                 val shizukuSuffix = if (shizukuReady) " • Shizuku-Next ON" else ""
                 "Perfil ${profile.modeEnum.label} (${profile.targetFps} FPS • X:${String.format("%.2f", savedSensiX)} Y:${String.format("%.2f", savedSensiY)}$shizukuSuffix) aplicado."
-            } else {
-                "Não foi possível abrir ${profile.appName} neste dispositivo."
             }
         }
     }

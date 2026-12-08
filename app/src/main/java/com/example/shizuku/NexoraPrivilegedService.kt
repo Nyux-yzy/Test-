@@ -545,39 +545,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         return "Motor Gráfico GPU (${if (forceAngleVulkan) "ANGLE/Vulkan" else "Game Driver"}) em $pkg -> $nativeRes"
     }
 
-    private fun applyGpuForcePipeline(
-        pkg: String,
-        scaleFactor: Float,
-        crispPixels: Boolean
-    ) {
-        execCommand(listOf("settings", "put", "global", "game_driver_opt_in_apps", pkg))
-        execCommand(listOf("settings", "put", "global", "updatable_driver_production_opt_in_apps", pkg))
-        execCommand(listOf("settings", "put", "global", "angle_gl_driver_selection_pkgs", pkg))
-        execCommand(listOf("settings", "put", "global", "angle_gl_driver_selection_values", "angle"))
-
-        val lodBias = when {
-            scaleFactor <= 0.40f -> "4.0"
-            scaleFactor <= 0.55f -> "3.0"
-            scaleFactor <= 0.70f -> "2.0"
-            scaleFactor <= 0.85f -> "1.0"
-            else -> "0.5"
-        }
-        execCommand(listOf("setprop", "debug.hwui.renderer", "skiavk"))
-        execCommand(listOf("setprop", "debug.egl.hw", "1"))
-        execCommand(listOf("setprop", "debug.sf.hw", "1"))
-        execCommand(listOf("setprop", "debug.egl.force_msaa", "0"))
-        execCommand(listOf("setprop", "debug.performance.tuning", "1"))
-        execCommand(listOf("setprop", "debug.hwui.disable_vsync", "true"))
-        execCommand(listOf("setprop", "debug.sf.latch_unsignaled", "1"))
-        execCommand(listOf("setprop", "debug.gr.numframebuffers", "2"))
-        execCommand(listOf("setprop", "debug.egl.swapinterval", "0"))
-        execCommand(listOf("setprop", "vendor.debug.egl.swapinterval", "0"))
-        execCommand(listOf("setprop", "debug.egl.lod_bias", lodBias))
-        execCommand(listOf("setprop", "persist.vendor.qti.debug.lod_bias", lodBias))
-        if (crispPixels) {
-            execCommand(listOf("setprop", "debug.hwui.filter_test_overhead", "false"))
-        }
-    }
+    
 
     private fun applyUnifiedTouchCalibration(
         downscaleCompensation: Int = 0

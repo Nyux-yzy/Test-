@@ -295,11 +295,11 @@ class FloatingModMenuViewBuilder(
         val mainCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(4), dp(8), dp(4), dp(4))
+            setPadding(dp(3), dp(5), dp(3), dp(3))
         }
 
         val wingFrame = NexoraHudWingFrameLayout(context).apply {
-            setPadding(dp(14), dp(4), dp(14), dp(12))
+            setPadding(dp(9), dp(3), dp(9), dp(7))
             onHudDragDelta = null
             onHudDragEnd = null
         }
@@ -313,12 +313,12 @@ class FloatingModMenuViewBuilder(
         val topNotchBar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(2), dp(10), dp(6))
+            setPadding(dp(8), dp(1), dp(8), dp(3))
         }
         clockTv = TextView(context).apply {
             text = "${timeFormat.format(Date())}"
             setTextColor(COL_TEXT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = monoFont ?: Typeface.MONOSPACE
             setTypeface(typeface, Typeface.BOLD)
             letterSpacing = 0.04f
@@ -355,7 +355,7 @@ class FloatingModMenuViewBuilder(
             contentDescription = "Voltar ao app"
             gravity = Gravity.CENTER
             setTextColor(COL_TEXT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             setTypeface(typeface, Typeface.BOLD)
             setPadding(dp(8), dp(6), dp(8), dp(6))
@@ -381,7 +381,7 @@ class FloatingModMenuViewBuilder(
                 onMinimize()
             }
         }
-        topNotchBar.addView(headerMinimizeBtn, LinearLayout.LayoutParams(dp(34), dp(30)).apply {
+        topNotchBar.addView(headerMinimizeBtn, LinearLayout.LayoutParams(dp(30), dp(26)).apply {
             marginStart = dp(6)
         })
         wingInnerCol.addView(topNotchBar)
@@ -396,7 +396,7 @@ class FloatingModMenuViewBuilder(
         val controlsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(6), dp(8), dp(6), dp(2))
+            setPadding(dp(4), dp(5), dp(4), dp(1))
         }
         brightnessSlider = NexoraSciFiSlider(
             context = context,
@@ -432,11 +432,11 @@ class FloatingModMenuViewBuilder(
             text = "▾  CONTROLES  •  12/12 ATIVOS"
             gravity = Gravity.CENTER
             setTextColor(COL_TEXT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             setTypeface(typeface, Typeface.BOLD)
-            letterSpacing = 0.08f
-            setPadding(dp(14), dp(6), dp(14), dp(6))
+            letterSpacing = 0.06f
+            setPadding(dp(10), dp(3), dp(10), dp(3))
             background = roundedRect(COL_BG, COL_BORDER, radiusDp = 12, strokeDp = 1f)
             setOnClickListener {
                 performHapticIfEnabled(this)
@@ -590,7 +590,7 @@ class FloatingModMenuViewBuilder(
             setPadding(dp(4), dp(6), dp(4), dp(6))
         }
         fpsGaugeView = NexoraFpsGaugeView(context, monoFont, spaceFont)
-        centerCol.addView(fpsGaugeView, LinearLayout.LayoutParams(dp(116), dp(96)))
+        centerCol.addView(fpsGaugeView, LinearLayout.LayoutParams(dp(104), dp(78)))
         val barsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -598,8 +598,8 @@ class FloatingModMenuViewBuilder(
         }
         ramBarView = NexoraSegmentedBarView(context, "RAM", monoFont).apply { barColor = COL_VIOLET }
         cpuBarView = NexoraSegmentedBarView(context, "CPU", monoFont).apply { barColor = COL_VIOLET_GLOW }
-        barsRow.addView(ramBarView, LinearLayout.LayoutParams(0, dp(28), 1f).apply { marginEnd = dp(4) })
-        barsRow.addView(cpuBarView, LinearLayout.LayoutParams(0, dp(28), 1f).apply { marginStart = dp(4) })
+        barsRow.addView(ramBarView, LinearLayout.LayoutParams(0, dp(23), 1f).apply { marginEnd = dp(3) })
+        barsRow.addView(cpuBarView, LinearLayout.LayoutParams(0, dp(23), 1f).apply { marginStart = dp(3) })
         centerCol.addView(barsRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         row.addView(centerCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.1f).apply {
             marginEnd = dp(6)
@@ -615,11 +615,11 @@ class FloatingModMenuViewBuilder(
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
             }
-            actionRow.addView(left, LinearLayout.LayoutParams(0, dp(68), 1f).apply { marginEnd = dp(3) })
-            actionRow.addView(right, LinearLayout.LayoutParams(0, dp(68), 1f).apply { marginStart = dp(3) })
+            actionRow.addView(left, LinearLayout.LayoutParams(0, dp(58), 1f).apply { marginEnd = dp(2) })
+            actionRow.addView(right, LinearLayout.LayoutParams(0, dp(58), 1f).apply { marginStart = dp(2) })
             actionsGrid.addView(actionRow, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { if (actionsGrid.childCount > 0) topMargin = dp(4) })
+            ).apply { if (actionsGrid.childCount > 0) topMargin = dp(2) })
         }
         val dragTile = createHexTile(NexoraHexIcon.DRAG, "Drag") { onToggleDragQuick() }.apply {
             setOnLongClickListener {
@@ -648,9 +648,9 @@ class FloatingModMenuViewBuilder(
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             setTextColor(COL_TEXT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
             typeface = bodyFont ?: Typeface.DEFAULT
-            setPadding(dp(5), dp(3), dp(2), dp(3))
+            setPadding(dp(4), dp(2), dp(1), dp(2))
             background = roundedRect(0xFF272039.toInt(), 0x554F4568, radiusDp = 8, strokeDp = 0.6f)
             isClickable = true
             setOnClickListener {
@@ -658,7 +658,7 @@ class FloatingModMenuViewBuilder(
                 onClick()
             }
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(31)
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(27)
             )
         }
     }
@@ -820,7 +820,7 @@ class FloatingModMenuViewBuilder(
         }
 
         scroll.addView(holder)
-        val maxDrawerHeight = if (isLandscape) dp(235) else dp(320)
+        val maxDrawerHeight = if (isLandscape) dp(96) else dp(300)
         box.addView(scroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             maxDrawerHeight
@@ -887,7 +887,7 @@ class FloatingModMenuViewBuilder(
         val titleBlock = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(8))
+            setPadding(0, 0, 0, dp(5))
         }
         val hexIcon = NexoraSensiHexIconView(context)
         titleBlock.addView(hexIcon, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) })
@@ -903,7 +903,7 @@ class FloatingModMenuViewBuilder(
         titleStack.addView(TextView(context).apply {
             text = "Ajustes de Sensi"
             setTextColor(COL_TEXT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             setTypeface(typeface, Typeface.BOLD)
         })
@@ -911,9 +911,11 @@ class FloatingModMenuViewBuilder(
         leftCol.addView(titleBlock)
 
         leftCol.addView(TextView(context).apply {
-            text = "Ajuste a sensi X e Y para mudar a resposta do toque — quanto maior, mais longe o deslize vai do ponto tocado."
+            text = "Ajuste X e Y para controlar a resposta dos toques."
             setTextColor(COL_TEXT_DIM)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
             typeface = bodyFont ?: Typeface.DEFAULT
             setPadding(0, 0, 0, dp(10))
         })
@@ -928,7 +930,7 @@ class FloatingModMenuViewBuilder(
             val card = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(10), dp(9), dp(10), dp(9))
+                setPadding(dp(8), dp(7), dp(8), dp(7))
                 background = roundedRect(0xFF171A2B.toInt(), 0xFF302A46.toInt(), radiusDp = 10, strokeDp = 1f)
             }
             val iconCircle = TextView(context).apply {
@@ -938,20 +940,22 @@ class FloatingModMenuViewBuilder(
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 background = roundedRect(0xFF211B36.toInt(), 0xFF5A4BA0.toInt(), radiusDp = 14, strokeDp = 1f)
             }
-            card.addView(iconCircle, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(10) })
+            card.addView(iconCircle, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(7) })
 
             val textStack = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             textStack.addView(TextView(context).apply {
                 text = title
                 setTextColor(COL_TEXT)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
                 typeface = spaceFont ?: Typeface.DEFAULT_BOLD
                 setTypeface(typeface, Typeface.BOLD)
             })
             textStack.addView(TextView(context).apply {
                 text = subtitle
                 setTextColor(COL_TEXT_DIM)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 typeface = bodyFont ?: Typeface.DEFAULT
             })
             card.addView(textStack, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
@@ -974,7 +978,7 @@ class FloatingModMenuViewBuilder(
         sensiEnableSwitch = addSensiSwitchCard(
             badgeGlyph = "↗",
             title = "Ativar Sensi",
-            subtitle = "Aplica aos toques no jogo",
+            subtitle = "Aplica nos toques do jogo",
             initialChecked = draftSensiEnabled
         ) { checked ->
             draftSensiEnabled = checked
@@ -984,7 +988,7 @@ class FloatingModMenuViewBuilder(
         sensiAccelSwitch = addSensiSwitchCard(
             badgeGlyph = "◔",
             title = "Aceleração",
-            subtitle = "Mais rápido = vai mais longe",
+            subtitle = "Deslizes respondem mais rápido",
             initialChecked = draftSensiAccel
         ) { checked ->
             draftSensiAccel = checked
@@ -1003,8 +1007,8 @@ class FloatingModMenuViewBuilder(
         sensiZonePreviewView = preview
         centerCol.addView(preview, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
-            dp(106)
-        ).apply { bottomMargin = dp(8) })
+            dp(88)
+        ).apply { bottomMargin = dp(5) })
 
         val areaRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1025,7 +1029,7 @@ class FloatingModMenuViewBuilder(
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
                 typeface = spaceFont ?: Typeface.DEFAULT_BOLD
                 setTypeface(typeface, Typeface.BOLD)
-                setPadding(dp(4), dp(8), dp(4), dp(8))
+                setPadding(dp(3), dp(5), dp(3), dp(5))
                 setOnClickListener {
                     performHapticIfEnabled(this)
                     draftTouchAreaMode = mode
@@ -1137,7 +1141,7 @@ class FloatingModMenuViewBuilder(
             val valTv = TextView(context).apply {
                 text = String.format(Locale.US, "%.2f", initialVal.coerceIn(0.5f, 20.0f))
                 setTextColor(COL_TEXT)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 typeface = monoFont ?: Typeface.MONOSPACE
                 setTypeface(typeface, Typeface.BOLD)
             }
@@ -1160,8 +1164,8 @@ class FloatingModMenuViewBuilder(
             )
             rightCol.addView(slider, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(36)
-            ).apply { bottomMargin = dp(8) })
+                dp(30)
+            ).apply { bottomMargin = dp(5) })
             return valTv to slider
         }
 
@@ -1182,7 +1186,7 @@ class FloatingModMenuViewBuilder(
         val focusCard = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(11), dp(10), dp(11), dp(10))
+            setPadding(dp(8), dp(7), dp(8), dp(7))
             background = roundedRect(0xFF171A2B.toInt(), 0xFF302A46.toInt(), radiusDp = 10, strokeDp = 1f)
             setOnClickListener {
                 performHapticIfEnabled(this)
@@ -1210,9 +1214,11 @@ class FloatingModMenuViewBuilder(
             setTypeface(typeface, Typeface.BOLD)
         })
         focusStack.addView(TextView(context).apply {
-            text = "Ajuste posição e tamanho do círculo"
+            text = "Posição e tamanho do círculo"
             setTextColor(COL_TEXT_DIM)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 8f)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
             typeface = bodyFont ?: Typeface.DEFAULT
         })
         focusCard.addView(focusStack, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })

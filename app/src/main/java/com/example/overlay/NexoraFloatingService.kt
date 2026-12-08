@@ -2415,7 +2415,7 @@ class NexoraFloatingService : Service() {
 
     private fun computeMenuWidthPx(isLandscape: Boolean): Int {
         val dm = resources.displayMetrics
-        val targetMax = if (isLandscape) (560 * dm.density).roundToInt() else (360 * dm.density).roundToInt()
+        val targetMax = if (isLandscape) (500 * dm.density).roundToInt() else (340 * dm.density).roundToInt()
         return (dm.widthPixels - (20 * dm.density).roundToInt()).coerceAtMost(targetMax).coerceAtLeast((280 * dm.density).roundToInt())
     }
 

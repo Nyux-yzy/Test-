@@ -763,10 +763,10 @@ void compute_slot_trajectory(
     float scaleY = 1.0f;
     const bool applySensi = cfg.sensiEnabled && (slot.inFocus || slot.inSensiZone || slot.inDrag);
     if (applySensi) {
-        const float sx = clampf_val(cfg.sensiX, 0.5f, 20.0f);
-        const float sy = clampf_val(cfg.sensiY, 0.5f, 20.0f);
-        scaleX = (sx < 1.0f) ? sx : (1.0f + (sx - 1.0f) * 0.85f);
-        scaleY = (sy < 1.0f) ? sy : (1.0f + (sy - 1.0f) * 0.85f);
+        const float sx = clampf_val(cfg.sensiX, 0.5f, 5.0f);
+        const float sy = clampf_val(cfg.sensiY, 0.5f, 5.0f);
+        scaleX = sx;
+        scaleY = sy;
     }
 
     float accelMult = 1.0f;
@@ -853,7 +853,8 @@ void process_packet(
     const TouchDeviceCaps& caps,
     SlotState* slots,
     int& scanSlot,
-    int& emitSlot
+    int& emitSlot,
+    std::vector<struct input_event>& outEvents
 ) {
     if (packet.empty()) return;
 
@@ -936,8 +937,7 @@ void process_packet(
     }
 
     // Pass 3: Re-emit frame preserving every unmodified slot verbatim and rewriting captured slots
-    std::vector<struct input_event> outEvents;
-    outEvents.reserve(packet.size() + 16);
+    outEvents.clear();
     bool emittedCapturedXY[kMaxSlots]{};
     int curSlot = emitSlot;
 
@@ -1060,7 +1060,8 @@ void emit_auto_hold_tick(
     const TouchDeviceCaps& caps,
     SlotState* slots,
     int scanSlot,
-    int& emitSlot
+    int& emitSlot,
+    std::vector<struct input_event>& tickEvents
 ) {
     MotorConfig cfgSnapshot;
     {
@@ -1073,8 +1074,7 @@ void emit_auto_hold_tick(
     gettimeofday(&tv, nullptr);
 
     const bool hasMtSlot = caps.hasAbs[ABS_MT_SLOT];
-    std::vector<struct input_event> tickEvents;
-    tickEvents.reserve(16);
+    tickEvents.clear();
 
     for (int s = 0; s < kMaxSlots; ++s) {
         if (!slots[s].active || !slots[s].hasSentOut) continue;
@@ -1164,6 +1164,10 @@ void* touch_worker_main(void* arg) {
 
     std::vector<struct input_event> packet;
     packet.reserve(32);
+    std::vector<struct input_event> outEvents;
+    outEvents.reserve(64);
+    std::vector<struct input_event> tickEvents;
+    tickEvents.reserve(24);
 
     struct input_event buf[64]{};
     struct pollfd pfd{};
@@ -1186,7 +1190,7 @@ void* touch_worker_main(void* arg) {
         }
         if (pr == 0) {
             if (anyAutoHoldActive) {
-                emit_auto_hold_tick(ufd, caps, slots, scanSlot, emitSlot);
+                emit_auto_hold_tick(ufd, caps, slots, scanSlot, emitSlot, tickEvents);
             }
             continue;
         }
@@ -1226,7 +1230,7 @@ void* touch_worker_main(void* arg) {
                 packet.push_back(ev);
                 if ((ev.type == EV_SYN && ev.code == SYN_REPORT) ||
                     packet.size() >= kMaxPacketEvents) {
-                    process_packet(packet, ufd, caps, slots, scanSlot, emitSlot);
+                    process_packet(packet, ufd, caps, slots, scanSlot, emitSlot, outEvents);
                     packet.clear();
                 }
             }
@@ -1307,8 +1311,8 @@ void update_config_values(
     g_cfg.touchAreaMode = std::max(0, std::min(3, static_cast<int>(touchAreaMode)));
     g_cfg.sensiEnabled = (sensiEnabled == JNI_TRUE);
     g_cfg.sensiAccel = (sensiAccel == JNI_TRUE);
-    g_cfg.sensiX = clampf_val(sensiX, 0.5f, 20.0f);
-    g_cfg.sensiY = clampf_val(sensiY, 0.5f, 20.0f);
+    g_cfg.sensiX = clampf_val(sensiX, 0.5f, 5.0f);
+    g_cfg.sensiY = clampf_val(sensiY, 0.5f, 5.0f);
 }
 
 std::string start_motor_internal() {

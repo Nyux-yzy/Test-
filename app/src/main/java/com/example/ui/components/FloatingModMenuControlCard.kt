@@ -83,22 +83,16 @@ fun FloatingModMenuControlCard(
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
-        val sx = prefs.sensiX.first()
-        val sy = prefs.sensiY.first()
-        val dragOn = prefs.dragBoostEnabled.first()
-        val dragVal = prefs.dragBoostIntensity.first()
-        val dragPct = prefs.dragPercent.first()
-        val circleSize = prefs.dragCircleSizeDp.first()
-        val circleOpacity = prefs.dragCircleOpacity.first()
+        val snap = prefs.readInitialOverlayPrefs()
         FloatingOverlayBus.update {
             it.copy(
-                sensiX = sx,
-                sensiY = sy,
-                dragBoostEnabled = dragOn,
-                dragBoostIntensity = dragVal,
-                dragPercent = dragPct,
-                dragCircleSizeDp = circleSize,
-                dragCircleOpacity = circleOpacity
+                sensiX = snap.sensiX.coerceIn(0.5f, 5.0f),
+                sensiY = snap.sensiY.coerceIn(0.5f, 5.0f),
+                dragBoostEnabled = snap.dragBoostEnabled,
+                dragBoostIntensity = snap.dragBoostIntensity,
+                dragPercent = snap.dragPercent,
+                dragCircleSizeDp = snap.dragCircleSizeDp,
+                dragCircleOpacity = snap.dragCircleOpacity
             )
         }
     }
@@ -386,15 +380,15 @@ fun FloatingModMenuControlCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = String.format("%.2fx", Math.max(0.5f, Math.min(20.0f, overlayState.sensiX))),
+                        text = String.format("%.2fx", Math.max(0.5f, Math.min(5.0f, overlayState.sensiX))),
                         style = NexoraMonoStyles.metricSmall,
                         color = primaryColor
                     )
                 }
                 Slider(
-                    value = Math.max(0.5f, Math.min(20.0f, overlayState.sensiX)),
+                    value = Math.max(0.5f, Math.min(5.0f, overlayState.sensiX)),
                     onValueChange = { rawX ->
-                        val newX = Math.max(0.5f, Math.min(20.0f, rawX))
+                        val newX = Math.max(0.5f, Math.min(5.0f, rawX))
                         FloatingOverlayBus.update { it.copy(sensiX = newX) }
                         scope.launch {
                             prefs.setSensiXY(newX, overlayState.sensiY)
@@ -409,7 +403,7 @@ fun FloatingModMenuControlCard(
                             }
                         }
                     },
-                    valueRange = 0.5f..20.0f,
+                    valueRange = 0.5f..5.0f,
                     modifier = Modifier.testTag("card_sensi_x_slider")
                 )
 
@@ -424,15 +418,15 @@ fun FloatingModMenuControlCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = String.format("%.2fx", Math.max(0.5f, Math.min(20.0f, overlayState.sensiY))),
+                        text = String.format("%.2fx", Math.max(0.5f, Math.min(5.0f, overlayState.sensiY))),
                         style = NexoraMonoStyles.metricSmall,
                         color = secondaryColor
                     )
                 }
                 Slider(
-                    value = Math.max(0.5f, Math.min(20.0f, overlayState.sensiY)),
+                    value = Math.max(0.5f, Math.min(5.0f, overlayState.sensiY)),
                     onValueChange = { rawY ->
-                        val newY = Math.max(0.5f, Math.min(20.0f, rawY))
+                        val newY = Math.max(0.5f, Math.min(5.0f, rawY))
                         FloatingOverlayBus.update { it.copy(sensiY = newY) }
                         scope.launch {
                             prefs.setSensiXY(overlayState.sensiX, newY)
@@ -447,7 +441,7 @@ fun FloatingModMenuControlCard(
                             }
                         }
                     },
-                    valueRange = 0.5f..20.0f,
+                    valueRange = 0.5f..5.0f,
                     modifier = Modifier.testTag("card_sensi_y_slider")
                 )
 

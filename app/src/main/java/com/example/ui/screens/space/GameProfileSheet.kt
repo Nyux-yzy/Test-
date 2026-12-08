@@ -60,7 +60,7 @@ fun GameProfileSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
     val minSensi = 0.5f
-    val maxSensi = 20.0f
+    val maxSensi = 5.0f
 
     var selectedMode by remember(profile) { mutableStateOf(profile.modeEnum) }
     var targetFps by remember(profile) { mutableIntStateOf(profile.targetFps) }
@@ -214,9 +214,9 @@ fun GameProfileSheet(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
                     Triple("Padrão 1.0", 1.0f, 1.0f),
-                    Triple("Capa 2.5 / 4.0", 2.5f, 4.0f),
-                    Triple("Extrema 8.0 / 12.0", 8.0f, 12.0f),
-                    Triple("Ultra 20.0", 20.0f, 20.0f)
+                    Triple("Médio 2.0 / 2.5", 2.0f, 2.5f),
+                    Triple("Capa 3.0 / 4.0", 3.0f, 4.0f),
+                    Triple("Máx 5.0", 5.0f, 5.0f)
                 ).forEach { (label, px, py) ->
                     val targetX = Math.max(minSensi, Math.min(maxSensi, px))
                     val targetY = Math.max(minSensi, Math.min(maxSensi, py))

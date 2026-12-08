@@ -99,92 +99,59 @@ class MainActivity : ComponentActivity() {
         val container = NexoraAppContainer(applicationContext)
         lifecycleScope.launch {
             val prefs = container.preferencesRepository
-            val autoMode = prefs.autoGameSpaceMode.first()
-            val autoExpand = prefs.autoExpandOnGameOpen.first()
-            val texConfig = prefs.texturaLeveConfig.first()
-            val savedTouchArea = prefs.touchAreaMode.first()
-            val savedTouchZoneApi = prefs.touchZoneApiEnabled.first()
-            val savedX = Math.max(0.5f, Math.min(20.0f, prefs.sensiX.first()))
-            val savedY = Math.max(0.5f, Math.min(20.0f, prefs.sensiY.first()))
-            val bubbleScale = prefs.overlayBubbleScale.first()
-            val bubbleOpacity = prefs.overlayBubbleOpacity.first()
-            val menuVibration = prefs.overlayMenuVibration.first()
-            val macroOn = prefs.macroEnabled.first()
-            val macroSize = prefs.macroButtonSizeDp.first()
-            val macroOpacity = prefs.macroButtonOpacity.first()
-            val macroTargetX = prefs.macroTargetXPct.first()
-            val macroTargetY = prefs.macroTargetYPct.first()
-            val macroTrig1X = prefs.macroTrig1XPct.first()
-            val macroTrig1Y = prefs.macroTrig1YPct.first()
-            val macroTrig2On = prefs.macroTrig2Enabled.first()
-            val macroTrig2X = prefs.macroTrig2XPct.first()
-            val macroTrig2Y = prefs.macroTrig2YPct.first()
-            val stableOn = prefs.stableAimEnabled.first()
-            val stablePct = prefs.stableAimPercent.first()
-            val stableSize = prefs.stableAimSizeDp.first()
-            val stableOpacity = prefs.stableAimOpacity.first()
-            val stableDelay = prefs.stableAimDelayMs.first()
-            val stableXPct = prefs.stableAimXPct.first()
-            val stableYPct = prefs.stableAimYPct.first()
-            val dragXPct = prefs.dragCircleXPct.first()
-            val dragYPct = prefs.dragCircleYPct.first()
-            val sensiOn = prefs.sensiEnabled.first()
-            val sensiAccel = prefs.sensiAcceleration.first()
-            val focusSize = prefs.focusCircleSizeDp.first()
-            val focusOpacity = prefs.focusCircleOpacity.first()
-            val focusXPct = prefs.focusCircleXPct.first()
-            val focusYPct = prefs.focusCircleYPct.first()
-            val gfxConsole = prefs.graphicsConsoleConfig.first()
+            val snap = prefs.readInitialOverlayPrefs()
+            val texConfig = snap.texturaLeveConfig
+            val gfxConsole = snap.graphicsConsoleConfig
 
             FloatingOverlayBus.update {
                 it.copy(
-                    sensiEnabled = sensiOn,
-                    sensiAcceleration = sensiAccel,
-                    sensiX = savedX,
-                    sensiY = savedY,
-                    focusCircleSizeDp = focusSize,
-                    focusCircleOpacity = focusOpacity,
-                    focusCircleXPercent = focusXPct,
-                    focusCircleYPercent = focusYPct,
+                    sensiEnabled = snap.sensiEnabled,
+                    sensiAcceleration = snap.sensiAcceleration,
+                    sensiX = snap.sensiX.coerceIn(0.5f, 5.0f),
+                    sensiY = snap.sensiY.coerceIn(0.5f, 5.0f),
+                    focusCircleSizeDp = snap.focusCircleSizeDp,
+                    focusCircleOpacity = snap.focusCircleOpacity,
+                    focusCircleXPercent = snap.focusCircleXPercent,
+                    focusCircleYPercent = snap.focusCircleYPercent,
                     graphicsPreset = gfxConsole.graphicsPreset,
                     textureLodBias = gfxConsole.textureLodBias,
                     gpuDriverMode = gfxConsole.driverMode,
                     disableVsync = gfxConsole.disableVsync,
-                    touchAreaMode = savedTouchArea,
-                    touchZoneApiEnabled = savedTouchZoneApi,
-                    autoGameSpaceMode = autoMode,
-                    autoExpandOnGameOpen = autoExpand,
+                    touchAreaMode = snap.touchAreaMode,
+                    touchZoneApiEnabled = snap.touchZoneApiEnabled,
+                    autoGameSpaceMode = snap.autoGameSpaceMode,
+                    autoExpandOnGameOpen = snap.autoExpandOnGameOpen,
                     texturaCrispPixels = texConfig.crispPixels,
                     texturaSteppedDistance = texConfig.steppedDistance,
                     texturaPreserveSensiAndHud = texConfig.preserveSensiAndHud,
                     texturaForceGpu = texConfig.forceGpuDriver,
-                    overlayBubbleScale = bubbleScale,
-                    overlayBubbleOpacity = bubbleOpacity,
-                    overlayMenuVibration = menuVibration,
-                    macroEnabled = macroOn,
-                    macroButtonSizeDp = macroSize,
-                    macroButtonOpacity = macroOpacity,
-                    macroTargetXPercent = macroTargetX,
-                    macroTargetYPercent = macroTargetY,
-                    macroTrigger1XPercent = macroTrig1X,
-                    macroTrigger1YPercent = macroTrig1Y,
-                    macroTrigger2Enabled = macroTrig2On,
-                    macroTrigger2XPercent = macroTrig2X,
-                    macroTrigger2YPercent = macroTrig2Y,
-                    stableAimEnabled = stableOn,
-                    stableAimPercent = stablePct,
-                    stableAimCircleSizeDp = stableSize,
-                    stableAimOpacity = stableOpacity,
-                    stableAimDelayMs = stableDelay,
-                    stableAimXPercent = stableXPct,
-                    stableAimYPercent = stableYPct,
-                    dragCircleXPercent = dragXPct,
-                    dragCircleYPercent = dragYPct
+                    overlayBubbleScale = snap.overlayBubbleScale,
+                    overlayBubbleOpacity = snap.overlayBubbleOpacity,
+                    overlayMenuVibration = snap.overlayMenuVibration,
+                    macroEnabled = snap.macroEnabled,
+                    macroButtonSizeDp = snap.macroButtonSizeDp,
+                    macroButtonOpacity = snap.macroButtonOpacity,
+                    macroTargetXPercent = snap.macroTargetXPercent,
+                    macroTargetYPercent = snap.macroTargetYPercent,
+                    macroTrigger1XPercent = snap.macroTrigger1XPercent,
+                    macroTrigger1YPercent = snap.macroTrigger1YPercent,
+                    macroTrigger2Enabled = snap.macroTrigger2Enabled,
+                    macroTrigger2XPercent = snap.macroTrigger2XPercent,
+                    macroTrigger2YPercent = snap.macroTrigger2YPercent,
+                    stableAimEnabled = snap.stableAimEnabled,
+                    stableAimPercent = snap.stableAimPercent,
+                    stableAimCircleSizeDp = snap.stableAimCircleSizeDp,
+                    stableAimOpacity = snap.stableAimOpacity,
+                    stableAimDelayMs = snap.stableAimDelayMs,
+                    stableAimXPercent = snap.stableAimXPercent,
+                    stableAimYPercent = snap.stableAimYPercent,
+                    dragCircleXPercent = snap.dragCircleXPercent,
+                    dragCircleYPercent = snap.dragCircleYPercent
                 )
             }
 
             // Crash-safety recovery: if the service was killed mid-game, restore native resolution
-            if (!FloatingOverlayBus.state.value.isServiceRunning && prefs.isResolutionOverridden.first()) {
+            if (!FloatingOverlayBus.state.value.isServiceRunning && snap.isResolutionOverridden) {
                 ShizukuBridge.bindIfAuthorized()
                 repeat(12) {
                     if (ShizukuBridge.status.value.isServiceBound) return@repeat

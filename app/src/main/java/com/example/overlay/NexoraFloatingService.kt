@@ -199,6 +199,7 @@ class NexoraFloatingService : Service() {
     private var lastNativeMotorSignature: String = ""
     private var lastShizukuBoundForMotor: Boolean = false
     private var prefsLoaded = false
+    private val circleBoundsLoc = IntArray(2)
 
     // Strict Session Lifecycle tracking
     private var sessionGamePackage: String = ""
@@ -210,6 +211,12 @@ class NexoraFloatingService : Service() {
         private var lastFrameNs = 0L
         private var accumNs = 0L
         private var frames = 0
+
+        fun reset() {
+            lastFrameNs = 0L
+            accumNs = 0L
+            frames = 0
+        }
 
         override fun doFrame(frameTimeNanos: Long) {
             if (!choreographerRunning) return
@@ -239,7 +246,6 @@ class NexoraFloatingService : Service() {
         ShizukuBridge.init(applicationContext)
         initViewBuilder()
         startForegroundWithType()
-        startChoreographer()
         startTelemetryLoop()
         startSessionForegroundExitWatcher()
         observeOverlayBus()
@@ -250,104 +256,64 @@ class NexoraFloatingService : Service() {
     }
 
     private suspend fun loadInitialPreferences() {
-        val savedX = preferencesRepository.sensiX.first().coerceIn(0.5f, 20.0f)
-        val savedY = preferencesRepository.sensiY.first().coerceIn(0.5f, 20.0f)
-        val savedDragEnabled = preferencesRepository.dragBoostEnabled.first()
-        val savedDragIntensity = preferencesRepository.dragBoostIntensity.first()
-        val savedDragPercent = preferencesRepository.dragPercent.first()
-        val savedCircleSizeDp = preferencesRepository.dragCircleSizeDp.first()
-        val savedCircleOpacity = preferencesRepository.dragCircleOpacity.first()
-        val savedTouchArea = preferencesRepository.touchAreaMode.first()
-        val savedTouchZoneApi = preferencesRepository.touchZoneApiEnabled.first()
-        val savedTouchZoneBorder = preferencesRepository.showTouchZoneBorder.first()
-        val savedScale = preferencesRepository.reducedGraphicsScale.first()
-        val texConfig = preferencesRepository.texturaLeveConfig.first()
-        val bubbleScale = preferencesRepository.overlayBubbleScale.first()
-        val bubbleOp = preferencesRepository.overlayBubbleOpacity.first()
-        val menuVib = preferencesRepository.overlayMenuVibration.first()
-
-        val macroEn = preferencesRepository.macroEnabled.first()
-        val macroSize = preferencesRepository.macroButtonSizeDp.first()
-        val macroOp = preferencesRepository.macroButtonOpacity.first()
-        val macroTgtX = preferencesRepository.macroTargetXPct.first()
-        val macroTgtY = preferencesRepository.macroTargetYPct.first()
-        val macroT1X = preferencesRepository.macroTrig1XPct.first()
-        val macroT1Y = preferencesRepository.macroTrig1YPct.first()
-        val macroT2En = preferencesRepository.macroTrig2Enabled.first()
-        val macroT2X = preferencesRepository.macroTrig2XPct.first()
-        val macroT2Y = preferencesRepository.macroTrig2YPct.first()
-
-        val stableEn = preferencesRepository.stableAimEnabled.first()
-        val stablePct = preferencesRepository.stableAimPercent.first()
-        val stableSize = preferencesRepository.stableAimSizeDp.first()
-        val stableOp = preferencesRepository.stableAimOpacity.first()
-        val stableDelay = preferencesRepository.stableAimDelayMs.first()
-        val stableXPct = preferencesRepository.stableAimXPct.first()
-        val stableYPct = preferencesRepository.stableAimYPct.first()
-        val dragXPct = preferencesRepository.dragCircleXPct.first()
-        val dragYPct = preferencesRepository.dragCircleYPct.first()
-
-        val sensiOn = preferencesRepository.sensiEnabled.first()
-        val sensiAccel = preferencesRepository.sensiAcceleration.first()
-        val focusSize = preferencesRepository.focusCircleSizeDp.first()
-        val focusOpacity = preferencesRepository.focusCircleOpacity.first()
-        val focusXPct = preferencesRepository.focusCircleXPct.first()
-        val focusYPct = preferencesRepository.focusCircleYPct.first()
-        val gfxConsole = preferencesRepository.graphicsConsoleConfig.first()
+        val snap = preferencesRepository.readInitialOverlayPrefs()
+        val texConfig = snap.texturaLeveConfig
+        val gfxConsole = snap.graphicsConsoleConfig
 
         FloatingOverlayBus.update { cur ->
             cur.copy(
-                sensiEnabled = sensiOn,
-                sensiAcceleration = sensiAccel,
-                sensiX = savedX,
-                sensiY = savedY,
-                focusCircleSizeDp = focusSize,
-                focusCircleOpacity = focusOpacity,
-                focusCircleXPercent = focusXPct,
-                focusCircleYPercent = focusYPct,
+                autoExpandOnGameOpen = snap.autoExpandOnGameOpen,
+                sensiEnabled = snap.sensiEnabled,
+                sensiAcceleration = snap.sensiAcceleration,
+                sensiX = snap.sensiX.coerceIn(0.5f, 5.0f),
+                sensiY = snap.sensiY.coerceIn(0.5f, 5.0f),
+                focusCircleSizeDp = snap.focusCircleSizeDp,
+                focusCircleOpacity = snap.focusCircleOpacity,
+                focusCircleXPercent = snap.focusCircleXPercent,
+                focusCircleYPercent = snap.focusCircleYPercent,
                 graphicsPreset = gfxConsole.graphicsPreset,
                 textureLodBias = gfxConsole.textureLodBias,
                 gpuDriverMode = gfxConsole.driverMode,
                 disableVsync = gfxConsole.disableVsync,
-                dragBoostEnabled = savedDragEnabled,
-                dragBoostIntensity = savedDragIntensity,
-                dragPercent = savedDragPercent,
-                dragCircleSizeDp = savedCircleSizeDp,
-                dragCircleOpacity = savedCircleOpacity,
-                dragCircleXPercent = dragXPct,
-                dragCircleYPercent = dragYPct,
-                touchAreaMode = savedTouchArea,
-                touchZoneApiEnabled = savedTouchZoneApi,
-                showTouchZoneBorder = savedTouchZoneBorder,
-                reducedGraphicsScale = savedScale,
+                dragBoostEnabled = snap.dragBoostEnabled,
+                dragBoostIntensity = snap.dragBoostIntensity,
+                dragPercent = snap.dragPercent,
+                dragCircleSizeDp = snap.dragCircleSizeDp,
+                dragCircleOpacity = snap.dragCircleOpacity,
+                dragCircleXPercent = snap.dragCircleXPercent,
+                dragCircleYPercent = snap.dragCircleYPercent,
+                touchAreaMode = snap.touchAreaMode,
+                touchZoneApiEnabled = snap.touchZoneApiEnabled,
+                showTouchZoneBorder = snap.showTouchZoneBorder,
+                reducedGraphicsScale = snap.reducedGraphicsScale,
                 texturaCrispPixels = texConfig.crispPixels,
                 texturaSteppedDistance = texConfig.steppedDistance,
                 texturaPreserveSensiAndHud = texConfig.preserveSensiAndHud,
                 texturaForceGpu = texConfig.forceGpuDriver,
-                overlayBubbleScale = bubbleScale,
-                overlayBubbleOpacity = bubbleOp,
-                overlayMenuVibration = menuVib,
-                macroEnabled = macroEn,
-                macroButtonSizeDp = macroSize,
-                macroButtonOpacity = macroOp,
-                macroTargetXPercent = macroTgtX,
-                macroTargetYPercent = macroTgtY,
-                macroTrigger1XPercent = macroT1X,
-                macroTrigger1YPercent = macroT1Y,
-                macroTrigger2Enabled = macroT2En,
-                macroTrigger2XPercent = macroT2X,
-                macroTrigger2YPercent = macroT2Y,
-                stableAimEnabled = stableEn,
-                stableAimPercent = stablePct,
-                stableAimCircleSizeDp = stableSize,
-                stableAimOpacity = stableOp,
-                stableAimDelayMs = stableDelay,
-                stableAimXPercent = stableXPct,
-                stableAimYPercent = stableYPct
+                overlayBubbleScale = snap.overlayBubbleScale,
+                overlayBubbleOpacity = snap.overlayBubbleOpacity,
+                overlayMenuVibration = snap.overlayMenuVibration,
+                macroEnabled = snap.macroEnabled,
+                macroButtonSizeDp = snap.macroButtonSizeDp,
+                macroButtonOpacity = snap.macroButtonOpacity,
+                macroTargetXPercent = snap.macroTargetXPercent,
+                macroTargetYPercent = snap.macroTargetYPercent,
+                macroTrigger1XPercent = snap.macroTrigger1XPercent,
+                macroTrigger1YPercent = snap.macroTrigger1YPercent,
+                macroTrigger2Enabled = snap.macroTrigger2Enabled,
+                macroTrigger2XPercent = snap.macroTrigger2XPercent,
+                macroTrigger2YPercent = snap.macroTrigger2YPercent,
+                stableAimEnabled = snap.stableAimEnabled,
+                stableAimPercent = snap.stableAimPercent,
+                stableAimCircleSizeDp = snap.stableAimCircleSizeDp,
+                stableAimOpacity = snap.stableAimOpacity,
+                stableAimDelayMs = snap.stableAimDelayMs,
+                stableAimXPercent = snap.stableAimXPercent,
+                stableAimYPercent = snap.stableAimYPercent
             )
         }
 
-        val resState = preferencesRepository.savedResolutionState.first()
+        val resState = snap.savedResolutionState
         val dm = resources.displayMetrics
         val initializedRes = if (resState.baselineWidthPx <= 0 || resState.baselineHeightPx <= 0 || resState.baselineDensityDpi <= 0) {
             val init = SavedResolutionState(
@@ -431,8 +397,8 @@ class NexoraFloatingService : Service() {
                     val cur = FloatingOverlayBus.state.value
                     if (ShizukuBridge.status.value.isReady) {
                         ShizukuBridge.applyTouchProfile(
-                            sensiX = cur.sensiX.coerceIn(0.5f, 20.0f),
-                            sensiY = cur.sensiY.coerceIn(0.5f, 20.0f),
+                            sensiX = cur.sensiX.coerceIn(0.5f, 5.0f),
+                            sensiY = cur.sensiY.coerceIn(0.5f, 5.0f),
                             sensiEnabled = cur.sensiEnabled,
                             acceleration = cur.sensiAcceleration,
                             dragEnabled = cur.dragBoostEnabled,
@@ -701,8 +667,8 @@ class NexoraFloatingService : Service() {
             )
             if (ShizukuBridge.status.value.isReady) {
                 lastBoostBanner = ShizukuBridge.applyTouchProfile(
-                    sensiX = cur.sensiX.coerceIn(0.5f, 20.0f),
-                    sensiY = cur.sensiY.coerceIn(0.5f, 20.0f),
+                    sensiX = cur.sensiX.coerceIn(0.5f, 5.0f),
+                    sensiY = cur.sensiY.coerceIn(0.5f, 5.0f),
                     sensiEnabled = cur.sensiEnabled,
                     acceleration = cur.sensiAcceleration,
                     dragEnabled = cur.dragBoostEnabled,
@@ -750,11 +716,10 @@ class NexoraFloatingService : Service() {
         density: Float
     ): Triple<Float, Float, Float> {
         if (view != null && view.isAttachedToWindow && view.width > 0 && view.visibility == View.VISIBLE) {
-            val loc = IntArray(2)
-            view.getLocationOnScreen(loc)
+            view.getLocationOnScreen(circleBoundsLoc)
             return Triple(
-                loc[0] + view.width / 2f,
-                loc[1] + view.height / 2f,
+                circleBoundsLoc[0] + view.width / 2f,
+                circleBoundsLoc[1] + view.height / 2f,
                 view.width / 2f
             )
         }
@@ -852,8 +817,8 @@ class NexoraFloatingService : Service() {
             touchAreaMode = areaOrdinal,
             sensiEnabled = sensiActive,
             sensiAccel = cur.sensiAcceleration,
-            sensiX = cur.sensiX.coerceIn(0.5f, 20.0f),
-            sensiY = cur.sensiY.coerceIn(0.5f, 20.0f)
+            sensiX = cur.sensiX.coerceIn(0.5f, 5.0f),
+            sensiY = cur.sensiY.coerceIn(0.5f, 5.0f)
         )
     }
 
@@ -938,8 +903,8 @@ class NexoraFloatingService : Service() {
                 FloatingOverlayBus.update { it.copy(crosshairSizeDp = sizeDp) }
             },
             onChangeSensiXY = { x, y ->
-                val clampedX = x.coerceIn(0.5f, 20.0f)
-                val clampedY = y.coerceIn(0.5f, 20.0f)
+                val clampedX = x.coerceIn(0.5f, 5.0f)
+                val clampedY = y.coerceIn(0.5f, 5.0f)
                 FloatingOverlayBus.update { it.copy(sensiX = clampedX, sensiY = clampedY) }
                 serviceScope.launch {
                     preferencesRepository.setSensiXY(clampedX, clampedY)
@@ -1040,8 +1005,8 @@ class NexoraFloatingService : Service() {
                 serviceScope.launch {
                     val cur = FloatingOverlayBus.state.value
                     val msg = ShizukuBridge.applyDragCurve(
-                        sensiX = cur.sensiX.coerceIn(0.5f, 20.0f),
-                        sensiY = cur.sensiY.coerceIn(0.5f, 20.0f),
+                        sensiX = cur.sensiX.coerceIn(0.5f, 5.0f),
+                        sensiY = cur.sensiY.coerceIn(0.5f, 5.0f),
                         dragEnabled = cur.dragBoostEnabled,
                         dragIntensity = cur.dragBoostIntensity,
                         touchBoost = cur.touchBoostEnabled
@@ -1244,16 +1209,20 @@ class NexoraFloatingService : Service() {
                 FloatingOverlayBus.update { it.copy(isMenuExpanded = false, isStableAimPanelOpen = true) }
             },
             onOpenHzPanel = {
-                val snap = telemetryEngine.snapshot(lastPingMs)
                 val curHz = FloatingOverlayBus.state.value.sessionHzOverride.takeIf { it > 0 }
-                hzPanelController?.syncRates(snap.supportedRefreshRatesHz, curHz)
                 FloatingOverlayBus.update { it.copy(isMenuExpanded = false, isHzPanelOpen = true) }
+                serviceScope.launch {
+                    val rates = withContext(Dispatchers.IO) {
+                        telemetryEngine.snapshot(lastPingMs).supportedRefreshRatesHz
+                    }
+                    hzPanelController?.syncRates(rates, curHz)
+                }
             },
             onToggleScreenRecord = { toggleScreenRecording() },
             onCaptureScreenshot = { captureGameScreenshot() },
             onSaveSensiConfig = { enabled, accel, areaMode, sx, sy ->
-                val clampedX = sx.coerceIn(0.5f, 20.0f)
-                val clampedY = sy.coerceIn(0.5f, 20.0f)
+                val clampedX = sx.coerceIn(0.5f, 5.0f)
+                val clampedY = sy.coerceIn(0.5f, 5.0f)
                 FloatingOverlayBus.update {
                     it.copy(
                         sensiEnabled = enabled,
@@ -2356,8 +2325,10 @@ class NexoraFloatingService : Service() {
                     state.isOverlayAjustesOpen || state.isMacroPanelOpen || state.isHzPanelOpen ||
                     state.isStableAimPanelOpen || state.isFocusAreaPanelOpen
 
+                val menuVisible = overlayVisible && state.isMenuExpanded
                 bubbleView?.visibility = if (overlayVisible && !anyModalOpen) View.VISIBLE else View.GONE
-                menuView?.visibility = if (overlayVisible && state.isMenuExpanded) View.VISIBLE else View.GONE
+                menuView?.visibility = if (menuVisible) View.VISIBLE else View.GONE
+                setChoreographerActive(menuVisible)
                 dragPanelView?.visibility = if (overlayVisible && state.isDragAdjustOpen) View.VISIBLE else View.GONE
                 overlayAjustesController?.rootView?.visibility = if (overlayVisible && state.isOverlayAjustesOpen) View.VISIBLE else View.GONE
                 macroPanelController?.rootView?.visibility = if (overlayVisible && state.isMacroPanelOpen) View.VISIBLE else View.GONE
@@ -2366,24 +2337,30 @@ class NexoraFloatingService : Service() {
                 focusAreaPanelController?.rootView?.visibility = if (overlayVisible && state.isFocusAreaPanelOpen) View.VISIBLE else View.GONE
 
                 val shizukuSnap = ShizukuBridge.status.value
-                overlayAjustesController?.sync(state.overlayBubbleScale, state.overlayBubbleOpacity, state.overlayMenuVibration)
-                stableAimPanelController?.sync(
-                    enabled = state.stableAimEnabled,
-                    pct = state.stableAimPercent,
-                    sizeDp = state.stableAimCircleSizeDp,
-                    opPct = state.stableAimOpacity,
-                    delayMs = state.stableAimDelayMs,
-                    shizukuReady = shizukuSnap.isReady,
-                    nativeMotorActive = shizukuSnap.isNativeMotorActive,
-                    nativeMotorLabel = shizukuSnap.nativeMotorStatus
-                )
-                focusAreaPanelController?.sync(
-                    sizeDp = state.focusCircleSizeDp,
-                    opacityPct = state.focusCircleOpacity,
-                    shizukuReady = shizukuSnap.isReady,
-                    nativeMotorActive = shizukuSnap.isNativeMotorActive,
-                    nativeMotorLabel = shizukuSnap.nativeMotorStatus
-                )
+                if (overlayVisible && state.isOverlayAjustesOpen) {
+                    overlayAjustesController?.sync(state.overlayBubbleScale, state.overlayBubbleOpacity, state.overlayMenuVibration)
+                }
+                if (overlayVisible && state.isStableAimPanelOpen) {
+                    stableAimPanelController?.sync(
+                        enabled = state.stableAimEnabled,
+                        pct = state.stableAimPercent,
+                        sizeDp = state.stableAimCircleSizeDp,
+                        opPct = state.stableAimOpacity,
+                        delayMs = state.stableAimDelayMs,
+                        shizukuReady = shizukuSnap.isReady,
+                        nativeMotorActive = shizukuSnap.isNativeMotorActive,
+                        nativeMotorLabel = shizukuSnap.nativeMotorStatus
+                    )
+                }
+                if (overlayVisible && state.isFocusAreaPanelOpen) {
+                    focusAreaPanelController?.sync(
+                        sizeDp = state.focusCircleSizeDp,
+                        opacityPct = state.focusCircleOpacity,
+                        shizukuReady = shizukuSnap.isReady,
+                        nativeMotorActive = shizukuSnap.isNativeMotorActive,
+                        nativeMotorLabel = shizukuSnap.nativeMotorStatus
+                    )
+                }
 
                 stableAimOverlayView?.let { aim ->
                     val showStableCircle = overlayVisible && (
@@ -2498,24 +2475,30 @@ class NexoraFloatingService : Service() {
                 updateDragCircleTouchability(cur)
                 updateFocusCircleTouchability(cur)
                 updateStableAimTouchability(cur)
-                stableAimPanelController?.sync(
-                    enabled = cur.stableAimEnabled,
-                    pct = cur.stableAimPercent,
-                    sizeDp = cur.stableAimCircleSizeDp,
-                    opPct = cur.stableAimOpacity,
-                    delayMs = cur.stableAimDelayMs,
-                    shizukuReady = it.isReady,
-                    nativeMotorActive = it.isNativeMotorActive,
-                    nativeMotorLabel = it.nativeMotorStatus
-                )
-                focusAreaPanelController?.sync(
-                    sizeDp = cur.focusCircleSizeDp,
-                    opacityPct = cur.focusCircleOpacity,
-                    shizukuReady = it.isReady,
-                    nativeMotorActive = it.isNativeMotorActive,
-                    nativeMotorLabel = it.nativeMotorStatus
-                )
-                viewBuilder.syncState(cur, readBrightnessRatio(), audioEngine.getMediaVolumeRatio())
+                if (overlayVisible && cur.isStableAimPanelOpen) {
+                    stableAimPanelController?.sync(
+                        enabled = cur.stableAimEnabled,
+                        pct = cur.stableAimPercent,
+                        sizeDp = cur.stableAimCircleSizeDp,
+                        opPct = cur.stableAimOpacity,
+                        delayMs = cur.stableAimDelayMs,
+                        shizukuReady = it.isReady,
+                        nativeMotorActive = it.isNativeMotorActive,
+                        nativeMotorLabel = it.nativeMotorStatus
+                    )
+                }
+                if (overlayVisible && cur.isFocusAreaPanelOpen) {
+                    focusAreaPanelController?.sync(
+                        sizeDp = cur.focusCircleSizeDp,
+                        opacityPct = cur.focusCircleOpacity,
+                        shizukuReady = it.isReady,
+                        nativeMotorActive = it.isNativeMotorActive,
+                        nativeMotorLabel = it.nativeMotorStatus
+                    )
+                }
+                if (overlayVisible && (cur.isMenuExpanded || cur.isDragAdjustOpen)) {
+                    viewBuilder.syncState(cur, readBrightnessRatio(), audioEngine.getMediaVolumeRatio())
+                }
                 val boundNow = it.isReady && it.isServiceBound
                 if (boundNow && !lastShizukuBoundForMotor) {
                     lastNativeMotorSignature = ""
@@ -2526,9 +2509,15 @@ class NexoraFloatingService : Service() {
         }
     }
 
-    private fun startChoreographer() {
-        choreographerRunning = true
-        Choreographer.getInstance().postFrameCallback(frameCallback)
+    private fun setChoreographerActive(active: Boolean) {
+        if (active == choreographerRunning) return
+        choreographerRunning = active
+        if (active) {
+            frameCallback.reset()
+            Choreographer.getInstance().postFrameCallback(frameCallback)
+        } else {
+            Choreographer.getInstance().removeFrameCallback(frameCallback)
+        }
     }
 
     private fun startTelemetryLoop() {
@@ -2537,12 +2526,14 @@ class NexoraFloatingService : Service() {
             while (isActive) {
                 val state = FloatingOverlayBus.state.value
                 val overlayVisible = state.isServiceRunning && (state.isBubbleVisible || state.alwaysShowBubble)
-                if (overlayVisible) {
-                    if (pingCounter % 3 == 0) {
-                        lastPingMs = pingEngine.measureLatency().latencyMs
+                if (overlayVisible && state.isMenuExpanded) {
+                    val snap = withContext(Dispatchers.IO) {
+                        if (pingCounter % 3 == 0) {
+                            lastPingMs = pingEngine.measureLatency().latencyMs
+                        }
+                        pingCounter++
+                        telemetryEngine.snapshot(lastPingMs)
                     }
-                    pingCounter++
-                    val snap = telemetryEngine.snapshot(lastPingMs)
                     viewBuilder.updateTelemetry(snap, liveFps, lastBoostBanner)
                 }
                 delay(1500L)

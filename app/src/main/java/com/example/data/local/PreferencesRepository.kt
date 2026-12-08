@@ -31,13 +31,65 @@ import java.util.UUID
 
 private val Context.nexoraDataStore: DataStore<Preferences> by preferencesDataStore(name = "nexora_prefs")
 
+data class InitialOverlayPrefsSnapshot(
+    val autoGameSpaceMode: Boolean,
+    val autoExpandOnGameOpen: Boolean,
+    val sensiEnabled: Boolean,
+    val sensiAcceleration: Boolean,
+    val sensiX: Float,
+    val sensiY: Float,
+    val dragBoostEnabled: Boolean,
+    val dragBoostIntensity: Float,
+    val dragPercent: Int,
+    val dragCircleSizeDp: Int,
+    val dragCircleOpacity: Int,
+    val dragCircleXPercent: Float,
+    val dragCircleYPercent: Float,
+    val touchAreaMode: TouchAreaMode,
+    val touchZoneApiEnabled: Boolean,
+    val showTouchZoneBorder: Boolean,
+    val reducedGraphicsScale: Float,
+    val texturaLeveConfig: TexturaLeveConfig,
+    val overlayBubbleScale: Int,
+    val overlayBubbleOpacity: Int,
+    val overlayMenuVibration: Boolean,
+    val macroEnabled: Boolean,
+    val macroButtonSizeDp: Int,
+    val macroButtonOpacity: Int,
+    val macroTargetXPercent: Float,
+    val macroTargetYPercent: Float,
+    val macroTrigger1XPercent: Float,
+    val macroTrigger1YPercent: Float,
+    val macroTrigger2Enabled: Boolean,
+    val macroTrigger2XPercent: Float,
+    val macroTrigger2YPercent: Float,
+    val stableAimEnabled: Boolean,
+    val stableAimPercent: Int,
+    val stableAimCircleSizeDp: Int,
+    val stableAimOpacity: Int,
+    val stableAimDelayMs: Int,
+    val stableAimXPercent: Float,
+    val stableAimYPercent: Float,
+    val focusCircleSizeDp: Int,
+    val focusCircleOpacity: Int,
+    val focusCircleXPercent: Float,
+    val focusCircleYPercent: Float,
+    val graphicsConsoleConfig: GraphicsConsoleConfig,
+    val savedResolutionState: SavedResolutionState,
+    val isResolutionOverridden: Boolean
+)
+
 class PreferencesRepository(private val context: Context) {
 
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-        prettyPrint = false
+    companion object {
+        private val sharedJson = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+            prettyPrint = false
+        }
     }
+
+    private val json: Json get() = sharedJson
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -157,11 +209,11 @@ class PreferencesRepository(private val context: Context) {
     }
 
     val sensiX: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
-        prefs[Keys.SENSI_X] ?: 1.25f
+        (prefs[Keys.SENSI_X] ?: 1.25f).coerceIn(0.5f, 5.0f)
     }
 
     val sensiY: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
-        prefs[Keys.SENSI_Y] ?: 1.45f
+        (prefs[Keys.SENSI_Y] ?: 1.45f).coerceIn(0.5f, 5.0f)
     }
 
     val dragBoostEnabled: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
@@ -282,8 +334,8 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setSensiXY(x: Float, y: Float) {
         context.nexoraDataStore.edit {
-            it[Keys.SENSI_X] = Math.max(0.5f, Math.min(20.0f, x))
-            it[Keys.SENSI_Y] = Math.max(0.5f, Math.min(20.0f, y))
+            it[Keys.SENSI_X] = Math.max(0.5f, Math.min(5.0f, x))
+            it[Keys.SENSI_Y] = Math.max(0.5f, Math.min(5.0f, y))
         }
     }
 
@@ -728,5 +780,78 @@ class PreferencesRepository(private val context: Context) {
             if (xPct != null) it[Keys.FOCUS_CIRCLE_X_PCT] = xPct.coerceIn(0.10f, 0.90f)
             if (yPct != null) it[Keys.FOCUS_CIRCLE_Y_PCT] = yPct.coerceIn(0.12f, 0.88f)
         }
+    }
+
+    suspend fun readInitialOverlayPrefs(): InitialOverlayPrefsSnapshot {
+        val prefs = context.nexoraDataStore.data.first()
+        val detailName = prefs[Keys.TEXTURA_DETAIL] ?: TextureDetailLevel.ORIGINAL.name
+        val detail = runCatching { TextureDetailLevel.valueOf(detailName) }
+            .getOrDefault(TextureDetailLevel.ORIGINAL)
+        val texConfig = TexturaLeveConfig(
+            enabled = prefs[Keys.TEXTURA_ENABLED] ?: false,
+            detailLevel = detail,
+            crispPixels = prefs[Keys.TEXTURA_CRISP_PIXELS] ?: true,
+            steppedDistance = prefs[Keys.TEXTURA_STEPPED_DISTANCE] ?: false,
+            preserveSensiAndHud = prefs[Keys.TEXTURA_PRESERVE_SENSI_HUD] ?: true,
+            forceGpuDriver = prefs[Keys.TEXTURA_FORCE_GPU] ?: true
+        )
+        val gfxRaw = prefs[Keys.GRAPHICS_CONSOLE_JSON].orEmpty()
+        val gfxConsole = if (gfxRaw.isBlank()) GraphicsConsoleConfig()
+        else runCatching { sharedJson.decodeFromString<GraphicsConsoleConfig>(gfxRaw) }.getOrDefault(GraphicsConsoleConfig())
+
+        val resRaw = prefs[Keys.RESOLUTION_STATE_JSON].orEmpty()
+        val resState = if (resRaw.isBlank()) SavedResolutionState()
+        else runCatching { sharedJson.decodeFromString<SavedResolutionState>(resRaw) }.getOrDefault(SavedResolutionState())
+
+        val touchAreaRaw = prefs[Keys.TOUCH_AREA_MODE] ?: TouchAreaMode.FULL_SCREEN.name
+        val touchArea = runCatching { TouchAreaMode.valueOf(touchAreaRaw) }.getOrDefault(TouchAreaMode.FULL_SCREEN)
+
+        return InitialOverlayPrefsSnapshot(
+            autoGameSpaceMode = prefs[Keys.AUTO_GAME_SPACE_MODE] ?: false,
+            autoExpandOnGameOpen = prefs[Keys.AUTO_EXPAND_ON_GAME_OPEN] ?: false,
+            sensiEnabled = prefs[Keys.SENSI_ENABLED] ?: true,
+            sensiAcceleration = prefs[Keys.SENSI_ACCELERATION] ?: true,
+            sensiX = (prefs[Keys.SENSI_X] ?: 1.25f).coerceIn(0.5f, 5.0f),
+            sensiY = (prefs[Keys.SENSI_Y] ?: 1.45f).coerceIn(0.5f, 5.0f),
+            dragBoostEnabled = prefs[Keys.DRAG_BOOST_ENABLED] ?: true,
+            dragBoostIntensity = prefs[Keys.DRAG_BOOST_INTENSITY] ?: 2.0f,
+            dragPercent = (prefs[Keys.DRAG_PERCENT] ?: 50).coerceIn(0, 100),
+            dragCircleSizeDp = (prefs[Keys.DRAG_CIRCLE_SIZE_DP] ?: 120).coerceIn(60, 220),
+            dragCircleOpacity = (prefs[Keys.DRAG_CIRCLE_OPACITY] ?: 40).coerceIn(10, 100),
+            dragCircleXPercent = prefs[Keys.DRAG_CIRCLE_X_PCT] ?: -1f,
+            dragCircleYPercent = prefs[Keys.DRAG_CIRCLE_Y_PCT] ?: -1f,
+            touchAreaMode = touchArea,
+            touchZoneApiEnabled = prefs[Keys.TOUCH_ZONE_API_ENABLED] ?: false,
+            showTouchZoneBorder = prefs[Keys.SHOW_TOUCH_ZONE_BORDER] ?: true,
+            reducedGraphicsScale = prefs[Keys.REDUCED_GRAPHICS_SCALE] ?: 1.0f,
+            texturaLeveConfig = texConfig,
+            overlayBubbleScale = (prefs[Keys.OVERLAY_BUBBLE_SCALE] ?: 100).coerceIn(60, 150),
+            overlayBubbleOpacity = (prefs[Keys.OVERLAY_BUBBLE_OPACITY] ?: 100).coerceIn(20, 100),
+            overlayMenuVibration = prefs[Keys.OVERLAY_MENU_VIBRATION] ?: false,
+            macroEnabled = prefs[Keys.MACRO_ENABLED] ?: false,
+            macroButtonSizeDp = (prefs[Keys.MACRO_BUTTON_SIZE_DP] ?: 56).coerceIn(40, 96),
+            macroButtonOpacity = (prefs[Keys.MACRO_BUTTON_OPACITY] ?: 85).coerceIn(20, 100),
+            macroTargetXPercent = (prefs[Keys.MACRO_TARGET_X_PCT] ?: 0.78f).coerceIn(0.05f, 0.95f),
+            macroTargetYPercent = (prefs[Keys.MACRO_TARGET_Y_PCT] ?: 0.56f).coerceIn(0.05f, 0.95f),
+            macroTrigger1XPercent = (prefs[Keys.MACRO_TRIG1_X_PCT] ?: 0.22f).coerceIn(0.05f, 0.95f),
+            macroTrigger1YPercent = (prefs[Keys.MACRO_TRIG1_Y_PCT] ?: 0.62f).coerceIn(0.05f, 0.95f),
+            macroTrigger2Enabled = prefs[Keys.MACRO_TRIG2_ENABLED] ?: false,
+            macroTrigger2XPercent = (prefs[Keys.MACRO_TRIG2_X_PCT] ?: 0.22f).coerceIn(0.05f, 0.95f),
+            macroTrigger2YPercent = (prefs[Keys.MACRO_TRIG2_Y_PCT] ?: 0.42f).coerceIn(0.05f, 0.95f),
+            stableAimEnabled = prefs[Keys.STABLE_AIM_ENABLED] ?: false,
+            stableAimPercent = (prefs[Keys.STABLE_AIM_PERCENT] ?: 50).coerceIn(0, 100),
+            stableAimCircleSizeDp = (prefs[Keys.STABLE_AIM_SIZE_DP] ?: 120).coerceIn(60, 220),
+            stableAimOpacity = (prefs[Keys.STABLE_AIM_OPACITY] ?: 40).coerceIn(10, 100),
+            stableAimDelayMs = (prefs[Keys.STABLE_AIM_DELAY_MS] ?: 0).coerceIn(0, 300),
+            stableAimXPercent = (prefs[Keys.STABLE_AIM_X_PCT] ?: 0.50f).coerceIn(0.08f, 0.92f),
+            stableAimYPercent = (prefs[Keys.STABLE_AIM_Y_PCT] ?: 0.50f).coerceIn(0.10f, 0.90f),
+            focusCircleSizeDp = (prefs[Keys.FOCUS_CIRCLE_SIZE_DP] ?: 130).coerceIn(60, 240),
+            focusCircleOpacity = (prefs[Keys.FOCUS_CIRCLE_OPACITY] ?: 45).coerceIn(10, 100),
+            focusCircleXPercent = (prefs[Keys.FOCUS_CIRCLE_X_PCT] ?: 0.72f).coerceIn(0.10f, 0.90f),
+            focusCircleYPercent = (prefs[Keys.FOCUS_CIRCLE_Y_PCT] ?: 0.56f).coerceIn(0.12f, 0.88f),
+            graphicsConsoleConfig = gfxConsole,
+            savedResolutionState = resState,
+            isResolutionOverridden = prefs[Keys.IS_RESOLUTION_OVERRIDDEN] ?: false
+        )
     }
 }

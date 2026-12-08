@@ -40,8 +40,8 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         sensiY: Float,
         touchBoost: Boolean
     ): String {
-        curSensiX = sensiX.coerceIn(0.5f, 20.0f)
-        curSensiY = sensiY.coerceIn(0.5f, 20.0f)
+        curSensiX = sensiX.coerceIn(0.5f, 5.0f)
+        curSensiY = sensiY.coerceIn(0.5f, 5.0f)
         curSensiEnabled = true
         curTouchBoost = touchBoost
         val (pointerSpeed, outSpeed) = applyUnifiedTouchCalibration()
@@ -77,8 +77,8 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         dragIntensity: Float,
         touchBoost: Boolean
     ): String {
-        curSensiX = sensiX.coerceIn(0.5f, 20.0f)
-        curSensiY = sensiY.coerceIn(0.5f, 20.0f)
+        curSensiX = sensiX.coerceIn(0.5f, 5.0f)
+        curSensiY = sensiY.coerceIn(0.5f, 5.0f)
         curSensiEnabled = sensiEnabled
         curAcceleration = acceleration
         curDragEnabled = dragEnabled
@@ -225,8 +225,8 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         sensiX: Float,
         sensiY: Float
     ): String {
-        curSensiX = sensiX.coerceIn(0.5f, 20.0f)
-        curSensiY = sensiY.coerceIn(0.5f, 20.0f)
+        curSensiX = sensiX.coerceIn(0.5f, 5.0f)
+        curSensiY = sensiY.coerceIn(0.5f, 5.0f)
         curSensiEnabled = sensiEnabled
         curAcceleration = sensiAccel
         curDragEnabled = dragEnabled && dragPercent > 0
@@ -608,14 +608,14 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
     private fun applyUnifiedTouchCalibration(
         downscaleCompensation: Int = 0
     ): Pair<Int, String> {
-        val baseX = if (curSensiEnabled) curSensiX.coerceIn(0.5f, 20.0f) else 1.0f
-        val baseY = if (curSensiEnabled) curSensiY.coerceIn(0.5f, 20.0f) else 1.0f
+        val baseX = if (curSensiEnabled) curSensiX.coerceIn(0.5f, 5.0f) else 1.0f
+        val baseY = if (curSensiEnabled) curSensiY.coerceIn(0.5f, 5.0f) else 1.0f
         val dragMult = if (curDragEnabled) {
             1.0f + ((curDragIntensity - 1.0f).coerceIn(0f, 4f) * 0.45f)
         } else {
             1.0f
         }
-        val effectiveY = (baseY * dragMult).coerceIn(0.5f, 20.0f)
+        val effectiveY = (baseY * dragMult).coerceIn(0.5f, 5.0f)
 
         val peak = maxOf(baseX, effectiveY)
         val avg = (baseX + effectiveY) / 2f
@@ -623,12 +623,12 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
 
         val basePointerSpeed = when {
             weighted < 1.0f -> ((weighted - 1.0f) * 14f).roundToInt().coerceIn(-7, -1)
-            weighted <= 1.15f -> 1
-            weighted <= 1.45f -> 2
-            weighted <= 1.85f -> 3
-            weighted <= 2.35f -> 4
-            weighted <= 3.00f -> 5
-            weighted <= 4.00f -> 6
+            weighted <= 1.25f -> 1
+            weighted <= 1.65f -> 2
+            weighted <= 2.15f -> 3
+            weighted <= 2.75f -> 4
+            weighted <= 3.45f -> 5
+            weighted <= 4.25f -> 6
             else -> 7
         }
         val dragBoostStep = if (curDragEnabled && curDragIntensity >= 1.85f) 1 else 0

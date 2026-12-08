@@ -113,8 +113,8 @@ fun NexoraHomeScreen(
         state.pinnedGames.filter { it.packageName != lastPlayedGame?.packageName }
     }
 
-    val clampedX = Math.max(0.5f, Math.min(20.0f, overlayState.sensiX))
-    val clampedY = Math.max(0.5f, Math.min(20.0f, overlayState.sensiY))
+    val clampedX = Math.max(0.5f, Math.min(5.0f, overlayState.sensiX))
+    val clampedY = Math.max(0.5f, Math.min(5.0f, overlayState.sensiY))
 
     Box(
         modifier = modifier

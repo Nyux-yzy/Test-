@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,7 +66,7 @@ fun ShizukuControlCard(
     val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
     val overlayState by FloatingOverlayBus.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val prefs = PreferencesRepository(context.applicationContext)
+    val prefs = remember(context) { PreferencesRepository(context.applicationContext) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -151,12 +152,12 @@ fun ShizukuControlCard(
                         )
                     }
                     Text(
-                        text = "Modo Shizuku-Next (Sensi 20x & Gráficos)",
+                        text = "Modo Shizuku-Next (Sensi 5x & Gráficos)",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Libera Sensi X/Y até 20.00x e Textura Leve preservando a sensibilidade — sem alterar DPI nem resolução da tela.",
+                        text = "Libera Sensi X/Y até 5.00x e Textura Leve preservando a sensibilidade — sem alterar DPI nem resolução da tela.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

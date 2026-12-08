@@ -488,13 +488,16 @@ class NexoraDragAdjustPanelController(
         nativeMotorLabel: String = ""
     ) {
         val density = rootView.resources.displayMetrics.density
-        enableBtn.text = if (dragEnabled) "ATIVO" else "OFF"
-        enableBtn.setTextColor(if (dragEnabled) 0xFFD0C3FF.toInt() else DRAG_TEXT_MUTED)
-        enableBtn.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 8f * density
-            setColor(if (dragEnabled) 0xFF2A2345.toInt() else 0xFF151827.toInt())
-            setStroke((1f * density).roundToInt().coerceAtLeast(1), if (dragEnabled) DRAG_ICE_CYAN else DRAG_ICE_BORDER)
+        if (enableBtn.tag != dragEnabled) {
+            enableBtn.tag = dragEnabled
+            enableBtn.text = if (dragEnabled) "ATIVO" else "OFF"
+            enableBtn.setTextColor(if (dragEnabled) 0xFFD0C3FF.toInt() else DRAG_TEXT_MUTED)
+            enableBtn.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 8f * density
+                setColor(if (dragEnabled) 0xFF2A2345.toInt() else 0xFF151827.toInt())
+                setStroke((1f * density).roundToInt().coerceAtLeast(1), if (dragEnabled) DRAG_ICE_CYAN else DRAG_ICE_BORDER)
+            }
         }
 
         val safePct = dragPercent.coerceIn(0, 100)

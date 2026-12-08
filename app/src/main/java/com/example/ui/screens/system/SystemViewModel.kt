@@ -62,7 +62,7 @@ class SystemViewModel(
     private val telemetryEngine: DeviceTelemetryEngine
 ) : ViewModel() {
 
-    private val _telemetry = MutableStateFlow(telemetryEngine.snapshot())
+    private val _telemetry = MutableStateFlow(DeviceTelemetry())
     private val _hasDnd = MutableStateFlow(checkDndAccess())
     private val _ignoringBattery = MutableStateFlow(checkBatteryOptimization())
     private val _hasOverlay = MutableStateFlow(Settings.canDrawOverlays(context))
@@ -118,14 +118,7 @@ class SystemViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = SystemStatusUiState(
-            telemetry = telemetryEngine.snapshot(),
-            hasDndPermission = checkDndAccess(),
-            isIgnoringBatteryOptimization = checkBatteryOptimization(),
-            hasOverlayPermission = Settings.canDrawOverlays(context),
-            hasUsagePermission = UsageAccessHelper.hasUsageStatsPermission(context),
-            hasNotificationPermission = checkNotificationPermission()
-        )
+        initialValue = SystemStatusUiState()
     )
 
     init {
@@ -161,7 +154,8 @@ class SystemViewModel(
 
         viewModelScope.launch {
             while (true) {
-                _telemetry.value = telemetryEngine.snapshot()
+                val snap = withContext(Dispatchers.IO) { telemetryEngine.snapshot() }
+                _telemetry.value = snap
                 refreshPermissionsInternal()
                 delay(3000L)
             }
@@ -178,8 +172,8 @@ class SystemViewModel(
 
     fun refreshPermissions() {
         refreshPermissionsInternal()
-        _telemetry.value = telemetryEngine.snapshot()
         viewModelScope.launch {
+            _telemetry.value = withContext(Dispatchers.IO) { telemetryEngine.snapshot() }
             _cacheSizeBytes.value = calculateCacheBytes()
         }
     }

@@ -104,8 +104,8 @@ object NexoraTouchEngineApi {
         stableAimPercent: Int = 50,
         stableAimDelayMs: Int = 0
     ): ScaledSwipeResult {
-        val clampedX = Math.max(0.5f, Math.min(20.0f, sensiX))
-        val clampedY = Math.max(0.5f, Math.min(20.0f, sensiY))
+        val clampedX = Math.max(0.5f, Math.min(5.0f, sensiX))
+        val clampedY = Math.max(0.5f, Math.min(5.0f, sensiY))
         val isUpward = rawDy < 0f
         val dragMult = if (dragBoostEnabled && dragPercent > 0) {
             val pct = dragPercent.coerceIn(0, 100) / 100f
@@ -114,16 +114,8 @@ object NexoraTouchEngineApi {
             1.0f
         }
 
-        val scaleX = when {
-            !sensiEnabled -> 1.0f
-            clampedX < 1.0f -> clampedX
-            else -> 1.0f + (clampedX - 1.0f) * 0.95f
-        }
-        val scaleY = when {
-            !sensiEnabled -> 1.0f
-            clampedY < 1.0f -> clampedY
-            else -> 1.0f + (clampedY - 1.0f) * 0.85f
-        }
+        val scaleX = if (!sensiEnabled) 1.0f else clampedX
+        val scaleY = if (!sensiEnabled) 1.0f else clampedY
 
         val velocityDpPerSec = if (velocityPxPerSec > 0f && density > 0f) {
             velocityPxPerSec / density

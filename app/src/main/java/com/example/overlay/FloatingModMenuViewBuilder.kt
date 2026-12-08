@@ -1106,7 +1106,7 @@ class FloatingModMenuViewBuilder(
             LinearLayout.LayoutParams.WRAP_CONTENT
         ))
 
-        // ── RIGHT COLUMN: Sensi Y (0.50..20.00), Sensi X (0.50..20.00), Área de foco ──
+        // ── RIGHT COLUMN: Sensi Y (0.50..5.00), Sensi X (0.50..5.00), Área de foco ──
         val rightCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -1139,7 +1139,7 @@ class FloatingModMenuViewBuilder(
                 setTypeface(typeface, Typeface.BOLD)
             }
             val valTv = TextView(context).apply {
-                text = String.format(Locale.US, "%.2f", initialVal.coerceIn(0.5f, 20.0f))
+                text = String.format(Locale.US, "%.2f", initialVal.coerceIn(0.5f, 5.0f))
                 setTextColor(COL_TEXT)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 typeface = monoFont ?: Typeface.MONOSPACE
@@ -1150,15 +1150,15 @@ class FloatingModMenuViewBuilder(
             topRow.addView(valTv)
             rightCol.addView(topRow)
 
-            val initProg = (initialVal.coerceIn(0.5f, 20.0f) * 100f).roundToInt().coerceIn(50, 2000)
+            val initProg = (initialVal.coerceIn(0.5f, 5.0f) * 100f).roundToInt().coerceIn(50, 500)
             val slider = NexoraDragStepperSlider(
                 context = context,
                 minValue = 50,
-                maxValue = 2000,
+                maxValue = 500,
                 stepSize = 10,
                 initialValue = initProg,
                 onValueChanged = { hundredths ->
-                    val v = (hundredths / 100f).coerceIn(0.5f, 20.0f)
+                    val v = (hundredths / 100f).coerceIn(0.5f, 5.0f)
                     onValChanged(v)
                 }
             )
@@ -1260,13 +1260,14 @@ class FloatingModMenuViewBuilder(
 
         touchAreaButtons.forEach { (mode, tv) ->
             val selected = mode == draftTouchAreaMode
-            tv.background = roundedRect(
-                if (selected) COL_VIOLET else 0xFF171A2B.toInt(),
-                if (selected) COL_VIOLET else 0xFF283548.toInt(),
-                radiusDp = 8,
-                strokeDp = 1f
+            applyPillStyleIfChanged(
+                tv = tv,
+                stateKey = selected,
+                fillColor = if (selected) COL_VIOLET else 0xFF171A2B.toInt(),
+                strokeColor = if (selected) COL_VIOLET else 0xFF283548.toInt(),
+                textColor = if (selected) 0xFF130F22.toInt() else COL_TEXT_DIM,
+                radiusDp = 8
             )
-            tv.setTextColor(if (selected) 0xFF130F22.toInt() else COL_TEXT_DIM)
         }
 
         val zoneLabel = when (draftTouchAreaMode) {
@@ -1275,20 +1276,26 @@ class FloatingModMenuViewBuilder(
             TouchAreaMode.RIGHT_SIDE -> "ÁREA DIR."
             TouchAreaMode.FOCUS_CIRCLE -> "ÁREA DE FOCO"
         }
-        val yStr = String.format(Locale.US, "%.2f", draftSensiY.coerceIn(0.5f, 20.0f))
-        val xStr = String.format(Locale.US, "%.2f", draftSensiX.coerceIn(0.5f, 20.0f))
+        val yStr = String.format(Locale.US, "%.2f", draftSensiY.coerceIn(0.5f, 5.0f))
+        val xStr = String.format(Locale.US, "%.2f", draftSensiX.coerceIn(0.5f, 5.0f))
         sensiReadoutTv?.text = "$zoneLabel · Y $yStr · X $xStr"
         sensiYReadoutTv?.text = yStr
         sensiXReadoutTv?.text = xStr
-        sensiYStepperSlider?.currentValue = (draftSensiY.coerceIn(0.5f, 20.0f) * 100f).roundToInt().coerceIn(50, 2000)
-        sensiXStepperSlider?.currentValue = (draftSensiX.coerceIn(0.5f, 20.0f) * 100f).roundToInt().coerceIn(50, 2000)
+        sensiYStepperSlider?.currentValue = (draftSensiY.coerceIn(0.5f, 5.0f) * 100f).roundToInt().coerceIn(50, 500)
+        sensiXStepperSlider?.currentValue = (draftSensiX.coerceIn(0.5f, 5.0f) * 100f).roundToInt().coerceIn(50, 500)
 
-        sensiFocusCardView?.background = roundedRect(
-            if (draftTouchAreaMode == TouchAreaMode.FOCUS_CIRCLE) 0xFF220E1E.toInt() else 0xFF171A2B.toInt(),
-            if (draftTouchAreaMode == TouchAreaMode.FOCUS_CIRCLE) COL_VIOLET else 0xFF302A46.toInt(),
-            radiusDp = 10,
-            strokeDp = 1f
-        )
+        val focusSelected = draftTouchAreaMode == TouchAreaMode.FOCUS_CIRCLE
+        sensiFocusCardView?.let { card ->
+            if (card.tag != focusSelected) {
+                card.tag = focusSelected
+                card.background = roundedRect(
+                    if (focusSelected) 0xFF220E1E.toInt() else 0xFF171A2B.toInt(),
+                    if (focusSelected) COL_VIOLET else 0xFF302A46.toInt(),
+                    radiusDp = 10,
+                    strokeDp = 1f
+                )
+            }
+        }
     }
 
     private fun buildGraphicsSection(): LinearLayout {
@@ -1666,8 +1673,8 @@ class FloatingModMenuViewBuilder(
         draftSensiEnabled = cur.sensiEnabled
         draftSensiAccel = cur.sensiAcceleration
         draftTouchAreaMode = cur.touchAreaMode
-        draftSensiX = cur.sensiX.coerceIn(0.5f, 20.0f)
-        draftSensiY = cur.sensiY.coerceIn(0.5f, 20.0f)
+        draftSensiX = cur.sensiX.coerceIn(0.5f, 5.0f)
+        draftSensiY = cur.sensiY.coerceIn(0.5f, 5.0f)
         updateDraftSensiUi()
         mainMenuRoot?.visibility = View.GONE
         sensiScreenRoot?.visibility = View.VISIBLE
@@ -1765,13 +1772,14 @@ class FloatingModMenuViewBuilder(
 
         modeButtons.forEach { (mode, tv) ->
             val selected = mode == state.performanceMode
-            tv.background = roundedRect(
-                if (selected) COL_CARD_ACTIVE else COL_CARD,
-                if (selected) COL_VIOLET else COL_BORDER,
-                radiusDp = 10,
-                strokeDp = 1f
+            applyPillStyleIfChanged(
+                tv = tv,
+                stateKey = selected,
+                fillColor = if (selected) COL_CARD_ACTIVE else COL_CARD,
+                strokeColor = if (selected) COL_VIOLET else COL_BORDER,
+                textColor = if (selected) COL_VIOLET_GLOW else COL_TEXT_DIM,
+                radiusDp = 10
             )
-            tv.setTextColor(if (selected) COL_VIOLET_GLOW else COL_TEXT_DIM)
         }
 
         if (::touchBoostPill.isInitialized) updateTogglePill(touchBoostPill, state.touchBoostEnabled)
@@ -1785,96 +1793,107 @@ class FloatingModMenuViewBuilder(
 
         styleButtons.forEach { (style, tv) ->
             val selected = style == state.crosshairStyle
-            tv.background = roundedRect(
-                if (selected) COL_CARD_ACTIVE else COL_CARD,
-                if (selected) COL_VIOLET else COL_BORDER,
-                radiusDp = 9,
-                strokeDp = 1f
+            applyPillStyleIfChanged(
+                tv = tv,
+                stateKey = selected,
+                fillColor = if (selected) COL_CARD_ACTIVE else COL_CARD,
+                strokeColor = if (selected) COL_VIOLET else COL_BORDER,
+                textColor = if (selected) COL_VIOLET_GLOW else COL_TEXT_DIM,
+                radiusDp = 9
             )
-            tv.setTextColor(if (selected) COL_VIOLET_GLOW else COL_TEXT_DIM)
         }
 
         colorButtons.forEach { (opt, tv) ->
             val selected = opt == state.crosshairColor
-            tv.background = roundedRect(
-                if (selected) COL_CARD_ACTIVE else COL_CARD,
-                if (selected) opt.colorInt else COL_BORDER,
-                radiusDp = 9,
-                strokeDp = 1f
+            applyPillStyleIfChanged(
+                tv = tv,
+                stateKey = selected,
+                fillColor = if (selected) COL_CARD_ACTIVE else COL_CARD,
+                strokeColor = if (selected) opt.colorInt else COL_BORDER,
+                textColor = if (selected) opt.colorInt else COL_TEXT_DIM,
+                radiusDp = 9
             )
-            tv.setTextColor(if (selected) opt.colorInt else COL_TEXT_DIM)
         }
 
         presetButtons.forEach { (preset, tv) ->
             val selected = preset.label == state.audioPresetLabel
-            tv.background = roundedRect(
-                if (selected) COL_CARD_ACTIVE else COL_CARD,
-                if (selected) COL_VIOLET else COL_BORDER,
-                radiusDp = 9,
-                strokeDp = 1f
+            applyPillStyleIfChanged(
+                tv = tv,
+                stateKey = selected,
+                fillColor = if (selected) COL_CARD_ACTIVE else COL_CARD,
+                strokeColor = if (selected) COL_VIOLET else COL_BORDER,
+                textColor = if (selected) COL_VIOLET_GLOW else COL_TEXT_DIM,
+                radiusDp = 9
             )
-            tv.setTextColor(if (selected) COL_VIOLET_GLOW else COL_TEXT_DIM)
         }
 
         val shizukuStatus = com.example.shizuku.ShizukuBridge.status.value
         val shizukuReady = shizukuStatus.isReady
 
         if (::shizukuAuthBtn.isInitialized) {
-            if (shizukuReady) {
-                shizukuAuthBtn.text = "✓ SHIZUKU-NEXT (${shizukuStatus.uidLabel})"
-                shizukuAuthBtn.setTextColor(COL_MINT)
-                shizukuAuthBtn.background = roundedRect(0x2234D399, COL_MINT, radiusDp = 10, strokeDp = 1f)
-            } else {
-                shizukuAuthBtn.text = "🔓 SHIZUKU-NEXT (SENSI 20X + GPU)"
-                shizukuAuthBtn.setTextColor(COL_AMBER)
-                shizukuAuthBtn.background = roundedRect(0x22FBBF24, COL_AMBER, radiusDp = 10, strokeDp = 1f)
+            val authTag = if (shizukuReady) "READY:${shizukuStatus.uidLabel}" else "LOCKED"
+            if (shizukuAuthBtn.tag != authTag) {
+                shizukuAuthBtn.tag = authTag
+                if (shizukuReady) {
+                    shizukuAuthBtn.text = "✓ SHIZUKU-NEXT (${shizukuStatus.uidLabel})"
+                    shizukuAuthBtn.setTextColor(COL_MINT)
+                    shizukuAuthBtn.background = roundedRect(0x2234D399, COL_MINT, radiusDp = 10, strokeDp = 1f)
+                } else {
+                    shizukuAuthBtn.text = "🔓 SHIZUKU-NEXT (SENSI 5X + GPU)"
+                    shizukuAuthBtn.setTextColor(COL_AMBER)
+                    shizukuAuthBtn.background = roundedRect(0x22FBBF24, COL_AMBER, radiusDp = 10, strokeDp = 1f)
+                }
             }
         }
 
         gfxPresetButtons.forEach { (key, tv) ->
             val selected = key == state.graphicsPreset
-            tv.background = roundedRect(
-                if (selected) COL_CARD_ACTIVE else COL_CARD,
-                if (selected) COL_VIOLET else COL_BORDER,
-                radiusDp = 9,
-                strokeDp = 1f
+            applyPillStyleIfChanged(
+                tv = tv,
+                stateKey = selected,
+                fillColor = if (selected) COL_CARD_ACTIVE else COL_CARD,
+                strokeColor = if (selected) COL_VIOLET else COL_BORDER,
+                textColor = if (selected) COL_VIOLET_GLOW else COL_TEXT_DIM,
+                radiusDp = 9
             )
-            tv.setTextColor(if (selected) COL_VIOLET_GLOW else COL_TEXT_DIM)
         }
 
         val currentScalePct = (state.reducedGraphicsScale * 100f).roundToInt()
         graphicsScaleButtons.forEach { (pct, tv) ->
             val selected = abs(currentScalePct - pct) <= 4
-            tv.background = roundedRect(
-                if (selected) COL_CARD_ACTIVE else COL_CARD,
-                if (selected) COL_VIOLET else COL_BORDER,
-                radiusDp = 9,
-                strokeDp = 1f
+            applyPillStyleIfChanged(
+                tv = tv,
+                stateKey = selected,
+                fillColor = if (selected) COL_CARD_ACTIVE else COL_CARD,
+                strokeColor = if (selected) COL_VIOLET else COL_BORDER,
+                textColor = if (selected) COL_VIOLET_GLOW else COL_TEXT_DIM,
+                radiusDp = 9
             )
-            tv.setTextColor(if (selected) COL_VIOLET_GLOW else COL_TEXT_DIM)
         }
 
         val currentLodTenths = (state.textureLodBias * 10f).roundToInt()
         lodBiasButtons.forEach { (tenths, tv) ->
             val selected = abs(currentLodTenths - tenths) <= 3
-            tv.background = roundedRect(
-                if (selected) COL_CARD_ACTIVE else COL_CARD,
-                if (selected) COL_VIOLET else COL_BORDER,
-                radiusDp = 9,
-                strokeDp = 1f
+            applyPillStyleIfChanged(
+                tv = tv,
+                stateKey = selected,
+                fillColor = if (selected) COL_CARD_ACTIVE else COL_CARD,
+                strokeColor = if (selected) COL_VIOLET else COL_BORDER,
+                textColor = if (selected) COL_VIOLET_GLOW else COL_TEXT_DIM,
+                radiusDp = 9
             )
-            tv.setTextColor(if (selected) COL_VIOLET_GLOW else COL_TEXT_DIM)
         }
 
         gpuDriverButtons.forEach { (driver, tv) ->
             val selected = driver == state.gpuDriverMode
-            tv.background = roundedRect(
-                if (selected) COL_CARD_ACTIVE else COL_CARD,
-                if (selected) COL_VIOLET else COL_BORDER,
-                radiusDp = 9,
-                strokeDp = 1f
+            applyPillStyleIfChanged(
+                tv = tv,
+                stateKey = selected,
+                fillColor = if (selected) COL_CARD_ACTIVE else COL_CARD,
+                strokeColor = if (selected) COL_VIOLET else COL_BORDER,
+                textColor = if (selected) COL_VIOLET_GLOW else COL_TEXT_DIM,
+                radiusDp = 9
             )
-            tv.setTextColor(if (selected) COL_VIOLET_GLOW else COL_TEXT_DIM)
         }
 
         // Keep tactical preview synced with focus circle geometry when visible
@@ -1983,7 +2002,7 @@ class FloatingModMenuViewBuilder(
         accentColor: Int,
         initialValue: Float,
         minScale: Float = 0.5f,
-        maxScale: Float = 20.0f,
+        maxScale: Float = 5.0f,
         onChanged: (Float) -> Unit
     ): Pair<TextView, SeekBar> {
         val header = LinearLayout(context).apply {
@@ -2096,6 +2115,8 @@ class FloatingModMenuViewBuilder(
     }
 
     private fun updateTogglePill(pill: TextView, enabled: Boolean) {
+        if (pill.tag == enabled) return
+        pill.tag = enabled
         pill.text = if (enabled) "ATIVO" else "OFF"
         pill.setTextColor(if (enabled) COL_VIOLET_GLOW else COL_TEXT_DIM)
         pill.background = roundedRect(
@@ -2104,6 +2125,21 @@ class FloatingModMenuViewBuilder(
             radiusDp = 10,
             strokeDp = 1f
         )
+    }
+
+    private fun applyPillStyleIfChanged(
+        tv: TextView,
+        stateKey: Any,
+        fillColor: Int,
+        strokeColor: Int,
+        textColor: Int,
+        radiusDp: Int,
+        strokeDp: Float = 1f
+    ) {
+        if (tv.tag == stateKey) return
+        tv.tag = stateKey
+        tv.background = roundedRect(fillColor, strokeColor, radiusDp = radiusDp, strokeDp = strokeDp)
+        tv.setTextColor(textColor)
     }
 
     private fun sectionLabel(text: String): TextView = TextView(context).apply {

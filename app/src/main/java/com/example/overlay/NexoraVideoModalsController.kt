@@ -569,13 +569,17 @@ class NexoraOverlayAjustesController(
         opacitySlider.currentValue = safeOpacity
         previewBubble.scalePercent = safeScale
         previewBubble.opacityPercent = safeOpacity
-        vibrationBtn.text = if (vibration) "ATIVO" else "OFF"
-        vibrationBtn.setTextColor(if (vibration) MOD_VIOLET_GLOW else MOD_MUTED)
-        vibrationBtn.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 8f * rootView.resources.displayMetrics.density
-            setColor(if (vibration) 0xFF2A2345.toInt() else MOD_CARD)
-            setStroke((1f * rootView.resources.displayMetrics.density).roundToInt().coerceAtLeast(1), if (vibration) MOD_VIOLET else MOD_VIOLET_BORDER)
+        if (vibrationBtn.tag != vibration) {
+            vibrationBtn.tag = vibration
+            val density = rootView.resources.displayMetrics.density
+            vibrationBtn.text = if (vibration) "ATIVO" else "OFF"
+            vibrationBtn.setTextColor(if (vibration) MOD_VIOLET_GLOW else MOD_MUTED)
+            vibrationBtn.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 8f * density
+                setColor(if (vibration) 0xFF2A2345.toInt() else MOD_CARD)
+                setStroke((1f * density).roundToInt().coerceAtLeast(1), if (vibration) MOD_VIOLET else MOD_VIOLET_BORDER)
+            }
         }
     }
 }
@@ -704,22 +708,31 @@ class NexoraMacroPanelController(
 ) {
     fun sync(enabled: Boolean, sizeDp: Int, opacityPct: Int, trigger2Enabled: Boolean, positioning: Boolean) {
         val density = rootView.resources.displayMetrics.density
-        enableBtn.text = if (enabled) "ATIVO" else "OFF"
-        enableBtn.setTextColor(if (enabled) MOD_VIOLET_GLOW else MOD_MUTED)
-        enableBtn.background = roundedBg(density, if (enabled) 0xFF2A2345.toInt() else MOD_CARD, if (enabled) MOD_VIOLET else MOD_VIOLET_BORDER, 8f)
+        if (enableBtn.tag != enabled) {
+            enableBtn.tag = enabled
+            enableBtn.text = if (enabled) "ATIVO" else "OFF"
+            enableBtn.setTextColor(if (enabled) MOD_VIOLET_GLOW else MOD_MUTED)
+            enableBtn.background = roundedBg(density, if (enabled) 0xFF2A2345.toInt() else MOD_CARD, if (enabled) MOD_VIOLET else MOD_VIOLET_BORDER, 8f)
+        }
 
         sizeTv.text = "${sizeDp}dp"
         sizeSlider.currentValue = sizeDp.coerceIn(36, 96)
         opTv.text = "${opacityPct}%"
         opSlider.currentValue = opacityPct.coerceIn(15, 100)
 
-        trigger2Btn.text = if (trigger2Enabled) "✓ Gatilho 2 Ativo" else "+ Adicionar Gatilho 2"
-        trigger2Btn.setTextColor(if (trigger2Enabled) MOD_VIOLET_GLOW else MOD_TEXT)
-        trigger2Btn.background = roundedBg(density, if (trigger2Enabled) 0xFF2A2345.toInt() else MOD_CARD, if (trigger2Enabled) MOD_VIOLET else MOD_VIOLET_BORDER, 10f)
+        if (trigger2Btn.tag != trigger2Enabled) {
+            trigger2Btn.tag = trigger2Enabled
+            trigger2Btn.text = if (trigger2Enabled) "✓ Gatilho 2 Ativo" else "+ Adicionar Gatilho 2"
+            trigger2Btn.setTextColor(if (trigger2Enabled) MOD_VIOLET_GLOW else MOD_TEXT)
+            trigger2Btn.background = roundedBg(density, if (trigger2Enabled) 0xFF2A2345.toInt() else MOD_CARD, if (trigger2Enabled) MOD_VIOLET else MOD_VIOLET_BORDER, 10f)
+        }
 
-        posModeBtn.text = if (positioning) "✓ Concluir Posição" else "Posicionar Botões na Tela"
-        posModeBtn.setTextColor(if (positioning) 0xFF130F22.toInt() else MOD_TEXT)
-        posModeBtn.background = roundedBg(density, if (positioning) MOD_VIOLET else MOD_CARD, MOD_VIOLET, 10f)
+        if (posModeBtn.tag != positioning) {
+            posModeBtn.tag = positioning
+            posModeBtn.text = if (positioning) "✓ Concluir Posição" else "Posicionar Botões na Tela"
+            posModeBtn.setTextColor(if (positioning) 0xFF130F22.toInt() else MOD_TEXT)
+            posModeBtn.background = roundedBg(density, if (positioning) MOD_VIOLET else MOD_CARD, MOD_VIOLET, 10f)
+        }
     }
 }
 
@@ -854,9 +867,12 @@ class NexoraStableAimPanelController(
         nativeMotorLabel: String = ""
     ) {
         val density = rootView.resources.displayMetrics.density
-        enableBtn.text = if (enabled) "ATIVO" else "OFF"
-        enableBtn.setTextColor(if (enabled) MOD_VIOLET_GLOW else MOD_MUTED)
-        enableBtn.background = roundedBg(density, if (enabled) 0xFF2A2345.toInt() else MOD_CARD, if (enabled) MOD_VIOLET else MOD_VIOLET_BORDER, 8f)
+        if (enableBtn.tag != enabled) {
+            enableBtn.tag = enabled
+            enableBtn.text = if (enabled) "ATIVO" else "OFF"
+            enableBtn.setTextColor(if (enabled) MOD_VIOLET_GLOW else MOD_MUTED)
+            enableBtn.background = roundedBg(density, if (enabled) 0xFF2A2345.toInt() else MOD_CARD, if (enabled) MOD_VIOLET else MOD_VIOLET_BORDER, 8f)
+        }
         pctTv.text = "${pct}%"
         pctSlider.currentValue = pct.coerceIn(0, 100)
         sizeTv.text = "${sizeDp}dp"

@@ -59,8 +59,10 @@ fun GameSpaceIntroScreen(
     }
 
     // Safety fallback in case emulator media decoder stalls
-    LaunchedEffect(Unit) {
-        delay(5000L)
+    LaunchedEffect(allowSkip) {
+        // Give the launch intro time to finish; keep a generous fallback only
+        // for media playback stalls that do not report an error.
+        delay(if (allowSkip) 5000L else 30_000L)
         completeOnce()
     }
 

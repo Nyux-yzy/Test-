@@ -1015,10 +1015,6 @@ class NexoraFloatingService : Service() {
                 FloatingOverlayBus.update { it.copy(touchBoostEnabled = enabled) }
                 scheduleTouchCalibrationSync(0L)
             },
-            onToggleAntiRecording = { enabled ->
-                FloatingOverlayBus.update { it.copy(hideOverlayDuringRecording = enabled) }
-                showBottomToastPill(if (enabled) "Menu oculto em gravações" else "Menu visível em gravações")
-            },
             onToggleFocusMode = { enabled ->
                 FloatingOverlayBus.update { it.copy(focusModeEnabled = enabled) }
             },
@@ -1807,11 +1803,16 @@ class NexoraFloatingService : Service() {
                 initialScalePct = state.overlayBubbleScale,
                 initialOpacityPct = state.overlayBubbleOpacity,
                 initialVibration = state.overlayMenuVibration,
+                initialHideDuringRecording = state.hideOverlayDuringRecording,
+                onToggleAntiRecording = { enabled ->
+                    FloatingOverlayBus.update { it.copy(hideOverlayDuringRecording = enabled) }
+                    showBottomToastPill(if (enabled) "Menu oculto em gravações" else "Menu visível em gravações")
+                },
                 onPanelDrag = { dx, dy ->
                     val p = overlayAjustesParams ?: return@buildNexoraOverlayAjustesPanel
                     val v = overlayAjustesController?.rootView ?: return@buildNexoraOverlayAjustesPanel
                     p.x = (p.x + dx).coerceIn(-dm.widthPixels / 3, dm.widthPixels / 3)
-                    p.y = (p.y + dy).coerceIn(0, (dm.heightPixels - (240 * density).roundToInt()).coerceAtLeast(0))
+                    p.y = (p.y + dy).coerceIn(0, (dm.heightPixels - (300 * density).roundToInt()).coerceAtLeast(0))
                     runCatching { windowManager.updateViewLayout(v, p) }
                 },
                 onConfigChanged = { scale, opacity, vib ->
@@ -2519,7 +2520,7 @@ class NexoraFloatingService : Service() {
 
                 val shizukuSnap = ShizukuBridge.status.value
                 if (overlayVisible && state.isOverlayAjustesOpen) {
-                    overlayAjustesController?.sync(state.overlayBubbleScale, state.overlayBubbleOpacity, state.overlayMenuVibration)
+                    overlayAjustesController?.sync(state.overlayBubbleScale, state.overlayBubbleOpacity, state.overlayMenuVibration, state.hideOverlayDuringRecording)
                 }
                 if (overlayVisible && state.isAudioPanelOpen) {
                     audioPanelController?.sync(state.audioPresetLabel)

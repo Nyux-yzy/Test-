@@ -559,9 +559,10 @@ class NexoraOverlayAjustesController(
     private val sizeSlider: NexoraDragStepperSlider,
     private val opacityValueTv: TextView,
     private val opacitySlider: NexoraDragStepperSlider,
-    private val vibrationBtn: TextView
+    private val vibrationBtn: TextView,
+    private val antiRecordingBtn: TextView
 ) {
-    fun sync(scalePct: Int, opacityPct: Int, vibration: Boolean) {
+    fun sync(scalePct: Int, opacityPct: Int, vibration: Boolean, hideDuringRecording: Boolean) {
         val safeScale = scalePct.coerceIn(60, 150)
         val safeOpacity = opacityPct.coerceIn(20, 100)
         sizeValueTv.text = "${safeScale}%"
@@ -582,6 +583,18 @@ class NexoraOverlayAjustesController(
                 setStroke((1f * density).roundToInt().coerceAtLeast(1), if (vibration) MOD_VIOLET else MOD_VIOLET_BORDER)
             }
         }
+        if (antiRecordingBtn.tag != hideDuringRecording) {
+            antiRecordingBtn.tag = hideDuringRecording
+            val density = rootView.resources.displayMetrics.density
+            antiRecordingBtn.text = if (hideDuringRecording) "ATIVO" else "OFF"
+            antiRecordingBtn.setTextColor(if (hideDuringRecording) MOD_VIOLET_GLOW else MOD_MUTED)
+            antiRecordingBtn.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 8f * density
+                setColor(if (hideDuringRecording) 0xFF2A2345.toInt() else MOD_CARD)
+                setStroke((1f * density).roundToInt().coerceAtLeast(1), if (hideDuringRecording) MOD_VIOLET else MOD_VIOLET_BORDER)
+            }
+        }
     }
 }
 
@@ -593,6 +606,8 @@ fun buildNexoraOverlayAjustesPanel(
     initialScalePct: Int,
     initialOpacityPct: Int,
     initialVibration: Boolean,
+    initialHideDuringRecording: Boolean,
+    onToggleAntiRecording: (Boolean) -> Unit,
     onPanelDrag: (dx: Int, dy: Int) -> Unit,
     onConfigChanged: (scalePct: Int, opacityPct: Int, vibration: Boolean) -> Unit,
     onResetDefault: () -> Unit,
@@ -604,6 +619,7 @@ fun buildNexoraOverlayAjustesPanel(
     var curScale = initialScalePct.coerceIn(60, 150)
     var curOpacity = initialOpacityPct.coerceIn(20, 100)
     var curVibration = initialVibration
+    var curHideDuringRecording = initialHideDuringRecording
 
     val root = NexoraDragPanelFrameLayout(context).apply {
         setPadding(dp(16), dp(14), dp(16), dp(14))
@@ -678,6 +694,35 @@ fun buildNexoraOverlayAjustesPanel(
         bottomMargin = dp(10)
     })
 
+    val antiRecordingRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(10), dp(8), dp(10), dp(8))
+        background = roundedBg(density, MOD_CARD, MOD_VIOLET_BORDER, 10f)
+    }
+    val antiRecordingLabel = TextView(context).apply {
+        text = "Ocultar menu em gravações"
+        setTextColor(MOD_TEXT)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        typeface = bodyFont ?: Typeface.DEFAULT
+    }
+    val antiRecordingBtn = TextView(context).apply {
+        gravity = Gravity.CENTER
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+        typeface = monoFont ?: Typeface.MONOSPACE
+        setTypeface(typeface, Typeface.BOLD)
+        setPadding(dp(12), dp(5), dp(12), dp(5))
+    }
+    antiRecordingRow.addView(antiRecordingLabel, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+    antiRecordingRow.addView(antiRecordingBtn)
+    antiRecordingRow.setOnClickListener {
+        curHideDuringRecording = !curHideDuringRecording
+        onToggleAntiRecording(curHideDuringRecording)
+    }
+    col.addView(antiRecordingRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+        bottomMargin = dp(8)
+    })
+
     val resetBtn = TextView(context).apply {
         text = "Restaurar Padrão"
         gravity = Gravity.CENTER
@@ -692,8 +737,8 @@ fun buildNexoraOverlayAjustesPanel(
     col.addView(resetBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
     root.addView(col)
-    return NexoraOverlayAjustesController(root, previewBubble, sizeTv, sizeSlider, opTv, opSlider, vibBtn).also {
-        it.sync(curScale, curOpacity, curVibration)
+    return NexoraOverlayAjustesController(root, previewBubble, sizeTv, sizeSlider, opTv, opSlider, vibBtn, antiRecordingBtn).also {
+        it.sync(curScale, curOpacity, curVibration, curHideDuringRecording)
     }
 }
 

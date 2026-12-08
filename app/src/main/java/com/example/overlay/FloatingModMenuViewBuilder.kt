@@ -48,7 +48,7 @@ enum class BubbleDockEdge {
 }
 
 private enum class HudDrawerSection(val title: String) {
-    CATALOG("Catálogo de Recursos (12/12 Instalados)"),
+    CATALOG("Catálogo de Recursos"),
     SENSI("Sensibilidade X / Y"),
     GRAFICOS("Gráficos Reduzidos (Shizuku)"),
     CROSSHAIR("Mira Tática na Tela"),
@@ -72,7 +72,6 @@ class FloatingModMenuViewBuilder(
     private val onSetPerformanceMode: (String) -> Unit,
     private val onToggleTouchBoost: (Boolean) -> Unit,
     private val onToggleFocusMode: (Boolean) -> Unit,
-    private val onToggleAntiRecording: (Boolean) -> Unit = {},
     private val onToggleCrosshair: (Boolean) -> Unit,
     private val onSelectCrosshairStyle: (CrosshairStyle) -> Unit,
     private val onSelectCrosshairColor: (CrosshairColorOption) -> Unit,
@@ -862,80 +861,66 @@ class FloatingModMenuViewBuilder(
     private fun buildCatalogSection(isLandscape: Boolean): LinearLayout {
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         if (!isLandscape) {
-            val hint = TextView(context).apply {
-                text = "Toque em qualquer ferramenta avançada para configurar imediatamente."
+            col.addView(TextView(context).apply {
+                text = "Atalhos para as ferramentas do overlay"
                 setTextColor(COL_TEXT_DIM)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
                 typeface = bodyFont ?: Typeface.DEFAULT
                 setPadding(0, 0, 0, dp(6))
-            }
-            col.addView(hint)
+            })
         }
 
-        fun mkBtn(txt: String, action: () -> Unit) = TextView(context).apply {
-            text = txt
-            gravity = Gravity.CENTER
-            maxLines = 1
-            setSingleLine(true)
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            setTextColor(COL_TEXT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isLandscape) 9.8f else 11f)
-            typeface = bodyFont ?: Typeface.DEFAULT_BOLD
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(
-                if (isLandscape) dp(5) else dp(8),
-                if (isLandscape) dp(7) else dp(9),
-                if (isLandscape) dp(5) else dp(8),
-                if (isLandscape) dp(7) else dp(9)
-            )
-            background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 9, strokeDp = 1f)
-            setOnClickListener {
-                performHapticIfEnabled(this)
-                action()
-            }
-        }
+        val actions = listOf(
+            "🎚  Sensibilidade" to { showSensiScreen() },
+            "🎯  Drag Aim" to { onOpenDragAdjustPanel() },
+            "🛡  Stable Aim" to { onOpenStableAimPanel() },
+            "🧩  Macros" to { onOpenMacroPanel() },
+            "🖼  Gráficos" to { toggleDrawer(HudDrawerSection.GRAFICOS) },
+            "✦  Mira" to { toggleDrawer(HudDrawerSection.CROSSHAIR) },
+            "📶  Rede / Ping" to { toggleDrawer(HudDrawerSection.MONITOR) },
+            "🔊  Áudio" to { onOpenAudioPanel() },
+            "⚙  Ajustes do overlay" to { onOpenOverlayAjustesPanel() },
+            "⚡  Desempenho" to { toggleDrawer(HudDrawerSection.AJUSTES) },
+            "🏠  Voltar ao Nexora" to { onOpenAppRequested() }
+        )
 
-        if (isLandscape) {
-            fun addTriplet(
-                l1: String, a1: () -> Unit,
-                l2: String, a2: () -> Unit,
-                l3: String, a3: () -> Unit,
-                addBottomGap: Boolean
-            ) {
-                val r = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    if (addBottomGap) setPadding(0, 0, 0, dp(4))
+        val columns = if (isLandscape) 3 else 2
+        actions.chunked(columns).forEachIndexed { rowIndex, rowActions ->
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                if (rowIndex < (actions.size + columns - 1) / columns - 1) {
+                    setPadding(0, 0, 0, dp(if (isLandscape) 4 else 5))
                 }
-                r.addView(mkBtn(l1, a1), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
-                r.addView(mkBtn(l2, a2), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
-                r.addView(mkBtn(l3, a3), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                col.addView(r)
             }
-            addTriplet(
-                "🎯 Ajustar Drag", { onOpenDragAdjustPanel() },
-                "🎨 Textura Leve", { toggleDrawer(HudDrawerSection.GRAFICOS) },
-                "⊕ Crosshair", { toggleDrawer(HudDrawerSection.CROSSHAIR) },
-                addBottomGap = true
-            )
-            addTriplet(
-                "📊 Telemetria", { toggleDrawer(HudDrawerSection.MONITOR) },
-                "⚡ Foco & Modo", { toggleDrawer(HudDrawerSection.AJUSTES) },
-                "🏠 Voltar Nexora", { onOpenAppRequested() },
-                addBottomGap = false
-            )
-        } else {
-            fun addPair(leftLabel: String, onLeft: () -> Unit, rightLabel: String, onRight: () -> Unit, addBottomGap: Boolean) {
-                val r = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    if (addBottomGap) setPadding(0, 0, 0, dp(5))
+            rowActions.forEachIndexed { index, (label, action) ->
+                val tile = TextView(context).apply {
+                    text = label
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    setSingleLine(true)
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setTextColor(COL_TEXT)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isLandscape) 9.6f else 10.5f)
+                    typeface = bodyFont ?: Typeface.DEFAULT_BOLD
+                    setTypeface(typeface, Typeface.BOLD)
+                    setPadding(dp(5), dp(if (isLandscape) 7 else 9), dp(5), dp(if (isLandscape) 7 else 9))
+                    background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 10, strokeDp = 1f)
+                    setOnClickListener {
+                        performHapticIfEnabled(this)
+                        action()
+                    }
                 }
-                r.addView(mkBtn(leftLabel, onLeft), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) })
-                r.addView(mkBtn(rightLabel, onRight), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                col.addView(r)
+                row.addView(tile, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (index < rowActions.lastIndex) marginEnd = dp(if (isLandscape) 4 else 5)
+                })
             }
-            addPair("🎯 Ajustar Círculo Drag", { onOpenDragAdjustPanel() }, "🎨 Gráficos / Textura Leve", { toggleDrawer(HudDrawerSection.GRAFICOS) }, true)
-            addPair("⊕ Crosshair Tática", { toggleDrawer(HudDrawerSection.CROSSHAIR) }, "📊 Monitor & Telemetria", { toggleDrawer(HudDrawerSection.MONITOR) }, true)
-            addPair("⚡ Desempenho & Foco", { toggleDrawer(HudDrawerSection.AJUSTES) }, "🏠 Voltar ao Nexora", { onOpenAppRequested() }, false)
+            if (rowActions.size < columns) {
+                repeat(columns - rowActions.size) {
+                    row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+                    if (it < columns - rowActions.size - 1) row.addView(View(context), LinearLayout.LayoutParams(dp(5), 1))
+                }
+            }
+            col.addView(row)
         }
         return col
     }
@@ -1100,7 +1085,7 @@ class FloatingModMenuViewBuilder(
         touchAreaButtons.clear()
         val areaPills = listOf(
             TouchAreaMode.LEFT_SIDE to "Esq.",
-            TouchAreaMode.FULL_SCREEN to "Tudo",
+            TouchAreaMode.FULL_SCREEN to "Tela inteira",
             TouchAreaMode.RIGHT_SIDE to "Dir.",
             TouchAreaMode.FOCUS_CIRCLE to "Foco"
         )
@@ -1390,7 +1375,7 @@ class FloatingModMenuViewBuilder(
 
         val zoneLabel = when (draftTouchAreaMode) {
             TouchAreaMode.LEFT_SIDE -> "ESQ."
-            TouchAreaMode.FULL_SCREEN -> "TUDO"
+            TouchAreaMode.FULL_SCREEN -> "TELA INTEIRA"
             TouchAreaMode.RIGHT_SIDE -> "DIR."
             TouchAreaMode.FOCUS_CIRCLE -> "FOCO"
         }
@@ -1740,9 +1725,6 @@ class FloatingModMenuViewBuilder(
         }
         focusModePill = addToggleRow(col, "Modo Foco (Anti-Distração)", true) {
             onToggleFocusMode(!FloatingOverlayBus.state.value.focusModeEnabled)
-        }
-        addToggleRow(col, "Ocultar menu em gravações", false) {
-            onToggleAntiRecording(!FloatingOverlayBus.state.value.hideOverlayDuringRecording)
         }
         return col
     }

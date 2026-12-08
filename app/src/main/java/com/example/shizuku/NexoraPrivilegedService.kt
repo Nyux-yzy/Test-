@@ -31,6 +31,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
 
     override fun destroy() {
         runCatching { NexoraTouchMotorBridge.stopMotor() }
+        runCatching { NexoraGraphicsMotorBridge.stopGraphicsMotor(true) }
         stopRecordingInternal()
         exitProcess(0)
     }
@@ -437,31 +438,17 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
     override fun resetReducedGraphics(packageName: String?): String {
         val pkg = resolveTargetPackage(packageName)
             ?: return "Nenhum jogo ativo selecionado (tela global não foi alterada)."
-
+        val nativeStop = NexoraGraphicsMotorBridge.stopGraphicsMotor(restoreSystem = true)
         val r1 = execCommand(listOf("cmd", "game", "downscale", "disable", pkg))
         val r2 = execCommand(listOf("cmd", "game", "mode", "standard", pkg))
-        execCommand(listOf("cmd", "device_config", "delete", "game_overlay", pkg))
-        execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_pkgs"))
-        execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_values"))
-        execCommand(listOf("settings", "delete", "global", "game_driver_opt_in_apps"))
-        execCommand(listOf("settings", "delete", "global", "updatable_driver_production_opt_in_apps"))
-        execCommand(listOf("setprop", "debug.egl.lod_bias", "0"))
-        execCommand(listOf("setprop", "persist.vendor.qti.debug.lod_bias", "0"))
-        execCommand(listOf("setprop", "debug.hwui.renderer", "skiagl"))
-        execCommand(listOf("setprop", "debug.egl.force_msaa", "0"))
-        execCommand(listOf("setprop", "debug.egl.samples", "0"))
-        execCommand(listOf("setprop", "debug.hwui.disable_vsync", "false"))
-        execCommand(listOf("setprop", "debug.egl.swapinterval", "1"))
-        execCommand(listOf("setprop", "vendor.debug.egl.swapinterval", "1"))
-        execCommand(listOf("setprop", "debug.sf.latch_unsignaled", "0"))
-        execCommand(listOf("service", "call", "SurfaceFlinger", "1022", "f", "1.00"))
-        execCommand(listOf("settings", "put", "system", "display_color_mode", "0"))
-        return "Gráficos e GPU restaurados em $pkg ($r1 / $r2)"
+        return "Motor Gráfico restaurado em $pkg ($nativeStop / $r1 / $r2)"
     }
 
     override fun getGameGraphicsStatus(packageName: String?): String {
         val pkg = resolveTargetPackage(packageName) ?: return "Nenhum jogo ativo"
-        return execCommand(listOf("cmd", "device_config", "get", "game_overlay", pkg))
+        val nativeSt = NexoraGraphicsMotorBridge.getStatus()
+        val overlaySt = execCommand(listOf("cmd", "device_config", "get", "game_overlay", pkg))
+        return "$nativeSt | $overlaySt"
     }
 
     override fun getForegroundPackage(): String {
@@ -480,66 +467,45 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         preserveSensiAndHud: Boolean,
         forceGpu: Boolean
     ): String {
-        val requestedScale = downscaleFactor.coerceIn(0.35f, 1.0f)
+        val requestedScale = downscaleFactor.coerceIn(0.40f, 1.0f)
         val pkg = resolveTargetPackage(packageName)
             ?: return "Selecione um jogo no Espaço ou abra o jogo antes de aplicar."
 
-        val modeArg = if (performanceMode) "performance" else "standard"
-        val modeCode = if (performanceMode) 2 else 1
-        val modeRes = execCommand(listOf("cmd", "game", "mode", modeArg, pkg))
-
         if (requestedScale >= 0.99f && !forceGpu) {
-            val downRes = execCommand(listOf("cmd", "game", "downscale", "disable", pkg))
+            NexoraGraphicsMotorBridge.stopGraphicsMotor(restoreSystem = true)
+            execCommand(listOf("cmd", "game", "downscale", "disable", pkg))
             execCommand(listOf("cmd", "device_config", "delete", "game_overlay", pkg))
-            execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_pkgs"))
-            execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_values"))
-            execCommand(listOf("setprop", "debug.egl.force_msaa", "0"))
-            execCommand(listOf("setprop", "debug.egl.lod_bias", "0"))
-            execCommand(listOf("setprop", "persist.vendor.qti.debug.lod_bias", "0"))
-            return "Escala gráfica original solicitada em $pkg. Sensibilidade X/Y do perfil preservada (não alterada). ($downRes)"
+            return "Escala gráfica original solicitada em $pkg. Sensibilidade X/Y do perfil preservada."
         }
 
-        if (forceGpu) {
-            applyGpuForcePipeline(pkg = pkg, scaleFactor = requestedScale, crispPixels = crispPixels)
+        val effectiveScale = if (preserveSensiAndHud) 1.0f else requestedScale.coerceAtLeast(0.45f)
+        val lodBias = when {
+            requestedScale <= 0.45f -> 4.0f
+            requestedScale <= 0.60f -> 3.0f
+            requestedScale <= 0.75f -> 2.0f
+            requestedScale <= 0.88f -> 1.0f
+            else -> 0.5f
         }
-
+        val nativeRes = NexoraGraphicsMotorBridge.applyOrUpdateGraphicsMotor(
+            packageName = pkg,
+            presetKey = if (requestedScale <= 0.50f) "ULTRA_BAIXO" else if (requestedScale <= 0.75f) "BAIXO" else "CUSTOM",
+            fpsLimit = 120,
+            downscaleFactor = effectiveScale,
+            gameModeCode = if (performanceMode) 2 else 1,
+            msaa4x = false,
+            colorSaturation = 1.0f,
+            colorMode = "NATURAL",
+            textureLodBias = lodBias,
+            driverMode = if (forceGpu) "ANGLE_VULKAN" else "DEFAULT",
+            disableVsync = forceGpu,
+            crispPixels = crispPixels,
+            steppedDistance = steppedDistance,
+            forceGpu = forceGpu,
+            preserveSensiAndHud = preserveSensiAndHud
+        )
         val crispTag = if (crispPixels) "Pixels Nítidos" else "Suave"
         val stepTag = if (steppedDistance) " • Degraus" else ""
-        val gpuTag = if (forceGpu) "GPU ANGLE/Vulkan + " else ""
-
-        return if (preserveSensiAndHud) {
-            execCommand(listOf("cmd", "game", "downscale", "disable", pkg))
-            val anglePart = if (forceGpu) ",useAngle=true" else ""
-            execCommand(
-                listOf(
-                    "cmd",
-                    "device_config",
-                    "put",
-                    "game_overlay",
-                    pkg,
-                    "mode=$modeCode$anglePart,fps=120,loadingBoost=5000"
-                )
-            )
-            execCommand(listOf("cmd", "game", "set", "--mode", modeCode.toString(), "--fps", "120", pkg))
-            "${gpuTag}Textura ($crispTag$stepTag); escala nativa solicitada em $pkg. Sensibilidade X/Y do perfil preservada (não alterada). ($modeRes)"
-        } else {
-            val safeScale = requestedScale.coerceAtLeast(0.55f)
-            val scaleArg = String.format(Locale.US, "%.2f", safeScale)
-            val downRes = execCommand(listOf("cmd", "game", "downscale", scaleArg, pkg))
-            val anglePart = if (forceGpu) ",useAngle=true" else ""
-            execCommand(
-                listOf(
-                    "cmd",
-                    "device_config",
-                    "put",
-                    "game_overlay",
-                    pkg,
-                    "mode=$modeCode,downscaleFactor=$scaleArg$anglePart,fps=120,loadingBoost=5000"
-                )
-            )
-            val appliedPct = (safeScale * 100f).roundToInt()
-            "${gpuTag}$appliedPct% ($crispTag) solicitado para $pkg. Sensibilidade X/Y do perfil preservada (não alterada). HUD e imagem também podem ser redimensionados; reinicie o jogo. ($modeRes / $downRes)"
-        }
+        return "Motor Gráfico ($crispTag$stepTag) em $pkg -> $nativeRes"
     }
 
     override fun forceGpuGraphics(
@@ -551,24 +517,32 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         val pkg = resolveTargetPackage(packageName)
             ?: return "Selecione um jogo no Espaço ou abra o jogo para forçar a GPU."
 
-        val modeCode = if (performanceMode) 2 else 1
-        execCommand(listOf("cmd", "game", "mode", if (performanceMode) "performance" else "standard", pkg))
-        applyGpuForcePipeline(pkg = pkg, scaleFactor = lodScale.coerceIn(0.35f, 1.0f), crispPixels = true)
-
-        val angleFlag = if (forceAngleVulkan) "true" else "false"
-        execCommand(
-            listOf(
-                "cmd",
-                "device_config",
-                "put",
-                "game_overlay",
-                pkg,
-                "mode=$modeCode,useAngle=$angleFlag,fps=120,loadingBoost=5000"
-            )
+        val safeScale = lodScale.coerceIn(0.40f, 1.0f)
+        val lodBias = when {
+            safeScale <= 0.45f -> 4.0f
+            safeScale <= 0.60f -> 3.0f
+            safeScale <= 0.75f -> 2.0f
+            safeScale <= 0.88f -> 1.0f
+            else -> 0.5f
+        }
+        val nativeRes = NexoraGraphicsMotorBridge.applyOrUpdateGraphicsMotor(
+            packageName = pkg,
+            presetKey = "GPU_FORCE",
+            fpsLimit = 120,
+            downscaleFactor = safeScale,
+            gameModeCode = if (performanceMode) 2 else 1,
+            msaa4x = false,
+            colorSaturation = 1.0f,
+            colorMode = "NATURAL",
+            textureLodBias = lodBias,
+            driverMode = if (forceAngleVulkan) "ANGLE_VULKAN" else "GAME_DRIVER",
+            disableVsync = true,
+            crispPixels = true,
+            steppedDistance = false,
+            forceGpu = true,
+            preserveSensiAndHud = false
         )
-        execCommand(listOf("cmd", "game", "set", "--mode", modeCode.toString(), "--fps", "120", pkg))
-
-        return "GPU forçada (ANGLE/Vulkan + Driver de Jogo + SkiaVK + MSAA Off) em $pkg"
+        return "Motor Gráfico GPU (${if (forceAngleVulkan) "ANGLE/Vulkan" else "Game Driver"}) em $pkg -> $nativeRes"
     }
 
     private fun applyGpuForcePipeline(
@@ -889,84 +863,74 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         disableVsync: Boolean
     ): String {
         val pkg = resolveTargetPackage(packageName) ?: return "Selecione um jogo"
-        val safeScale = downscaleFactor.coerceIn(0.40f, 1.0f)
-        val scaleArg = if (safeScale >= 0.99f) "disable" else String.format(Locale.US, "%.2f", safeScale)
-        val modeArg = when (gameModeCode) {
-            2 -> "performance"
-            3 -> "battery"
-            else -> "standard"
-        }
         val normalizedDriver = (driverMode ?: "DEFAULT").uppercase(Locale.US)
-        val useAngleFlag = if (normalizedDriver == "ANGLE_VULKAN") ",useAngle=true" else ""
-        val fpsArg = if (fpsLimit <= 0) "" else ",fps=$fpsLimit"
-        val dsArg = if (safeScale >= 0.99f) "" else ",downscaleFactor=$scaleArg"
-
-        execCommand(listOf("cmd", "game", "mode", modeArg, pkg))
-        execCommand(listOf("cmd", "game", "downscale", scaleArg, pkg))
-        if (fpsLimit > 0) {
-            execCommand(listOf("cmd", "game", "set", "--mode", gameModeCode.toString(), "--fps", fpsLimit.toString(), pkg))
-        }
-        execCommand(
-            listOf(
-                "cmd",
-                "device_config",
-                "put",
-                "game_overlay",
-                pkg,
-                "mode=$gameModeCode$dsArg$fpsArg$useAngleFlag,loadingBoost=5000"
-            )
+        val nativeRes = NexoraGraphicsMotorBridge.applyOrUpdateGraphicsMotor(
+            packageName = pkg,
+            presetKey = "PROFILE",
+            fpsLimit = fpsLimit,
+            downscaleFactor = downscaleFactor.coerceIn(0.40f, 1.0f),
+            gameModeCode = gameModeCode,
+            msaa4x = msaa4x,
+            colorSaturation = colorSaturation,
+            colorMode = colorMode ?: "NATURAL",
+            textureLodBias = textureLodBias.coerceIn(-2.0f, 4.0f),
+            driverMode = normalizedDriver,
+            disableVsync = disableVsync,
+            crispPixels = true,
+            steppedDistance = false,
+            forceGpu = normalizedDriver == "ANGLE_VULKAN",
+            preserveSensiAndHud = false
         )
+        return "Motor Gráfico ($pkg) -> $nativeRes"
+    }
 
-        when (normalizedDriver) {
-            "ANGLE_VULKAN" -> {
-                execCommand(listOf("settings", "put", "global", "game_driver_opt_in_apps", pkg))
-                execCommand(listOf("settings", "put", "global", "updatable_driver_production_opt_in_apps", pkg))
-                execCommand(listOf("settings", "put", "global", "angle_gl_driver_selection_pkgs", pkg))
-                execCommand(listOf("settings", "put", "global", "angle_gl_driver_selection_values", "angle"))
-                execCommand(listOf("setprop", "debug.hwui.renderer", "skiavk"))
-            }
-            "GAME_DRIVER" -> {
-                execCommand(listOf("settings", "put", "global", "game_driver_opt_in_apps", pkg))
-                execCommand(listOf("settings", "put", "global", "updatable_driver_production_opt_in_apps", pkg))
-                execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_pkgs"))
-                execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_values"))
-                execCommand(listOf("setprop", "debug.hwui.renderer", "skiagl"))
-            }
-            "SKIAVK" -> {
-                execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_pkgs"))
-                execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_values"))
-                execCommand(listOf("setprop", "debug.hwui.renderer", "skiavk"))
-            }
-            else -> {
-                execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_pkgs"))
-                execCommand(listOf("settings", "delete", "global", "angle_gl_driver_selection_values"))
-                execCommand(listOf("settings", "delete", "global", "game_driver_opt_in_apps"))
-                execCommand(listOf("settings", "delete", "global", "updatable_driver_production_opt_in_apps"))
-                execCommand(listOf("setprop", "debug.hwui.renderer", "skiagl"))
-            }
-        }
+    override fun updateNativeGraphicsMotor(
+        packageName: String?,
+        presetKey: String?,
+        fpsLimit: Int,
+        downscaleFactor: Float,
+        gameModeCode: Int,
+        msaa4x: Boolean,
+        colorSaturation: Float,
+        colorMode: String?,
+        textureLodBias: Float,
+        driverMode: String?,
+        disableVsync: Boolean,
+        crispPixels: Boolean,
+        steppedDistance: Boolean,
+        forceGpu: Boolean,
+        preserveSensiAndHud: Boolean
+    ): String {
+        val pkg = resolveTargetPackage(packageName).orEmpty()
+        return NexoraGraphicsMotorBridge.applyOrUpdateGraphicsMotor(
+            packageName = pkg,
+            presetKey = presetKey ?: "EQUILIBRADO",
+            fpsLimit = fpsLimit,
+            downscaleFactor = downscaleFactor.coerceIn(0.40f, 1.0f),
+            gameModeCode = gameModeCode,
+            msaa4x = msaa4x,
+            colorSaturation = colorSaturation.coerceIn(0.5f, 2.0f),
+            colorMode = colorMode ?: "NATURAL",
+            textureLodBias = textureLodBias.coerceIn(-2.0f, 4.0f),
+            driverMode = driverMode ?: "DEFAULT",
+            disableVsync = disableVsync,
+            crispPixels = crispPixels,
+            steppedDistance = steppedDistance,
+            forceGpu = forceGpu,
+            preserveSensiAndHud = preserveSensiAndHud
+        )
+    }
 
-        val lodStr = String.format(Locale.US, "%.1f", textureLodBias.coerceIn(-2.0f, 4.0f))
-        execCommand(listOf("setprop", "debug.egl.lod_bias", lodStr))
-        execCommand(listOf("setprop", "persist.vendor.qti.debug.lod_bias", lodStr))
-        execCommand(listOf("setprop", "debug.egl.force_msaa", if (msaa4x) "1" else "0"))
-        execCommand(listOf("setprop", "debug.egl.samples", if (msaa4x) "4" else "0"))
-        execCommand(listOf("setprop", "debug.hwui.disable_vsync", if (disableVsync) "true" else "false"))
-        execCommand(listOf("setprop", "debug.egl.swapinterval", if (disableVsync) "0" else "1"))
-        execCommand(listOf("setprop", "vendor.debug.egl.swapinterval", if (disableVsync) "0" else "1"))
-        execCommand(listOf("setprop", "debug.sf.latch_unsignaled", if (disableVsync) "1" else "0"))
-        execCommand(listOf("setprop", "debug.performance.tuning", if (gameModeCode == 2) "1" else "0"))
+    override fun stopNativeGraphicsMotor(restoreSystem: Boolean): String {
+        return NexoraGraphicsMotorBridge.stopGraphicsMotor(restoreSystem)
+    }
 
-        val sat = String.format(Locale.US, "%.2f", colorSaturation.coerceIn(0.5f, 2.0f))
-        execCommand(listOf("service", "call", "SurfaceFlinger", "1022", "f", sat))
-        val modeVal = when (colorMode?.uppercase(Locale.US)) {
-            "VIVID" -> "1"
-            "HIGH_CONTRAST" -> "2"
-            else -> "0"
-        }
-        execCommand(listOf("settings", "put", "system", "display_color_mode", modeVal))
-        val scaleLabel = if (safeScale >= 0.99f) "100%" else "${(safeScale * 100).roundToInt()}%"
-        return "Gráficos aplicados em $pkg ($modeArg • $scaleLabel • LOD $lodStr • $normalizedDriver)"
+    override fun getNativeGraphicsMotorStatus(): String {
+        return NexoraGraphicsMotorBridge.getStatus()
+    }
+
+    override fun inspectNativeGpuHardware(): String {
+        return NexoraGraphicsMotorBridge.inspectGpuHardware()
     }
 
     private fun resolveTargetPackage(packageName: String?): String? {

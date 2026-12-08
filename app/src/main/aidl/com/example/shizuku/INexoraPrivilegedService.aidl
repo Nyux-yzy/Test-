@@ -33,4 +33,8 @@ interface INexoraPrivilegedService {
     String updateNativeTouchMotor(int screenW, int screenH, int rotation, boolean dragEnabled, int dragPercent, float dragCxPx, float dragCyPx, float dragRadiusPx, boolean stableEnabled, int stablePercent, int stableDelayMs, float stableCxPx, float stableCyPx, float stableRadiusPx, boolean focusEnabled, float focusCxPx, float focusCyPx, float focusRadiusPx, int touchAreaMode, boolean sensiEnabled, boolean sensiAccel, float sensiX, float sensiY) = 29;
     String stopNativeTouchMotor() = 30;
     String getNativeTouchMotorStatus() = 31;
+    String updateNativeGraphicsMotor(String packageName, String presetKey, int fpsLimit, float downscaleFactor, int gameModeCode, boolean msaa4x, float colorSaturation, String colorMode, float textureLodBias, String driverMode, boolean disableVsync, boolean crispPixels, boolean steppedDistance, boolean forceGpu, boolean preserveSensiAndHud) = 32;
+    String stopNativeGraphicsMotor(boolean restoreSystem) = 33;
+    String getNativeGraphicsMotorStatus() = 34;
+    String inspectNativeGpuHardware() = 35;
 }

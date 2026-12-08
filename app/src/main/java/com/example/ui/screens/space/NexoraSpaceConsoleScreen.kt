@@ -333,6 +333,7 @@ fun NexoraSpaceConsoleScreen(
                         GraficosConsoleTab(
                             telemetry = state.telemetry,
                             config = state.graphicsConfig,
+                            nativeGpuHardware = state.nativeGpuHardware,
                             onApplyPreset = { presetKey ->
                                 viewModel.applyGraphicsPreset(presetKey, selectedGame?.packageName.orEmpty())
                             },
@@ -1167,11 +1168,16 @@ private fun RollingTempChart(
 private fun GraficosConsoleTab(
     telemetry: DeviceTelemetry,
     config: GraphicsConsoleConfig,
+    nativeGpuHardware: String,
     onApplyPreset: (String) -> Unit,
     onUpdateConfig: (GraphicsConsoleConfig) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val rates = telemetry.supportedRefreshRatesHz.ifEmpty { listOf(60, 90, 120) }
+    val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
+    val gpuSummary = remember(nativeGpuHardware) {
+        parseNativeGpuHardwareSummary(nativeGpuHardware)
+    }
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -1432,6 +1438,67 @@ private fun GraficosConsoleTab(
                     }
                 }
 
+                HorizontalDivider(color = CONSOLE_BORDER)
+
+                // Motor Gráfico Nativo (C++) Status Card
+                val engineActive = shizukuStatus.isReady && shizukuStatus.isGraphicsMotorActive
+                val accentColor = when {
+                    !shizukuStatus.isReady -> CONSOLE_AMBER
+                    engineActive -> CONSOLE_GREEN
+                    else -> CONSOLE_CYAN
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = accentColor.copy(alpha = 0.08f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .testTag("console_native_gfx_motor_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "MOTOR GRÁFICO NATIVO (C++)",
+                                style = NexoraMonoStyles.metricSmall,
+                                color = accentColor
+                            )
+                            Text(
+                                text = when {
+                                    !shizukuStatus.isReady -> "SHIZUKU OFF"
+                                    engineActive -> "ATIVO"
+                                    else -> "ESPERA"
+                                },
+                                style = NexoraMonoStyles.metricSmall,
+                                color = accentColor
+                            )
+                        }
+                        if (gpuSummary.isNotBlank()) {
+                            Text(
+                                text = gpuSummary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = if (shizukuStatus.isReady) shizukuStatus.nativeGraphicsMotorStatus
+                            else "Autorize o Shizuku-Next para travar driver GPU e pipeline Vulkan/EGL.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF9FB0C4),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
                 Spacer(Modifier.weight(1f))
 
                 Text(
@@ -1441,6 +1508,22 @@ private fun GraficosConsoleTab(
                 )
             }
         }
+    }
+}
+
+private fun parseNativeGpuHardwareSummary(raw: String): String {
+    if (raw.isBlank()) return ""
+    val parts = raw.split("|").mapNotNull { entry ->
+        val idx = entry.indexOf(':')
+        if (idx > 0) entry.substring(0, idx) to entry.substring(idx + 1) else null
+    }.toMap()
+    val gpu = parts["GPU"]?.takeIf { it.isNotBlank() && it != "Indisponível" } ?: return ""
+    val vk = parts["VK"]?.takeIf { it != "0.0" && it.isNotBlank() }
+    val clk = parts["CLK"]?.toIntOrNull()?.takeIf { it > 0 }
+    return buildString {
+        append(gpu)
+        if (vk != null) append(" · Vulkan ").append(vk)
+        if (clk != null) append(" · ").append(clk).append(" MHz")
     }
 }
 

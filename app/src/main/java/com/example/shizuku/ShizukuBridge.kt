@@ -27,6 +27,8 @@ data class ShizukuStatus(
     val reducedGraphicsScale: Float = 1.0f,
     val isNativeMotorActive: Boolean = false,
     val nativeMotorStatus: String = "Parado",
+    val isGraphicsMotorActive: Boolean = false,
+    val nativeGraphicsMotorStatus: String = "Parado",
     val lastCommandResult: String? = null
 ) {
     val isReady: Boolean
@@ -78,7 +80,9 @@ object ShizukuBridge {
                 it.copy(
                     isServiceBound = false,
                     isNativeMotorActive = false,
-                    nativeMotorStatus = "Parado"
+                    nativeMotorStatus = "Parado",
+                    isGraphicsMotorActive = false,
+                    nativeGraphicsMotorStatus = "Parado"
                 )
             }
         }
@@ -97,6 +101,8 @@ object ShizukuBridge {
                 isServiceBound = false,
                 isNativeMotorActive = false,
                 nativeMotorStatus = "Parado",
+                isGraphicsMotorActive = false,
+                nativeGraphicsMotorStatus = "Parado",
                 uidLabel = "Shizuku-Next parado"
             )
         }
@@ -338,7 +344,12 @@ object ShizukuBridge {
         val result = runCatching { service.resetReducedGraphics(packageName) }
             .getOrElse { "Erro Shizuku-Next: ${it.message}" }
         _status.update {
-            it.copy(reducedGraphicsScale = 1.0f, lastCommandResult = result)
+            it.copy(
+                reducedGraphicsScale = 1.0f,
+                isGraphicsMotorActive = false,
+                nativeGraphicsMotorStatus = "Parado",
+                lastCommandResult = result
+            )
         }
         result
     }
@@ -384,9 +395,12 @@ object ShizukuBridge {
             )
         }.getOrElse { "Erro Shizuku-Next: ${it.message}" }
 
+        val graphicsActive = result.contains("ATIVO:")
         _status.update {
             it.copy(
                 reducedGraphicsScale = if (preserveSensiAndHud) 1.0f else scaleFactor,
+                isGraphicsMotorActive = graphicsActive,
+                nativeGraphicsMotorStatus = if (graphicsActive) result.substringAfter("ATIVO:").trim() else it.nativeGraphicsMotorStatus,
                 lastCommandResult = result
             )
         }
@@ -410,7 +424,14 @@ object ShizukuBridge {
             service.forceGpuGraphics(packageName, lodScale, forceAngleVulkan, performanceMode)
         }.getOrElse { "Erro Shizuku-Next: ${it.message}" }
 
-        _status.update { it.copy(lastCommandResult = result) }
+        val graphicsActive = result.contains("ATIVO:")
+        _status.update {
+            it.copy(
+                isGraphicsMotorActive = graphicsActive,
+                nativeGraphicsMotorStatus = if (graphicsActive) result.substringAfter("ATIVO:").trim() else it.nativeGraphicsMotorStatus,
+                lastCommandResult = result
+            )
+        }
         result
     }
 
@@ -618,7 +639,14 @@ object ShizukuBridge {
                 disableVsync
             )
         }.getOrElse { "Erro: ${it.message}" }
-        _status.update { it.copy(lastCommandResult = res) }
+        val graphicsActive = res.contains("ATIVO:")
+        _status.update {
+            it.copy(
+                isGraphicsMotorActive = graphicsActive,
+                nativeGraphicsMotorStatus = if (graphicsActive) res.substringAfter("ATIVO:").trim() else "Em espera",
+                lastCommandResult = res
+            )
+        }
         res
     }
 
@@ -699,5 +727,88 @@ object ShizukuBridge {
     suspend fun getNativeTouchMotorStatus(): String = withContext(Dispatchers.IO) {
         val service = ensureServiceBound() ?: return@withContext "PARADO"
         runCatching { service.nativeTouchMotorStatus }.getOrElse { "ERRO:${it.message}" }
+    }
+
+    suspend fun updateNativeGraphicsMotor(
+        packageName: String,
+        presetKey: String,
+        fpsLimit: Int,
+        downscaleFactor: Float,
+        gameModeCode: Int,
+        msaa4x: Boolean,
+        colorSaturation: Float,
+        colorMode: String,
+        textureLodBias: Float,
+        driverMode: String,
+        disableVsync: Boolean,
+        crispPixels: Boolean,
+        steppedDistance: Boolean,
+        forceGpu: Boolean,
+        preserveSensiAndHud: Boolean
+    ): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: run {
+            _status.update {
+                it.copy(isGraphicsMotorActive = false, nativeGraphicsMotorStatus = "Aguardando Shizuku-Next")
+            }
+            return@withContext "SHIZUKU_OFF"
+        }
+        val res = runCatching {
+            service.updateNativeGraphicsMotor(
+                packageName,
+                presetKey,
+                fpsLimit,
+                downscaleFactor,
+                gameModeCode,
+                msaa4x,
+                colorSaturation,
+                colorMode,
+                textureLodBias,
+                driverMode,
+                disableVsync,
+                crispPixels,
+                steppedDistance,
+                forceGpu,
+                preserveSensiAndHud
+            )
+        }.getOrElse { "ERRO:${it.message}" }
+
+        val active = res.startsWith("ATIVO:")
+        val label = when {
+            active -> res.removePrefix("ATIVO:").trim()
+            res.startsWith("STANDBY:") -> "Em espera (perfil padrão)"
+            else -> res
+        }
+        _status.update {
+            it.copy(
+                isGraphicsMotorActive = active,
+                nativeGraphicsMotorStatus = label,
+                lastCommandResult = if (active) "Motor Gráfico: $label" else label
+            )
+        }
+        res
+    }
+
+    suspend fun stopNativeGraphicsMotor(restoreSystem: Boolean = true): String = withContext(Dispatchers.IO) {
+        val service = privilegedService
+        val res = if (service != null) {
+            runCatching { service.stopNativeGraphicsMotor(restoreSystem) }.getOrElse { "PARADO" }
+        } else {
+            "PARADO"
+        }
+        _status.update {
+            it.copy(isGraphicsMotorActive = false, nativeGraphicsMotorStatus = "Parado")
+        }
+        res
+    }
+
+    suspend fun getNativeGraphicsMotorStatus(): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext "PARADO"
+        runCatching { service.nativeGraphicsMotorStatus }.getOrElse { "ERRO:${it.message}" }
+    }
+
+    suspend fun inspectNativeGpuHardware(): String = withContext(Dispatchers.IO) {
+        val service = privilegedService
+        val remote = if (service != null) runCatching { service.inspectNativeGpuHardware() }.getOrNull() else null
+        remote ?: NexoraGraphicsMotorBridge.inspectGpuHardware()
     }
 }

@@ -174,6 +174,7 @@ class FloatingModMenuViewBuilder(
     private lateinit var preserveSensiPill: TextView
     private lateinit var forceGpuPill: TextView
     private lateinit var disableVsyncPill: TextView
+    private lateinit var graphicsMotorBannerTv: TextView
     private lateinit var shizukuAuthBtn: TextView
     private lateinit var crosshairPill: TextView
     private val gfxPresetButtons = mutableMapOf<String, TextView>()
@@ -1576,6 +1577,23 @@ class FloatingModMenuViewBuilder(
             onToggleForceGpu(!FloatingOverlayBus.state.value.texturaForceGpu)
         }
 
+        graphicsMotorBannerTv = TextView(context).apply {
+            text = "⚡ Motor Gráfico Nativo (C++): Em espera"
+            gravity = Gravity.CENTER_VERTICAL
+            setTextColor(COL_TEXT_DIM)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+            typeface = monoFont ?: Typeface.MONOSPACE
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 8, strokeDp = 1f)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        col.addView(graphicsMotorBannerTv, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(4); bottomMargin = dp(2) })
+
         val btnRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(4), 0, 0)
@@ -1973,6 +1991,34 @@ class FloatingModMenuViewBuilder(
                     shizukuAuthBtn.text = "🔓 SHIZUKU-NEXT (SENSI 5X + GPU)"
                     shizukuAuthBtn.setTextColor(COL_AMBER)
                     shizukuAuthBtn.background = roundedRect(0x22FBBF24, COL_AMBER, radiusDp = 10, strokeDp = 1f)
+                }
+            }
+        }
+
+        if (::graphicsMotorBannerTv.isInitialized) {
+            val gfxTag = when {
+                !shizukuReady -> "LOCKED"
+                shizukuStatus.isGraphicsMotorActive -> "ACTIVE:${shizukuStatus.nativeGraphicsMotorStatus}"
+                else -> "STANDBY:${shizukuStatus.nativeGraphicsMotorStatus}"
+            }
+            if (graphicsMotorBannerTv.tag != gfxTag) {
+                graphicsMotorBannerTv.tag = gfxTag
+                when {
+                    !shizukuReady -> {
+                        graphicsMotorBannerTv.text = "⚡ Motor Gráfico C++: Conecte o Shizuku-Next"
+                        graphicsMotorBannerTv.setTextColor(COL_AMBER)
+                        graphicsMotorBannerTv.background = roundedRect(0x18FBBF24, COL_AMBER, radiusDp = 8, strokeDp = 1f)
+                    }
+                    shizukuStatus.isGraphicsMotorActive -> {
+                        graphicsMotorBannerTv.text = "⚡ Motor Gráfico C++: ${shizukuStatus.nativeGraphicsMotorStatus}"
+                        graphicsMotorBannerTv.setTextColor(COL_MINT)
+                        graphicsMotorBannerTv.background = roundedRect(0x1E34D399, COL_MINT, radiusDp = 8, strokeDp = 1f)
+                    }
+                    else -> {
+                        graphicsMotorBannerTv.text = "⚡ Motor Gráfico C++: Em espera (Padrão)"
+                        graphicsMotorBannerTv.setTextColor(COL_TEXT_DIM)
+                        graphicsMotorBannerTv.background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 8, strokeDp = 1f)
+                    }
                 }
             }
         }

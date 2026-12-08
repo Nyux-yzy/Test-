@@ -43,7 +43,8 @@ data class GameSpaceUiState(
     val heavyBackgroundApps: List<BackgroundAppMemoryItem> = emptyList(),
     val graphicsConfig: GraphicsConsoleConfig = GraphicsConsoleConfig(),
     val modoLeveEnabled: Boolean = false,
-    val modoLeveScalePct: Int = 70
+    val modoLeveScalePct: Int = 70,
+    val nativeGpuHardware: String = ""
 )
 
 class GameSpaceViewModel(
@@ -69,6 +70,7 @@ class GameSpaceViewModel(
     private val _ramHistory = MutableStateFlow(List(24) { initialTelemetry.ramUsagePercent })
     private val _tempHistory = MutableStateFlow(List(16) { initialTelemetry.batteryTempCelsius })
     private val _heavyApps = MutableStateFlow<List<BackgroundAppMemoryItem>>(emptyList())
+    private val _nativeGpuHardware = MutableStateFlow("")
 
     private val lastPingMs = MutableStateFlow<Int?>(null)
 
@@ -105,9 +107,10 @@ class GameSpaceViewModel(
     private val configFlow = combine(
         preferencesRepository.graphicsConsoleConfig,
         preferencesRepository.modoLeveEnabled,
-        preferencesRepository.modoLeveScalePct
-    ) { gfx, leveOn, levePct ->
-        Triple(gfx, leveOn, levePct)
+        preferencesRepository.modoLeveScalePct,
+        _nativeGpuHardware
+    ) { gfx, leveOn, levePct, gpuHw ->
+        listOf(gfx, leveOn, levePct, gpuHw)
     }
 
     val uiState: StateFlow<GameSpaceUiState> = combine(
@@ -133,9 +136,10 @@ class GameSpaceViewModel(
             ramHistory = extra[2] as List<Int>,
             tempHistory = extra[3] as List<Float>,
             heavyBackgroundApps = extra[4] as List<BackgroundAppMemoryItem>,
-            graphicsConfig = cfg.first,
-            modoLeveEnabled = cfg.second,
-            modoLeveScalePct = cfg.third
+            graphicsConfig = cfg[0] as GraphicsConsoleConfig,
+            modoLeveEnabled = cfg[1] as Boolean,
+            modoLeveScalePct = cfg[2] as Int,
+            nativeGpuHardware = cfg[3] as String
         )
     }.stateIn(
         scope = viewModelScope,
@@ -148,6 +152,13 @@ class GameSpaceViewModel(
         refreshInstalledApps()
         measureInitialPing()
         refreshHeavyBackgroundApps()
+        refreshNativeGpuHardware()
+    }
+
+    fun refreshNativeGpuHardware() {
+        viewModelScope.launch {
+            _nativeGpuHardware.value = ShizukuBridge.inspectNativeGpuHardware()
+        }
     }
 
     private fun startTelemetryLoop() {
@@ -259,25 +270,29 @@ class GameSpaceViewModel(
                 ShizukuBridge.setSystemAnimationScale(anim)
                 ShizukuBridge.setFixedPerformanceMode(config.fixedPerfMode)
                 ShizukuBridge.setBatterySaverMode(config.batterySaver)
-                if (targetPackage.isNotBlank()) {
-                    val modeCode = when (config.gameMode) {
-                        "STANDARD" -> 1
-                        "BATTERY" -> 3
-                        else -> 2
-                    }
-                    ShizukuBridge.applyFullGraphicsProfile(
-                        packageName = targetPackage,
-                        fpsLimit = config.fpsLimit,
-                        downscaleFactor = config.gameScalePct / 100f,
-                        gameModeCode = modeCode,
-                        msaa4x = config.msaa4x,
-                        colorSaturation = config.colorSaturation,
-                        colorMode = config.colorMode,
-                        textureLodBias = config.textureLodBias,
-                        driverMode = config.driverMode,
-                        disableVsync = config.disableVsync
-                    )
+                val modeCode = when (config.gameMode) {
+                    "STANDARD" -> 1
+                    "BATTERY" -> 3
+                    else -> 2
                 }
+                val overlayCur = FloatingOverlayBus.state.value
+                ShizukuBridge.updateNativeGraphicsMotor(
+                    packageName = targetPackage,
+                    presetKey = config.graphicsPreset,
+                    fpsLimit = config.fpsLimit,
+                    downscaleFactor = config.gameScalePct / 100f,
+                    gameModeCode = modeCode,
+                    msaa4x = config.msaa4x,
+                    colorSaturation = config.colorSaturation,
+                    colorMode = config.colorMode,
+                    textureLodBias = config.textureLodBias,
+                    driverMode = config.driverMode,
+                    disableVsync = config.disableVsync,
+                    crispPixels = overlayCur.texturaCrispPixels,
+                    steppedDistance = overlayCur.texturaSteppedDistance,
+                    forceGpu = overlayCur.texturaForceGpu,
+                    preserveSensiAndHud = overlayCur.texturaPreserveSensiAndHud
+                )
             }
         }
     }
@@ -292,12 +307,17 @@ class GameSpaceViewModel(
             "ULTRA_MAX" -> "Ultra Máximo"
             else -> "Equilibrado"
         }
-        _launchFeedback.value = "Perfil gráfico $label aplicado."
+        _launchFeedback.value = "Motor Gráfico: $label aplicado."
     }
 
     fun resetGraphicsConfig(targetPackage: String) {
         val def = GraphicsConsoleConfig()
         updateGraphicsConfig(def, targetPackage)
+        viewModelScope.launch {
+            if (ShizukuBridge.status.value.isReady) {
+                ShizukuBridge.stopNativeGraphicsMotor(true)
+            }
+        }
         _launchFeedback.value = "Gráficos restaurados ao padrão."
     }
 
@@ -384,18 +404,6 @@ class GameSpaceViewModel(
             val overlayCur = FloatingOverlayBus.state.value
             val shizukuReady = ShizukuBridge.status.value.isReady
             if (shizukuReady) {
-                ShizukuBridge.applyTexturaLeve(
-                    packageName = profile.packageName,
-                    scaleFactor = effectiveScale,
-                    crispPixels = overlayCur.texturaCrispPixels,
-                    steppedDistance = overlayCur.texturaSteppedDistance,
-                    performanceMode = profile.performanceMode != "ECO",
-                    sensiX = profile.sensiX,
-                    sensiY = profile.sensiY,
-                    touchBoost = overlayCur.touchBoostEnabled,
-                    preserveSensiAndHud = overlayCur.texturaPreserveSensiAndHud && !modoLeveOn && gfx.gameScalePct >= 100,
-                    forceGpu = overlayCur.texturaForceGpu
-                )
                 ShizukuBridge.applyTouchProfile(
                     sensiX = profile.sensiX,
                     sensiY = profile.sensiY,
@@ -410,8 +418,9 @@ class GameSpaceViewModel(
                     "BATTERY" -> 3
                     else -> 2
                 }
-                ShizukuBridge.applyFullGraphicsProfile(
+                ShizukuBridge.updateNativeGraphicsMotor(
                     packageName = profile.packageName,
+                    presetKey = gfx.graphicsPreset,
                     fpsLimit = gfx.fpsLimit,
                     downscaleFactor = effectiveScale,
                     gameModeCode = modeCode,
@@ -420,7 +429,11 @@ class GameSpaceViewModel(
                     colorMode = gfx.colorMode,
                     textureLodBias = gfx.textureLodBias,
                     driverMode = gfx.driverMode,
-                    disableVsync = gfx.disableVsync
+                    disableVsync = gfx.disableVsync,
+                    crispPixels = overlayCur.texturaCrispPixels,
+                    steppedDistance = overlayCur.texturaSteppedDistance,
+                    forceGpu = overlayCur.texturaForceGpu,
+                    preserveSensiAndHud = overlayCur.texturaPreserveSensiAndHud && !modoLeveOn && gfx.gameScalePct >= 100
                 )
                 if (gfx.refreshRateHz > 0) {
                     ShizukuBridge.setRefreshRateHz(gfx.refreshRateHz)

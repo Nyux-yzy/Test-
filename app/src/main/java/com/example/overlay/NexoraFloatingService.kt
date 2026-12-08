@@ -140,7 +140,6 @@ class NexoraFloatingService : Service() {
     private var menuView: View? = null
     private var crosshairView: CrosshairOverlayView? = null
     private var dragPanelView: View? = null
-    private var sendingAimGesture = false
     private var dragCircleView: NexoraDragCircleView? = null
     private var resolutionPanelView: View? = null
 
@@ -634,7 +633,6 @@ class NexoraFloatingService : Service() {
     }
 
     private fun hideAllOverlayWindowsImmediately() {
-        aimShortcuts.values.forEach { it.visibility = View.GONE }
         bubbleView?.visibility = View.GONE
         menuView?.visibility = View.GONE
         dragPanelView?.visibility = View.GONE
@@ -2200,92 +2198,6 @@ class NexoraFloatingService : Service() {
         }
     }
 
-    private val aimShortcuts = mutableMapOf<Boolean, android.widget.TextView>()
-
-    private fun syncAimShortcut(upward: Boolean, active: Boolean, target: WindowManager.LayoutParams) {
-        val existing = aimShortcuts[upward]
-        if (!active || sessionGamePackage.isBlank() || isShuttingDown ||
-            !FloatingOverlayBus.state.value.isServiceRunning) {
-            existing?.visibility = View.GONE
-            return
-        }
-        val dm = resources.displayMetrics
-        val side = (36 * dm.density).roundToInt()
-        val gap = (4 * dm.density).roundToInt()
-        val right = target.x + target.width + gap
-        val left = target.x - side - gap
-        val x = if (upward && right + side <= dm.widthPixels || left < 0) right else left
-        val y = target.y + (target.height - side) / 2
-        val px = x.coerceIn(0, (dm.widthPixels - side).coerceAtLeast(0))
-        val py = y.coerceIn(0, (dm.heightPixels - side).coerceAtLeast(0))
-        if (existing != null) {
-            val lp = existing.layoutParams as? WindowManager.LayoutParams ?: return
-            if (lp.x != px || lp.y != py) {
-                lp.x = px
-                lp.y = py
-                windowManager.updateViewLayout(existing, lp)
-            }
-            existing.visibility = View.VISIBLE
-            return
-        }
-        val button = android.widget.TextView(this).apply {
-            text = if (upward) "↑" else "↓"
-            contentDescription = if (upward) "Acionar Drag" else "Acionar Stable"
-            gravity = Gravity.CENTER
-            textSize = 20f
-            setTextColor(android.graphics.Color.WHITE)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(0xEE463566.toInt())
-            }
-            setOnClickListener {
-                val marker: View = (if (upward) dragCircleView else stableAimOverlayView) ?: return@setOnClickListener
-                val location = IntArray(2)
-                marker.getLocationOnScreen(location)
-                val state = FloatingOverlayBus.state.value
-                val power = if (upward) state.dragPercent else state.stableAimPercent
-                if (!sendingAimGesture && !isShuttingDown && power > 0) {
-                    sendAimGesture(location[0] + marker.width / 2f, location[1] + marker.height / 2f,
-                        upward, power, state.stableAimDelayMs)
-                }
-            }
-        }
-        val lp = createOverlayLayoutParams(side, side, Gravity.TOP or Gravity.LEFT, px, py, touchable = true)
-        runCatching { windowManager.addView(button, lp) }.onSuccess { aimShortcuts[upward] = button }
-    }
-
-    private fun sendAimGesture(x: Float, y: Float, upward: Boolean, power: Int, stableDelay: Int) {
-        val gamePackage = sessionGamePackage
-        val dm = resources.displayMetrics
-        val travel = dm.heightPixels * 0.18f * power.coerceIn(0, 100) / 100f
-        val endY = (y + if (upward) -travel else travel).coerceIn(0f, (dm.heightPixels - 1).toFloat())
-        sendingAimGesture = true
-        dragCircleView?.visibility = View.GONE
-        stableAimOverlayView?.visibility = View.GONE
-        serviceScope.launch {
-            try {
-                // Allow WindowManager to hide both triggers before starting the synthetic gesture.
-                delay(40)
-                if (isShuttingDown || sessionGamePackage != gamePackage) return@launch
-                val foreground = ShizukuBridge.getForegroundPackage()
-                if (foreground != gamePackage) return@launch
-                val ok = ShizukuBridge.injectDragSwipeHold(
-                    x, y, x, endY, 90, 0, if (upward) 0 else stableDelay
-                )
-                if (!ok) showBottomToastPill("O Android não aceitou o gesto")
-            } finally {
-                sendingAimGesture = false
-                val cur = FloatingOverlayBus.state.value
-                val visible = !isShuttingDown && cur.isServiceRunning && (cur.isBubbleVisible || cur.alwaysShowBubble)
-                val modal = cur.isMenuExpanded || cur.isDragAdjustOpen || cur.isStableAimPanelOpen ||
-                    cur.isResolutionPanelOpen || cur.isOverlayAjustesOpen || cur.isMacroPanelOpen ||
-                    cur.isHzPanelOpen || cur.isFocusAreaPanelOpen
-                dragCircleView?.visibility = if (visible && (cur.dragBoostEnabled || cur.isDragAdjustOpen)) View.VISIBLE else View.GONE
-                stableAimOverlayView?.visibility = if (visible && (cur.isStableAimPanelOpen || cur.stableAimEnabled && !modal)) View.VISIBLE else View.GONE
-            }
-        }
-    }
-
     private fun updateDragCircleTouchability(state: FloatingOverlayState) {
         val circle = dragCircleView ?: return
         val params = dragCircleParams ?: return
@@ -2295,7 +2207,6 @@ class NexoraFloatingService : Service() {
         val canAssist = NexoraTouchEngineApi.isShizukuTouchReady()
         val assistActive = !state.isDragAdjustOpen && !anyBlockingModal &&
             state.dragBoostEnabled && state.dragPercent > 0 && canAssist
-        syncAimShortcut(true, assistActive && (state.isBubbleVisible || state.alwaysShowBubble), params)
         val shouldBeTouchable = state.isDragAdjustOpen
         circle.isAssistEnabled = assistActive
         val newFlags = if (shouldBeTouchable) {
@@ -2346,7 +2257,6 @@ class NexoraFloatingService : Service() {
         val canAssist = NexoraTouchEngineApi.isShizukuTouchReady()
         val assistActive = !state.isStableAimPanelOpen && !anyBlockingModal &&
             state.stableAimEnabled && state.stableAimPercent > 0 && canAssist
-        syncAimShortcut(false, assistActive && (state.isBubbleVisible || state.alwaysShowBubble), params)
         val shouldBeTouchable = state.isStableAimPanelOpen
         aim.isAssistEnabled = assistActive
         val newFlags = if (shouldBeTouchable) {
@@ -2477,7 +2387,7 @@ class NexoraFloatingService : Service() {
                         state.isStableAimPanelOpen ||
                             (state.stableAimEnabled && !anyModalOpen)
                         )
-                    aim.visibility = if (showStableCircle && !sendingAimGesture) View.VISIBLE else View.GONE
+                    aim.visibility = if (showStableCircle) View.VISIBLE else View.GONE
                     aim.isEditMode = state.isStableAimPanelOpen
                     aim.opacityPercent = state.stableAimOpacity
                     aim.stablePercent = state.stableAimPercent
@@ -2529,7 +2439,7 @@ class NexoraFloatingService : Service() {
 
                 dragCircleView?.let { circle ->
                     val showCircle = overlayVisible && (state.isDragAdjustOpen || state.dragBoostEnabled)
-                    circle.visibility = if (showCircle && !sendingAimGesture) View.VISIBLE else View.GONE
+                    circle.visibility = if (showCircle) View.VISIBLE else View.GONE
                     circle.isEditMode = state.isDragAdjustOpen
                     circle.circleOpacityPercent = state.dragCircleOpacity
                     circle.dragPercent = state.dragPercent
@@ -2855,8 +2765,6 @@ class NexoraFloatingService : Service() {
             focusAreaPanelController?.rootView, focusAreaCircleView,
             ramBoostOverlayView, bottomToastPillView
         ).forEach { v -> v?.let { runCatching { windowManager.removeView(it) } } }
-        aimShortcuts.values.forEach { runCatching { windowManager.removeView(it) } }
-        aimShortcuts.clear()
         serviceScope.cancel()
     }
 

@@ -1421,7 +1421,7 @@ class NexoraFloatingService : Service() {
                 areaMode = state.touchAreaMode
             }
             val (zoneX, zoneW) = computeTouchZoneBounds(state.touchAreaMode, dm.widthPixels)
-            touchZoneParams = createOverlayLayoutParams(zoneW, dm.heightPixels, Gravity.TOP or Gravity.START, zoneX, 0, touchable = false)
+            touchZoneParams = createOverlayLayoutParams(zoneW, dm.heightPixels, Gravity.TOP or Gravity.START, zoneX, 0, touchable = false).apply { alpha = 0.22f }
             runCatching { windowManager.addView(touchZoneView, touchZoneParams) }
         }
         if (bubbleView == null) {
@@ -1449,7 +1449,7 @@ class NexoraFloatingService : Service() {
         if (crosshairView == null) {
             val sizePx = (64 * density).roundToInt()
             crosshairView = CrosshairOverlayView(this).apply { visibility = View.GONE }
-            crosshairParams = createOverlayLayoutParams(sizePx, sizePx, Gravity.CENTER, 0, 0, touchable = false)
+            crosshairParams = createOverlayLayoutParams(sizePx, sizePx, Gravity.CENTER, 0, 0, touchable = false).apply { alpha = 0.22f }
             runCatching { windowManager.addView(crosshairView, crosshairParams) }
         }
         if (dragPanelView == null) {
@@ -2035,7 +2035,7 @@ class NexoraFloatingService : Service() {
             !state.isResolutionPanelOpen
         view.areaMode = state.touchAreaMode
         view.showBorder = state.showTouchZoneBorder
-        view.visibility = if (active) View.VISIBLE else View.GONE
+        view.visibility = if (active && state.showTouchZoneBorder) View.VISIBLE else View.GONE
 
         val dm = resources.displayMetrics
         val (zoneX, zoneW) = computeTouchZoneBounds(state.touchAreaMode, dm.widthPixels)
@@ -2181,7 +2181,9 @@ class NexoraFloatingService : Service() {
         } else {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         }
-        if (params.flags != newFlags) {
+        val alpha = if (shouldBeTouchable) 1f else 0.22f
+        if (params.flags != newFlags || params.alpha != alpha) {
+            params.alpha = alpha
             params.flags = newFlags
             runCatching { windowManager.updateViewLayout(circle, params) }
         }

@@ -1925,12 +1925,15 @@ class FloatingModMenuViewBuilder(
     }
 
     fun syncDragPanel(state: FloatingOverlayState) {
+        val shizuku = com.example.shizuku.ShizukuBridge.status.value
         dragPanelController?.sync(
             dragEnabled = state.dragBoostEnabled,
             dragPercent = state.dragPercent,
             circleSizeDp = state.dragCircleSizeDp,
             opacityPercent = state.dragCircleOpacity,
-            shizukuReady = com.example.shizuku.ShizukuBridge.status.value.isReady
+            shizukuReady = shizuku.isReady,
+            nativeMotorActive = shizuku.isNativeMotorActive,
+            nativeMotorLabel = shizuku.nativeMotorStatus
         )
     }
 

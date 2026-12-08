@@ -25,6 +25,8 @@ data class ShizukuStatus(
     val uidLabel: String = "Não conectado",
     val installedPackageName: String? = null,
     val reducedGraphicsScale: Float = 1.0f,
+    val isNativeMotorActive: Boolean = false,
+    val nativeMotorStatus: String = "Parado",
     val lastCommandResult: String? = null
 ) {
     val isReady: Boolean
@@ -72,7 +74,13 @@ object ShizukuBridge {
 
         override fun onServiceDisconnected(name: ComponentName?) {
             privilegedService = null
-            _status.update { it.copy(isServiceBound = false) }
+            _status.update {
+                it.copy(
+                    isServiceBound = false,
+                    isNativeMotorActive = false,
+                    nativeMotorStatus = "Parado"
+                )
+            }
         }
     }
 
@@ -87,6 +95,8 @@ object ShizukuBridge {
             it.copy(
                 isBinderAlive = false,
                 isServiceBound = false,
+                isNativeMotorActive = false,
+                nativeMotorStatus = "Parado",
                 uidLabel = "Shizuku-Next parado"
             )
         }
@@ -610,5 +620,83 @@ object ShizukuBridge {
         }.getOrElse { "Erro: ${it.message}" }
         _status.update { it.copy(lastCommandResult = res) }
         res
+    }
+
+    suspend fun updateNativeTouchMotor(
+        screenW: Int,
+        screenH: Int,
+        rotation: Int,
+        dragEnabled: Boolean,
+        dragPercent: Int,
+        dragCxPx: Float,
+        dragCyPx: Float,
+        dragRadiusPx: Float,
+        stableEnabled: Boolean,
+        stablePercent: Int,
+        stableDelayMs: Int,
+        stableCxPx: Float,
+        stableCyPx: Float,
+        stableRadiusPx: Float,
+        focusEnabled: Boolean,
+        focusCxPx: Float,
+        focusCyPx: Float,
+        focusRadiusPx: Float,
+        sensiEnabled: Boolean,
+        sensiAccel: Boolean,
+        sensiX: Float,
+        sensiY: Float
+    ): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: run {
+            _status.update {
+                it.copy(isNativeMotorActive = false, nativeMotorStatus = "Aguardando Shizuku-Next")
+            }
+            return@withContext "SHIZUKU_OFF"
+        }
+        val res = runCatching {
+            service.updateNativeTouchMotor(
+                screenW, screenH, rotation,
+                dragEnabled, dragPercent, dragCxPx, dragCyPx, dragRadiusPx,
+                stableEnabled, stablePercent, stableDelayMs, stableCxPx, stableCyPx, stableRadiusPx,
+                focusEnabled, focusCxPx, focusCyPx, focusRadiusPx,
+                sensiEnabled, sensiAccel, sensiX, sensiY
+            )
+        }.getOrElse { "ERRO:${it.message}" }
+
+        val active = res.startsWith("ATIVO:")
+        val formattedStatus = when {
+            active -> {
+                val dev = res.removePrefix("ATIVO:").substringAfter("|", "Touchscreen")
+                "Motor EVDEV ativo ($dev)"
+            }
+            res.startsWith("STANDBY:") -> "Em espera (toque padrão)"
+            res.startsWith("NO_PERMISSION_") -> "Shizuku UID 2000 (calibração do sistema)"
+            else -> res
+        }
+        _status.update {
+            it.copy(
+                isNativeMotorActive = active,
+                nativeMotorStatus = formattedStatus,
+                lastCommandResult = formattedStatus
+            )
+        }
+        res
+    }
+
+    suspend fun stopNativeTouchMotor(): String = withContext(Dispatchers.IO) {
+        val service = privilegedService
+        val res = if (service != null) {
+            runCatching { service.stopNativeTouchMotor() }.getOrElse { "PARADO" }
+        } else {
+            "PARADO"
+        }
+        _status.update {
+            it.copy(isNativeMotorActive = false, nativeMotorStatus = "Parado")
+        }
+        res
+    }
+
+    suspend fun getNativeTouchMotorStatus(): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext "PARADO"
+        runCatching { service.nativeTouchMotorStatus }.getOrElse { "ERRO:${it.message}" }
     }
 }

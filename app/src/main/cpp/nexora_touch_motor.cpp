@@ -1,0 +1,1204 @@
+#include <jni.h>
+#include <android/log.h>
+
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/input.h>
+#include <linux/uinput.h>
+#include <poll.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#define LOG_TAG "NexoraTouchMotor"
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
+#define LOGW(...) __android_log_print(ANDROID_LOG_WARN, LOG_TAG, __VA_ARGS__)
+#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+
+namespace {
+
+constexpr int kMaxSlots = 16;
+constexpr int kMaxPacketEvents = 128;
+constexpr size_t kBitsPerLong = sizeof(unsigned long) * 8;
+constexpr const char* kVirtualDeviceName = "Nexora Virtual Touchscreen";
+
+inline bool test_bit(const unsigned long* arr, int bit) {
+    if (bit < 0) return false;
+    return (arr[bit / kBitsPerLong] >> (bit % kBitsPerLong)) & 1UL;
+}
+
+inline int64_t timeval_to_us(const struct timeval& tv) {
+    return static_cast<int64_t>(tv.tv_sec) * 1000000LL + static_cast<int64_t>(tv.tv_usec);
+}
+
+inline float clampf_val(float v, float lo, float hi) {
+    return (v < lo) ? lo : (v > hi ? hi : v);
+}
+
+inline int32_t clamp_i32(int32_t v, int32_t lo, int32_t hi) {
+    return (v < lo) ? lo : (v > hi ? hi : v);
+}
+
+struct MotorConfig {
+    int screenW = 1080;
+    int screenH = 2400;
+    int rotation = 0; // Surface.ROTATION_0..270 -> 0..3
+
+    bool dragEnabled = false;
+    int dragPercent = 0;
+    float dragCxPx = 0.0f;
+    float dragCyPx = 0.0f;
+    float dragRadiusPx = 0.0f;
+
+    bool stableEnabled = false;
+    int stablePercent = 0;
+    int stableDelayMs = 0;
+    float stableCxPx = 0.0f;
+    float stableCyPx = 0.0f;
+    float stableRadiusPx = 0.0f;
+
+    bool focusEnabled = false;
+    float focusCxPx = 0.0f;
+    float focusCyPx = 0.0f;
+    float focusRadiusPx = 0.0f;
+
+    bool sensiEnabled = true;
+    bool sensiAccel = true;
+    float sensiX = 1.25f;
+    float sensiY = 1.45f;
+};
+
+struct SlotState {
+    bool active = false;
+    bool justStarted = false;
+    bool hasSentOut = false;
+    bool touchedInPacket = false;
+
+    int32_t trackingId = -1;
+    int32_t rawX = 0;
+    int32_t rawY = 0;
+    int32_t outRawX = 0;
+    int32_t outRawY = 0;
+
+    float startScrX = 0.0f;
+    float startScrY = 0.0f;
+    float prevRawScrX = 0.0f;
+    float prevRawScrY = 0.0f;
+    float emaScrX = 0.0f;
+    float emaScrY = 0.0f;
+    int64_t downTimeUs = 0;
+    int64_t lastTimeUs = 0;
+
+    bool inDrag = false;
+    bool inStable = false;
+    bool inFocus = false;
+
+    bool isCaptured() const {
+        return inDrag || inStable || inFocus;
+    }
+
+    void resetAll() {
+        active = false;
+        justStarted = false;
+        hasSentOut = false;
+        touchedInPacket = false;
+        trackingId = -1;
+        inDrag = false;
+        inStable = false;
+        inFocus = false;
+    }
+};
+
+struct TouchDeviceCaps {
+    std::string path;
+    std::string name;
+    struct input_id id{};
+    int slotMin = 0;
+    int slotMax = kMaxSlots - 1;
+    struct input_absinfo absInfo[ABS_CNT]{};
+    bool hasAbs[ABS_CNT]{};
+    unsigned long evBits[(EV_CNT + kBitsPerLong - 1) / kBitsPerLong]{};
+    unsigned long keyBits[(KEY_CNT + kBitsPerLong - 1) / kBitsPerLong]{};
+    unsigned long absBits[(ABS_CNT + kBitsPerLong - 1) / kBitsPerLong]{};
+    unsigned long mscBits[(MSC_CNT + kBitsPerLong - 1) / kBitsPerLong]{};
+    unsigned long propBits[(INPUT_PROP_CNT + kBitsPerLong - 1) / kBitsPerLong]{};
+};
+
+std::mutex g_cfg_mutex;
+MotorConfig g_cfg;
+
+std::mutex g_lifecycle_mutex;
+std::mutex g_status_mutex;
+std::string g_status_str = "PARADO";
+std::string g_device_path;
+std::string g_device_name;
+
+std::atomic<bool> g_running{false};
+std::atomic<bool> g_grabbed{false};
+std::atomic<int> g_evdev_fd{-1};
+std::atomic<int> g_uinput_fd{-1};
+std::atomic<int64_t> g_filtered_packets{0};
+std::atomic<int64_t> g_captured_touches{0};
+std::atomic<int64_t> g_passthrough_touches{0};
+
+pthread_t g_worker_thread{};
+bool g_thread_joined = true;
+
+void set_status_str(const std::string& s) {
+    std::lock_guard<std::mutex> lock(g_status_mutex);
+    g_status_str = s;
+}
+
+std::string get_status_str() {
+    std::lock_guard<std::mutex> lock(g_status_mutex);
+    return g_status_str;
+}
+
+void emergency_ungrab_and_close() {
+    int efd = g_evdev_fd.exchange(-1);
+    if (efd >= 0) {
+        if (g_grabbed.exchange(false)) {
+            ioctl(efd, EVIOCGRAB, 0);
+        }
+        close(efd);
+    }
+    int ufd = g_uinput_fd.exchange(-1);
+    if (ufd >= 0) {
+        ioctl(ufd, UI_DEV_DESTROY);
+        close(ufd);
+    }
+}
+
+void handle_termination_signal(int sig) {
+    g_running.store(false);
+    emergency_ungrab_and_close();
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+void install_signal_safeguards() {
+    static bool installed = false;
+    if (!installed) {
+        installed = true;
+        signal(SIGTERM, handle_termination_signal);
+        signal(SIGINT, handle_termination_signal);
+    }
+}
+
+bool probe_touchscreen_device(const std::string& path, TouchDeviceCaps& caps, int& bestScore) {
+    int fd = open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) {
+        return false;
+    }
+
+    TouchDeviceCaps candidate;
+    candidate.path = path;
+
+    char nameBuf[128] = {0};
+    if (ioctl(fd, EVIOCGNAME(sizeof(nameBuf) - 1), nameBuf) >= 0) {
+        candidate.name = nameBuf;
+    } else {
+        candidate.name = path;
+    }
+
+    if (candidate.name == kVirtualDeviceName) {
+        close(fd);
+        return false;
+    }
+
+    if (ioctl(fd, EVIOCGID, &candidate.id) < 0) {
+        memset(&candidate.id, 0, sizeof(candidate.id));
+    }
+
+    if (ioctl(fd, EVIOCGBIT(0, sizeof(candidate.evBits)), candidate.evBits) < 0) {
+        close(fd);
+        return false;
+    }
+    if (!test_bit(candidate.evBits, EV_ABS)) {
+        close(fd);
+        return false;
+    }
+
+    if (ioctl(fd, EVIOCGBIT(EV_ABS, sizeof(candidate.absBits)), candidate.absBits) < 0) {
+        close(fd);
+        return false;
+    }
+    if (!test_bit(candidate.absBits, ABS_MT_POSITION_X) ||
+        !test_bit(candidate.absBits, ABS_MT_POSITION_Y)) {
+        close(fd);
+        return false;
+    }
+
+    ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(candidate.keyBits)), candidate.keyBits);
+    ioctl(fd, EVIOCGBIT(EV_MSC, sizeof(candidate.mscBits)), candidate.mscBits);
+    ioctl(fd, EVIOCGPROP(sizeof(candidate.propBits)), candidate.propBits);
+
+    if (test_bit(candidate.propBits, INPUT_PROP_POINTER) &&
+        !test_bit(candidate.propBits, INPUT_PROP_DIRECT)) {
+        // Skip trackpads/touchpads
+        close(fd);
+        return false;
+    }
+
+    for (int code = 0; code < ABS_CNT; ++code) {
+        if (test_bit(candidate.absBits, code)) {
+            if (ioctl(fd, EVIOCGABS(code), &candidate.absInfo[code]) == 0) {
+                candidate.hasAbs[code] = true;
+            }
+        }
+    }
+
+    if (!candidate.hasAbs[ABS_MT_POSITION_X] || !candidate.hasAbs[ABS_MT_POSITION_Y]) {
+        close(fd);
+        return false;
+    }
+
+    if (candidate.hasAbs[ABS_MT_SLOT]) {
+        candidate.slotMin = std::max(0, candidate.absInfo[ABS_MT_SLOT].minimum);
+        candidate.slotMax = std::min(kMaxSlots - 1, candidate.absInfo[ABS_MT_SLOT].maximum);
+    }
+
+    int score = 10;
+    if (test_bit(candidate.propBits, INPUT_PROP_DIRECT)) score += 50;
+    if (test_bit(candidate.absBits, ABS_MT_SLOT)) score += 30;
+    if (test_bit(candidate.absBits, ABS_MT_TRACKING_ID)) score += 20;
+    if (test_bit(candidate.keyBits, BTN_TOUCH)) score += 15;
+    if (candidate.name.find("touch") != std::string::npos ||
+        candidate.name.find("Touch") != std::string::npos ||
+        candidate.name.find("fts") != std::string::npos ||
+        candidate.name.find("goodix") != std::string::npos ||
+        candidate.name.find("synaptics") != std::string::npos ||
+        candidate.name.find("sec_touchscreen") != std::string::npos ||
+        candidate.name.find("novatek") != std::string::npos ||
+        candidate.name.find("focaltech") != std::string::npos ||
+        candidate.name.find("ili") != std::string::npos) {
+        score += 10;
+    }
+
+    close(fd);
+    if (score > bestScore) {
+        bestScore = score;
+        caps = candidate;
+        return true;
+    }
+    return false;
+}
+
+int find_best_touchscreen(TouchDeviceCaps& outCaps, int& outErr) {
+    DIR* dir = opendir("/dev/input");
+    if (!dir) {
+        outErr = errno;
+        return -1;
+    }
+
+    int bestScore = -1;
+    int lastDeniedErr = 0;
+    bool foundAnyEventNode = false;
+    struct dirent* entry = nullptr;
+    while ((entry = readdir(dir)) != nullptr) {
+        if (strncmp(entry->d_name, "event", 5) != 0) continue;
+        std::string fullPath = std::string("/dev/input/") + entry->d_name;
+        foundAnyEventNode = true;
+
+        int testFd = open(fullPath.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (testFd < 0) {
+            lastDeniedErr = errno;
+            continue;
+        }
+        close(testFd);
+
+        probe_touchscreen_device(fullPath, outCaps, bestScore);
+    }
+    closedir(dir);
+
+    if (bestScore < 0) {
+        outErr = lastDeniedErr != 0 ? lastDeniedErr : (foundAnyEventNode ? ENODEV : ENOENT);
+        return -1;
+    }
+
+    int fd = open(outCaps.path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) {
+        outErr = errno;
+        return -1;
+    }
+    outErr = 0;
+    return fd;
+}
+
+int create_virtual_uinput(const TouchDeviceCaps& caps, int& outErr) {
+    int ufd = open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+    if (ufd < 0) {
+        outErr = errno;
+        return -1;
+    }
+
+    ioctl(ufd, UI_SET_EVBIT, EV_SYN);
+    ioctl(ufd, UI_SET_EVBIT, EV_ABS);
+
+    if (test_bit(caps.evBits, EV_KEY)) {
+        ioctl(ufd, UI_SET_EVBIT, EV_KEY);
+        for (int k = 0; k < KEY_CNT; ++k) {
+            if (test_bit(caps.keyBits, k)) {
+                ioctl(ufd, UI_SET_KEYBIT, k);
+            }
+        }
+    }
+    // Always guarantee BTN_TOUCH is registered
+    ioctl(ufd, UI_SET_EVBIT, EV_KEY);
+    ioctl(ufd, UI_SET_KEYBIT, BTN_TOUCH);
+
+    if (test_bit(caps.evBits, EV_MSC)) {
+        ioctl(ufd, UI_SET_EVBIT, EV_MSC);
+        for (int m = 0; m < MSC_CNT; ++m) {
+            if (test_bit(caps.mscBits, m)) {
+                ioctl(ufd, UI_SET_MSCBIT, m);
+            }
+        }
+    }
+
+    for (int p = 0; p < INPUT_PROP_CNT; ++p) {
+        if (test_bit(caps.propBits, p)) {
+            ioctl(ufd, UI_SET_PROPBIT, p);
+        }
+    }
+    ioctl(ufd, UI_SET_PROPBIT, INPUT_PROP_DIRECT);
+
+    for (int a = 0; a < ABS_CNT; ++a) {
+        if (caps.hasAbs[a]) {
+            ioctl(ufd, UI_SET_ABSBIT, a);
+        }
+    }
+
+    struct uinput_setup usetup{};
+    usetup.id.bustype = BUS_VIRTUAL;
+    usetup.id.vendor = caps.id.vendor != 0 ? caps.id.vendor : 0x18D1;
+    usetup.id.product = static_cast<uint16_t>((caps.id.product != 0 ? caps.id.product : 0x5000) + 1);
+    usetup.id.version = caps.id.version != 0 ? caps.id.version : 1;
+    snprintf(usetup.name, UINPUT_MAX_NAME_SIZE, "%s", kVirtualDeviceName);
+
+    bool useModernSetup = (ioctl(ufd, UI_DEV_SETUP, &usetup) == 0);
+    if (useModernSetup) {
+        for (int a = 0; a < ABS_CNT; ++a) {
+            if (!caps.hasAbs[a]) continue;
+            struct uinput_abs_setup absSetup{};
+            absSetup.code = static_cast<uint16_t>(a);
+            absSetup.absinfo = caps.absInfo[a];
+            if (ioctl(ufd, UI_ABS_SETUP, &absSetup) < 0) {
+                LOGW("UI_ABS_SETUP failed for code=%d errno=%d", a, errno);
+            }
+        }
+    } else {
+        struct uinput_user_dev udev{};
+        snprintf(udev.name, UINPUT_MAX_NAME_SIZE, "%s", kVirtualDeviceName);
+        udev.id = usetup.id;
+        for (int a = 0; a < ABS_CNT; ++a) {
+            if (!caps.hasAbs[a]) continue;
+            udev.absmin[a] = caps.absInfo[a].minimum;
+            udev.absmax[a] = caps.absInfo[a].maximum;
+            udev.absfuzz[a] = caps.absInfo[a].fuzz;
+            udev.absflat[a] = caps.absInfo[a].flat;
+        }
+        if (write(ufd, &udev, sizeof(udev)) != static_cast<ssize_t>(sizeof(udev))) {
+            outErr = errno;
+            close(ufd);
+            return -1;
+        }
+    }
+
+    if (ioctl(ufd, UI_DEV_CREATE) < 0) {
+        outErr = errno;
+        close(ufd);
+        return -1;
+    }
+
+    outErr = 0;
+    return ufd;
+}
+
+void write_events_reliable(int ufd, const struct input_event* events, size_t count) {
+    if (ufd < 0 || count == 0) return;
+    const uint8_t* ptr = reinterpret_cast<const uint8_t*>(events);
+    size_t remaining = count * sizeof(struct input_event);
+    int retries = 0;
+    while (remaining > 0) {
+        ssize_t written = write(ufd, ptr, remaining);
+        if (written > 0) {
+            ptr += written;
+            remaining -= static_cast<size_t>(written);
+            retries = 0;
+        } else if (written < 0 && (errno == EINTR || errno == EAGAIN)) {
+            if (++retries > 30) break;
+            usleep(200);
+        } else {
+            break;
+        }
+    }
+}
+
+void raw_to_screen(
+    int32_t rawX,
+    int32_t rawY,
+    const TouchDeviceCaps& caps,
+    const MotorConfig& cfg,
+    float& outScrX,
+    float& outScrY
+) {
+    const int32_t minX = caps.absInfo[ABS_MT_POSITION_X].minimum;
+    const int32_t maxX = caps.absInfo[ABS_MT_POSITION_X].maximum;
+    const int32_t minY = caps.absInfo[ABS_MT_POSITION_Y].minimum;
+    const int32_t maxY = caps.absInfo[ABS_MT_POSITION_Y].maximum;
+
+    const float spanX = static_cast<float>(std::max<int32_t>(1, maxX - minX));
+    const float spanY = static_cast<float>(std::max<int32_t>(1, maxY - minY));
+
+    const float nx = clampf_val(static_cast<float>(rawX - minX) / spanX, 0.0f, 1.0f);
+    const float ny = clampf_val(static_cast<float>(rawY - minY) / spanY, 0.0f, 1.0f);
+
+    float sxNorm = nx;
+    float syNorm = ny;
+    switch (cfg.rotation & 3) {
+        case 1: // ROTATION_90
+            sxNorm = ny;
+            syNorm = 1.0f - nx;
+            break;
+        case 2: // ROTATION_180
+            sxNorm = 1.0f - nx;
+            syNorm = 1.0f - ny;
+            break;
+        case 3: // ROTATION_270
+            sxNorm = 1.0f - ny;
+            syNorm = nx;
+            break;
+        default: // ROTATION_0
+            sxNorm = nx;
+            syNorm = ny;
+            break;
+    }
+
+    const float w = static_cast<float>(std::max(1, cfg.screenW));
+    const float h = static_cast<float>(std::max(1, cfg.screenH));
+    outScrX = sxNorm * w;
+    outScrY = syNorm * h;
+}
+
+void screen_to_raw(
+    float scrX,
+    float scrY,
+    const TouchDeviceCaps& caps,
+    const MotorConfig& cfg,
+    int32_t& outRawX,
+    int32_t& outRawY
+) {
+    const float w = static_cast<float>(std::max(1, cfg.screenW));
+    const float h = static_cast<float>(std::max(1, cfg.screenH));
+    const float sxNorm = clampf_val(scrX / w, 0.0f, 1.0f);
+    const float syNorm = clampf_val(scrY / h, 0.0f, 1.0f);
+
+    float nx = sxNorm;
+    float ny = syNorm;
+    switch (cfg.rotation & 3) {
+        case 1: // ROTATION_90
+            nx = 1.0f - syNorm;
+            ny = sxNorm;
+            break;
+        case 2: // ROTATION_180
+            nx = 1.0f - sxNorm;
+            ny = 1.0f - syNorm;
+            break;
+        case 3: // ROTATION_270
+            nx = syNorm;
+            ny = 1.0f - sxNorm;
+            break;
+        default: // ROTATION_0
+            nx = sxNorm;
+            ny = syNorm;
+            break;
+    }
+
+    const int32_t minX = caps.absInfo[ABS_MT_POSITION_X].minimum;
+    const int32_t maxX = caps.absInfo[ABS_MT_POSITION_X].maximum;
+    const int32_t minY = caps.absInfo[ABS_MT_POSITION_Y].minimum;
+    const int32_t maxY = caps.absInfo[ABS_MT_POSITION_Y].maximum;
+
+    const float spanX = static_cast<float>(std::max<int32_t>(1, maxX - minX));
+    const float spanY = static_cast<float>(std::max<int32_t>(1, maxY - minY));
+
+    outRawX = clamp_i32(minX + static_cast<int32_t>(lroundf(nx * spanX)), minX, maxX);
+    outRawY = clamp_i32(minY + static_cast<int32_t>(lroundf(ny * spanY)), minY, maxY);
+}
+
+inline bool is_inside_circle(float px, float py, float cx, float cy, float radius) {
+    if (radius <= 1.0f) return false;
+    const float dx = px - cx;
+    const float dy = py - cy;
+    return (dx * dx + dy * dy) <= (radius * radius);
+}
+
+void compute_slot_trajectory(
+    SlotState& slot,
+    const TouchDeviceCaps& caps,
+    const MotorConfig& cfg,
+    int64_t packetTimeUs
+) {
+    float rawScrX = 0.0f;
+    float rawScrY = 0.0f;
+    raw_to_screen(slot.rawX, slot.rawY, caps, cfg, rawScrX, rawScrY);
+
+    if (slot.justStarted) {
+        slot.justStarted = false;
+        slot.startScrX = rawScrX;
+        slot.startScrY = rawScrY;
+        slot.prevRawScrX = rawScrX;
+        slot.prevRawScrY = rawScrY;
+        slot.emaScrX = rawScrX;
+        slot.emaScrY = rawScrY;
+        slot.downTimeUs = packetTimeUs;
+        slot.lastTimeUs = packetTimeUs;
+        slot.hasSentOut = false;
+
+        slot.inDrag = cfg.dragEnabled && cfg.dragPercent > 0 &&
+            is_inside_circle(rawScrX, rawScrY, cfg.dragCxPx, cfg.dragCyPx, cfg.dragRadiusPx);
+
+        slot.inStable = cfg.stableEnabled && cfg.stablePercent > 0 &&
+            is_inside_circle(rawScrX, rawScrY, cfg.stableCxPx, cfg.stableCyPx, cfg.stableRadiusPx);
+
+        slot.inFocus = cfg.focusEnabled && cfg.sensiEnabled &&
+            is_inside_circle(rawScrX, rawScrY, cfg.focusCxPx, cfg.focusCyPx, cfg.focusRadiusPx);
+
+        if (slot.isCaptured()) {
+            g_captured_touches.fetch_add(1, std::memory_order_relaxed);
+        } else {
+            g_passthrough_touches.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
+
+    if (!slot.isCaptured()) {
+        slot.outRawX = slot.rawX;
+        slot.outRawY = slot.rawY;
+        slot.prevRawScrX = rawScrX;
+        slot.prevRawScrY = rawScrY;
+        slot.lastTimeUs = packetTimeUs;
+        return;
+    }
+
+    const float dtMs = std::max(1.0f, static_cast<float>(packetTimeUs - slot.lastTimeUs) / 1000.0f);
+    const float stepDx = rawScrX - slot.prevRawScrX;
+    const float stepDy = rawScrY - slot.prevRawScrY;
+    const float stepDist = hypotf(stepDx, stepDy);
+    const float speedPxPerMs = stepDist / dtMs;
+
+    float workScrX = rawScrX;
+    float workScrY = rawScrY;
+
+    // 1. Stable Aim: velocity-adaptive low-pass + micro-tremor deadband + cross-axis damping
+    if (slot.inStable) {
+        const float stableFrac = clampf_val(static_cast<float>(cfg.stablePercent) / 100.0f, 0.0f, 1.0f);
+        if (!slot.hasSentOut) {
+            slot.emaScrX = rawScrX;
+            slot.emaScrY = rawScrY;
+        } else {
+            const float microDeadband = 0.6f + stableFrac * 2.1f;
+            float targetX = rawScrX;
+            float targetY = rawScrY;
+            if (stepDist < microDeadband && speedPxPerMs < 0.25f) {
+                const float suppress = 1.0f - stableFrac * 0.72f;
+                targetX = slot.emaScrX + (rawScrX - slot.emaScrX) * suppress;
+                targetY = slot.emaScrY + (rawScrY - slot.emaScrY) * suppress;
+            }
+            const float minAlpha = 1.0f - 0.76f * stableFrac;
+            const float speedFactor = clampf_val((speedPxPerMs - 0.15f) / 1.65f, 0.0f, 1.0f);
+            const float alpha = minAlpha + (1.0f - minAlpha) * speedFactor;
+
+            slot.emaScrX += alpha * (targetX - slot.emaScrX);
+            slot.emaScrY += alpha * (targetY - slot.emaScrY);
+
+            // Dampen unintended cross-axis oscillation when sweeping mainly in one axis
+            const float totDx = fabsf(slot.emaScrX - slot.startScrX);
+            const float totDy = fabsf(slot.emaScrY - slot.startScrY);
+            if (totDy > totDx * 1.35f && fabsf(stepDx) > fabsf(stepDy) * 0.4f) {
+                slot.emaScrX = slot.emaScrX - (stepDx * 0.32f * stableFrac);
+            }
+        }
+        workScrX = slot.emaScrX;
+        workScrY = slot.emaScrY;
+    }
+
+    // Optional initial delay gate only for Stable Aim hold-still phase (never freezes DOWN)
+    if (slot.inStable && !slot.inDrag && cfg.stableDelayMs > 0) {
+        const int64_t elapsedMs = (packetTimeUs - slot.downTimeUs) / 1000LL;
+        if (elapsedMs < cfg.stableDelayMs && hypotf(workScrX - slot.startScrX, workScrY - slot.startScrY) < 18.0f) {
+            const float blend = clampf_val(static_cast<float>(elapsedMs) / static_cast<float>(cfg.stableDelayMs), 0.15f, 1.0f);
+            workScrX = slot.startScrX + (workScrX - slot.startScrX) * blend;
+            workScrY = slot.startScrY + (workScrY - slot.startScrY) * blend;
+        }
+    }
+
+    // 2. Displacement relative to touch-down anchor inside circle (zero jump on ACTION_DOWN)
+    float dx = workScrX - slot.startScrX;
+    float dy = workScrY - slot.startScrY;
+
+    float scaleX = 1.0f;
+    float scaleY = 1.0f;
+    if (cfg.sensiEnabled && (slot.inFocus || slot.inDrag)) {
+        const float sx = clampf_val(cfg.sensiX, 0.5f, 20.0f);
+        const float sy = clampf_val(cfg.sensiY, 0.5f, 20.0f);
+        scaleX = (sx < 1.0f) ? sx : (1.0f + (sx - 1.0f) * 0.42f);
+        scaleY = (sy < 1.0f) ? sy : (1.0f + (sy - 1.0f) * 0.42f);
+    }
+
+    float accelMult = 1.0f;
+    if (cfg.sensiEnabled && cfg.sensiAccel && (slot.inFocus || slot.inDrag)) {
+        if (speedPxPerMs > 0.45f) {
+            accelMult = 1.0f + clampf_val((speedPxPerMs - 0.45f) / 2.8f, 0.0f, 1.0f) * 0.35f;
+        }
+    }
+
+    if (slot.inDrag) {
+        const float dragFrac = clampf_val(static_cast<float>(cfg.dragPercent) / 100.0f, 0.0f, 1.0f);
+        if (dy < 0.0f) {
+            // Upward swipe inside Drag circle ("subir capa"): boost upward curve + tame horizontal drift
+            const float upGain = 1.0f + dragFrac * 1.35f;
+            dy *= upGain;
+            dx *= (1.0f - dragFrac * 0.18f);
+        } else {
+            dy *= (1.0f + dragFrac * 0.20f);
+        }
+    }
+
+    const float maxScrX = static_cast<float>(std::max(1, cfg.screenW - 1));
+    const float maxScrY = static_cast<float>(std::max(1, cfg.screenH - 1));
+    const float outScrX = clampf_val(slot.startScrX + dx * scaleX * accelMult, 0.0f, maxScrX);
+    const float outScrY = clampf_val(slot.startScrY + dy * scaleY * accelMult, 0.0f, maxScrY);
+
+    screen_to_raw(outScrX, outScrY, caps, cfg, slot.outRawX, slot.outRawY);
+    slot.prevRawScrX = rawScrX;
+    slot.prevRawScrY = rawScrY;
+    slot.lastTimeUs = packetTimeUs;
+    slot.hasSentOut = true;
+}
+
+struct WorkerArgs {
+    int evdevFd;
+    int uinputFd;
+    TouchDeviceCaps caps;
+};
+
+void seed_initial_slots(int evdevFd, const TouchDeviceCaps& caps, SlotState* slots, int& currentSlot) {
+    if (caps.hasAbs[ABS_MT_SLOT]) {
+        currentSlot = clamp_i32(caps.absInfo[ABS_MT_SLOT].value, 0, kMaxSlots - 1);
+    } else {
+        currentSlot = 0;
+    }
+
+    struct {
+        uint32_t code;
+        int32_t values[kMaxSlots];
+    } mtReq{};
+
+    const int numSlots = std::min(kMaxSlots, caps.slotMax + 1);
+    mtReq.code = ABS_MT_POSITION_X;
+    if (ioctl(evdevFd, EVIOCGMTSLOTS(sizeof(mtReq)), &mtReq) == 0) {
+        for (int i = 0; i < numSlots; ++i) {
+            slots[i].rawX = mtReq.values[i];
+        }
+    }
+    mtReq.code = ABS_MT_POSITION_Y;
+    if (ioctl(evdevFd, EVIOCGMTSLOTS(sizeof(mtReq)), &mtReq) == 0) {
+        for (int i = 0; i < numSlots; ++i) {
+            slots[i].rawY = mtReq.values[i];
+        }
+    }
+    mtReq.code = ABS_MT_TRACKING_ID;
+    if (ioctl(evdevFd, EVIOCGMTSLOTS(sizeof(mtReq)), &mtReq) == 0) {
+        for (int i = 0; i < numSlots; ++i) {
+            slots[i].trackingId = mtReq.values[i];
+            slots[i].active = (mtReq.values[i] >= 0);
+        }
+    }
+}
+
+void process_packet(
+    const std::vector<struct input_event>& packet,
+    int ufd,
+    const TouchDeviceCaps& caps,
+    SlotState* slots,
+    int& scanSlot,
+    int& emitSlot
+) {
+    if (packet.empty()) return;
+
+    MotorConfig cfgSnapshot;
+    {
+        std::lock_guard<std::mutex> lock(g_cfg_mutex);
+        cfgSnapshot = g_cfg;
+    }
+
+    for (int i = 0; i < kMaxSlots; ++i) {
+        slots[i].touchedInPacket = false;
+    }
+
+    int slotCursor = scanSlot;
+    int64_t packetTimeUs = timeval_to_us(packet.back().time);
+
+    // Pass 1: Update raw slot states for this packet
+    const bool hasMtSlot = caps.hasAbs[ABS_MT_SLOT];
+    for (const auto& ev : packet) {
+        if (ev.type == EV_KEY && ev.code == BTN_TOUCH && !hasMtSlot) {
+            slots[0].touchedInPacket = true;
+            if (ev.value != 0) {
+                if (!slots[0].active) {
+                    slots[0].resetAll();
+                    slots[0].active = true;
+                    slots[0].justStarted = true;
+                    slots[0].trackingId = 1;
+                }
+            } else {
+                slots[0].resetAll();
+            }
+        } else if (ev.type == EV_ABS) {
+            switch (ev.code) {
+                case ABS_MT_SLOT:
+                    slotCursor = clamp_i32(ev.value, 0, kMaxSlots - 1);
+                    slots[slotCursor].touchedInPacket = true;
+                    break;
+                case ABS_MT_TRACKING_ID:
+                    slots[slotCursor].touchedInPacket = true;
+                    if (ev.value >= 0) {
+                        if (!slots[slotCursor].active) {
+                            slots[slotCursor].resetAll();
+                            slots[slotCursor].active = true;
+                            slots[slotCursor].justStarted = true;
+                            slots[slotCursor].trackingId = ev.value;
+                        }
+                    } else {
+                        slots[slotCursor].resetAll();
+                    }
+                    break;
+                case ABS_MT_POSITION_X:
+                case ABS_X:
+                    if (ev.code == ABS_MT_POSITION_X || !hasMtSlot) {
+                        slots[slotCursor].touchedInPacket = true;
+                        slots[slotCursor].rawX = ev.value;
+                    }
+                    break;
+                case ABS_MT_POSITION_Y:
+                case ABS_Y:
+                    if (ev.code == ABS_MT_POSITION_Y || !hasMtSlot) {
+                        slots[slotCursor].touchedInPacket = true;
+                        slots[slotCursor].rawY = ev.value;
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+    scanSlot = slotCursor;
+
+    // Pass 2: Evaluate hit-tests & trajectories for all touched/active slots
+    for (int i = 0; i < kMaxSlots; ++i) {
+        if (slots[i].touchedInPacket || slots[i].justStarted) {
+            if (slots[i].active) {
+                compute_slot_trajectory(slots[i], caps, cfgSnapshot, packetTimeUs);
+            }
+        }
+    }
+
+    // Pass 3: Re-emit frame preserving every unmodified slot verbatim and rewriting captured slots
+    std::vector<struct input_event> outEvents;
+    outEvents.reserve(packet.size() + 8);
+    bool emittedCapturedXY[kMaxSlots]{};
+    int curSlot = emitSlot;
+
+    auto flushCapturedSlotXYIfNeeded = [&](int s, const struct timeval& tv) {
+        if (s >= 0 && s < kMaxSlots && slots[s].active && slots[s].isCaptured() &&
+            slots[s].touchedInPacket && !emittedCapturedXY[s]) {
+            struct input_event ex{};
+            ex.time = tv;
+            ex.type = EV_ABS;
+            ex.code = ABS_MT_POSITION_X;
+            ex.value = slots[s].outRawX;
+            outEvents.push_back(ex);
+
+            struct input_event ey{};
+            ey.time = tv;
+            ey.type = EV_ABS;
+            ey.code = ABS_MT_POSITION_Y;
+            ey.value = slots[s].outRawY;
+            outEvents.push_back(ey);
+            emittedCapturedXY[s] = true;
+        }
+    };
+
+    for (const auto& ev : packet) {
+        if (ev.type == EV_ABS) {
+            if (ev.code == ABS_MT_SLOT) {
+                flushCapturedSlotXYIfNeeded(curSlot, ev.time);
+                curSlot = clamp_i32(ev.value, 0, kMaxSlots - 1);
+                outEvents.push_back(ev);
+                continue;
+            }
+            if (ev.code == ABS_MT_POSITION_X || ev.code == ABS_MT_POSITION_Y) {
+                if (slots[curSlot].active && slots[curSlot].isCaptured()) {
+                    if (!emittedCapturedXY[curSlot]) {
+                        flushCapturedSlotXYIfNeeded(curSlot, ev.time);
+                    }
+                    continue;
+                }
+            }
+            if ((ev.code == ABS_X || ev.code == ABS_Y) &&
+                slots[0].active && slots[0].isCaptured()) {
+                struct input_event modified = ev;
+                modified.value = (ev.code == ABS_X) ? slots[0].outRawX : slots[0].outRawY;
+                outEvents.push_back(modified);
+                continue;
+            }
+        } else if (ev.type == EV_SYN && ev.code == SYN_REPORT) {
+            flushCapturedSlotXYIfNeeded(curSlot, ev.time);
+            outEvents.push_back(ev);
+            continue;
+        }
+
+        outEvents.push_back(ev);
+    }
+    emitSlot = curSlot;
+
+    write_events_reliable(ufd, outEvents.data(), outEvents.size());
+    g_filtered_packets.fetch_add(1, std::memory_order_relaxed);
+}
+
+void* touch_worker_main(void* arg) {
+    WorkerArgs* args = reinterpret_cast<WorkerArgs*>(arg);
+    const int efd = args->evdevFd;
+    const int ufd = args->uinputFd;
+    const TouchDeviceCaps caps = args->caps;
+    delete args;
+
+    // Raise thread priority slightly for smoother input dispatch when permitted
+    nice(-8);
+
+    SlotState slots[kMaxSlots]{};
+    int scanSlot = 0;
+    int emitSlot = 0;
+    seed_initial_slots(efd, caps, slots, scanSlot);
+    emitSlot = scanSlot;
+
+    std::vector<struct input_event> packet;
+    packet.reserve(32);
+
+    struct input_event buf[64]{};
+    struct pollfd pfd{};
+    pfd.fd = efd;
+    pfd.events = POLLIN;
+
+    while (g_running.load(std::memory_order_acquire)) {
+        int pr = poll(&pfd, 1, 80);
+        if (pr < 0) {
+            if (errno == EINTR) continue;
+            LOGW("poll failed errno=%d", errno);
+            break;
+        }
+        if (pr == 0) continue;
+
+        if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+            LOGW("poll hangup/error revents=%d", pfd.revents);
+            break;
+        }
+
+        if (!(pfd.revents & POLLIN)) continue;
+
+        while (g_running.load(std::memory_order_acquire)) {
+            ssize_t n = read(efd, buf, sizeof(buf));
+            if (n < 0) {
+                if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+                if (errno == EINTR) continue;
+                LOGW("read evdev failed errno=%d", errno);
+                g_running.store(false);
+                break;
+            }
+            if (n == 0) break;
+
+            const size_t count = static_cast<size_t>(n) / sizeof(struct input_event);
+            for (size_t i = 0; i < count; ++i) {
+                const struct input_event& ev = buf[i];
+                if (ev.type == EV_SYN && ev.code == SYN_DROPPED) {
+                    packet.clear();
+                    for (int s = 0; s < kMaxSlots; ++s) {
+                        slots[s].resetAll();
+                    }
+                    seed_initial_slots(efd, caps, slots, scanSlot);
+                    emitSlot = scanSlot;
+                    write_events_reliable(ufd, &ev, 1);
+                    continue;
+                }
+
+                packet.push_back(ev);
+                if ((ev.type == EV_SYN && ev.code == SYN_REPORT) ||
+                    packet.size() >= kMaxPacketEvents) {
+                    process_packet(packet, ufd, caps, slots, scanSlot, emitSlot);
+                    packet.clear();
+                }
+            }
+        }
+    }
+
+    g_running.store(false);
+    emergency_ungrab_and_close();
+    if (get_status_str().rfind("NO_PERMISSION", 0) != 0) {
+        set_status_str("PARADO");
+    }
+    LOGI("Touch worker exited cleanly");
+    return nullptr;
+}
+
+std::string stop_motor_internal() {
+    std::lock_guard<std::mutex> lock(g_lifecycle_mutex);
+    g_running.store(false);
+
+    if (!g_thread_joined) {
+        pthread_join(g_worker_thread, nullptr);
+        g_thread_joined = true;
+    }
+
+    emergency_ungrab_and_close();
+    set_status_str("PARADO");
+    return "PARADO";
+}
+
+void update_config_values(
+    jint screenW,
+    jint screenH,
+    jint rotation,
+    jboolean dragEnabled,
+    jint dragPercent,
+    jfloat dragCxPx,
+    jfloat dragCyPx,
+    jfloat dragRadiusPx,
+    jboolean stableEnabled,
+    jint stablePercent,
+    jint stableDelayMs,
+    jfloat stableCxPx,
+    jfloat stableCyPx,
+    jfloat stableRadiusPx,
+    jboolean focusEnabled,
+    jfloat focusCxPx,
+    jfloat focusCyPx,
+    jfloat focusRadiusPx,
+    jboolean sensiEnabled,
+    jboolean sensiAccel,
+    jfloat sensiX,
+    jfloat sensiY
+) {
+    std::lock_guard<std::mutex> lock(g_cfg_mutex);
+    g_cfg.screenW = std::max(100, static_cast<int>(screenW));
+    g_cfg.screenH = std::max(100, static_cast<int>(screenH));
+    g_cfg.rotation = static_cast<int>(rotation) & 3;
+
+    g_cfg.dragEnabled = (dragEnabled == JNI_TRUE);
+    g_cfg.dragPercent = std::max(0, std::min(100, static_cast<int>(dragPercent)));
+    g_cfg.dragCxPx = dragCxPx;
+    g_cfg.dragCyPx = dragCyPx;
+    g_cfg.dragRadiusPx = std::max(0.0f, dragRadiusPx);
+
+    g_cfg.stableEnabled = (stableEnabled == JNI_TRUE);
+    g_cfg.stablePercent = std::max(0, std::min(100, static_cast<int>(stablePercent)));
+    g_cfg.stableDelayMs = std::max(0, std::min(300, static_cast<int>(stableDelayMs)));
+    g_cfg.stableCxPx = stableCxPx;
+    g_cfg.stableCyPx = stableCyPx;
+    g_cfg.stableRadiusPx = std::max(0.0f, stableRadiusPx);
+
+    g_cfg.focusEnabled = (focusEnabled == JNI_TRUE);
+    g_cfg.focusCxPx = focusCxPx;
+    g_cfg.focusCyPx = focusCyPx;
+    g_cfg.focusRadiusPx = std::max(0.0f, focusRadiusPx);
+
+    g_cfg.sensiEnabled = (sensiEnabled == JNI_TRUE);
+    g_cfg.sensiAccel = (sensiAccel == JNI_TRUE);
+    g_cfg.sensiX = clampf_val(sensiX, 0.5f, 20.0f);
+    g_cfg.sensiY = clampf_val(sensiY, 0.5f, 20.0f);
+}
+
+std::string start_motor_internal() {
+    install_signal_safeguards();
+    std::lock_guard<std::mutex> lock(g_lifecycle_mutex);
+
+    if (g_running.load() && g_evdev_fd.load() >= 0 && g_uinput_fd.load() >= 0) {
+        std::lock_guard<std::mutex> slock(g_status_mutex);
+        return "ATIVO:" + g_device_path + "|" + g_device_name;
+    }
+
+    // Ensure clean state before starting
+    g_running.store(false);
+    if (!g_thread_joined) {
+        pthread_join(g_worker_thread, nullptr);
+        g_thread_joined = true;
+    }
+    emergency_ungrab_and_close();
+
+    TouchDeviceCaps caps;
+    int findErr = 0;
+    int efd = find_best_touchscreen(caps, findErr);
+    if (efd < 0) {
+        std::string code = (findErr == EACCES || findErr == EPERM)
+            ? ("NO_PERMISSION_EVDEV:" + std::string(strerror(findErr)))
+            : ("NO_TOUCHSCREEN:" + std::string(strerror(findErr)));
+        set_status_str(code);
+        LOGW("Touchscreen discovery failed: %s", code.c_str());
+        return code;
+    }
+
+    int uinputErr = 0;
+    int ufd = create_virtual_uinput(caps, uinputErr);
+    if (ufd < 0) {
+        close(efd);
+        std::string code = (uinputErr == EACCES || uinputErr == EPERM)
+            ? ("NO_PERMISSION_UINPUT:" + std::string(strerror(uinputErr)))
+            : ("UINPUT_FAIL:" + std::string(strerror(uinputErr)));
+        set_status_str(code);
+        LOGW("uinput creation failed: %s", code.c_str());
+        return code;
+    }
+
+    // Give kernel/InputReader a moment to register virtual touchscreen before grabbing real one
+    usleep(35000);
+
+    if (ioctl(efd, EVIOCGRAB, 1) < 0) {
+        int grabErr = errno;
+        ioctl(ufd, UI_DEV_DESTROY);
+        close(ufd);
+        close(efd);
+        std::string code = "GRAB_FAIL:" + std::string(strerror(grabErr));
+        set_status_str(code);
+        LOGW("EVIOCGRAB failed: %s", code.c_str());
+        return code;
+    }
+
+    g_evdev_fd.store(efd);
+    g_uinput_fd.store(ufd);
+    g_grabbed.store(true);
+    g_running.store(true);
+
+    {
+        std::lock_guard<std::mutex> slock(g_status_mutex);
+        g_device_path = caps.path;
+        g_device_name = caps.name;
+        g_status_str = "ATIVO:" + caps.path + "|" + caps.name;
+    }
+
+    WorkerArgs* wargs = new WorkerArgs{efd, ufd, caps};
+    if (pthread_create(&g_worker_thread, nullptr, touch_worker_main, wargs) != 0) {
+        delete wargs;
+        g_running.store(false);
+        emergency_ungrab_and_close();
+        set_status_str("THREAD_FAIL");
+        return "THREAD_FAIL";
+    }
+    g_thread_joined = false;
+
+    LOGI("Nexora native evdev motor started on %s (%s)", caps.path.c_str(), caps.name.c_str());
+    return "ATIVO:" + caps.path + "|" + caps.name;
+}
+
+} // namespace
+
+extern "C" {
+
+JNIEXPORT jstring JNICALL
+Java_com_example_shizuku_NexoraTouchMotorBridge_nativeStartOrUpdateMotor(
+    JNIEnv* env,
+    jobject /* thiz */,
+    jint screenW,
+    jint screenH,
+    jint rotation,
+    jboolean dragEnabled,
+    jint dragPercent,
+    jfloat dragCxPx,
+    jfloat dragCyPx,
+    jfloat dragRadiusPx,
+    jboolean stableEnabled,
+    jint stablePercent,
+    jint stableDelayMs,
+    jfloat stableCxPx,
+    jfloat stableCyPx,
+    jfloat stableRadiusPx,
+    jboolean focusEnabled,
+    jfloat focusCxPx,
+    jfloat focusCyPx,
+    jfloat focusRadiusPx,
+    jboolean sensiEnabled,
+    jboolean sensiAccel,
+    jfloat sensiX,
+    jfloat sensiY
+) {
+    update_config_values(
+        screenW, screenH, rotation,
+        dragEnabled, dragPercent, dragCxPx, dragCyPx, dragRadiusPx,
+        stableEnabled, stablePercent, stableDelayMs, stableCxPx, stableCyPx, stableRadiusPx,
+        focusEnabled, focusCxPx, focusCyPx, focusRadiusPx,
+        sensiEnabled, sensiAccel, sensiX, sensiY
+    );
+
+    const bool anyCircleModifierActive =
+        (dragEnabled == JNI_TRUE && dragPercent > 0 && dragRadiusPx > 1.0f) ||
+        (stableEnabled == JNI_TRUE && stablePercent > 0 && stableRadiusPx > 1.0f) ||
+        (focusEnabled == JNI_TRUE && sensiEnabled == JNI_TRUE && focusRadiusPx > 1.0f);
+
+    if (!anyCircleModifierActive) {
+        std::string stopped = stop_motor_internal();
+        return env->NewStringUTF(("STANDBY:" + stopped).c_str());
+    }
+
+    std::string status = start_motor_internal();
+    return env->NewStringUTF(status.c_str());
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_example_shizuku_NexoraTouchMotorBridge_nativeStopMotor(
+    JNIEnv* env,
+    jobject /* thiz */
+) {
+    std::string res = stop_motor_internal();
+    return env->NewStringUTF(res.c_str());
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_example_shizuku_NexoraTouchMotorBridge_nativeGetStatus(
+    JNIEnv* env,
+    jobject /* thiz */
+) {
+    std::string st = get_status_str();
+    char buf[256];
+    snprintf(
+        buf,
+        sizeof(buf),
+        "%s|pkts=%lld|cap=%lld|pass=%lld",
+        st.c_str(),
+        static_cast<long long>(g_filtered_packets.load(std::memory_order_relaxed)),
+        static_cast<long long>(g_captured_touches.load(std::memory_order_relaxed)),
+        static_cast<long long>(g_passthrough_touches.load(std::memory_order_relaxed))
+    );
+    return env->NewStringUTF(buf);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_example_shizuku_NexoraTouchMotorBridge_nativeIsRunning(
+    JNIEnv* /* env */,
+    jobject /* thiz */
+) {
+    return g_running.load(std::memory_order_acquire) ? JNI_TRUE : JNI_FALSE;
+}
+
+} // extern "C"

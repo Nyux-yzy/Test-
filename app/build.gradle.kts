@@ -13,6 +13,8 @@ android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
+  ndkVersion = "28.2.13676358"
+
   defaultConfig {
     applicationId = "com.aistudio.nexoraspace.kxrmzp"
     minSdk = 24
@@ -21,6 +23,12 @@ android {
     versionName = "1.8"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    externalNativeBuild {
+      cmake {
+        cppFlags += listOf("-std=c++17", "-O3", "-fvisibility=hidden")
+      }
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -64,6 +72,12 @@ android {
     compose = true
     buildConfig = true
     aidl = true
+  }
+  externalNativeBuild {
+    cmake {
+      path = file("src/main/cpp/CMakeLists.txt")
+      version = "3.22.1"
+    }
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {

@@ -12,15 +12,19 @@ import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.hardware.display.DisplayManager
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.IBinder
 import android.provider.Settings
+import android.util.DisplayMetrics
 import android.view.Choreographer
+import android.view.Display
 import android.view.MotionEvent
 import android.view.Gravity
+import android.view.Surface
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
@@ -192,6 +196,9 @@ class NexoraFloatingService : Service() {
     private var activeRecordingPath: String? = null
     private var toastHideJob: Job? = null
     private var touchSyncJob: Job? = null
+    private var nativeMotorSyncJob: Job? = null
+    private var lastNativeMotorSignature: String = ""
+    private var lastShizukuBoundForMotor: Boolean = false
     private var prefsLoaded = false
 
     // Strict Session Lifecycle tracking
@@ -456,6 +463,7 @@ class NexoraFloatingService : Service() {
                             )
                         }
                     }
+                    scheduleNativeTouchMotorSync(80L)
                 }
 
                 updateNotificationText(
@@ -609,6 +617,7 @@ class NexoraFloatingService : Service() {
         hideAllOverlayWindowsImmediately()
 
         cleanupScope.launch(NonCancellable) {
+            runCatching { ShizukuBridge.stopNativeTouchMotor() }
             if (wasRecording) {
                 runCatching { ShizukuBridge.stopScreenRecording() }
                 recPath?.let { scanMediaFile(it) }
@@ -703,8 +712,148 @@ class NexoraFloatingService : Service() {
                     touchBoost = cur.touchBoostEnabled
                 )
                 ShizukuBridge.setStableAimTuning(cur.stableAimEnabled, cur.stableAimPercent)
+                syncNativeTouchMotorNow(cur)
             }
         }
+    }
+
+    private fun readRealDisplaySizeAndRotation(): Triple<Int, Int, Int> {
+        val dm = resources.displayMetrics
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = runCatching { windowManager.currentWindowMetrics.bounds }.getOrNull()
+            val dmSvc = getSystemService(DisplayManager::class.java)
+            val rot = runCatching {
+                dmSvc?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
+            }.getOrDefault(Surface.ROTATION_0)
+            val w = bounds?.width()?.takeIf { it > 0 } ?: dm.widthPixels
+            val h = bounds?.height()?.takeIf { it > 0 } ?: dm.heightPixels
+            return Triple(w, h, rot)
+        }
+        @Suppress("DEPRECATION")
+        val display = windowManager.defaultDisplay
+        val realDm = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        runCatching { display?.getRealMetrics(realDm) }
+        val w = realDm.widthPixels.takeIf { it > 0 } ?: dm.widthPixels
+        val h = realDm.heightPixels.takeIf { it > 0 } ?: dm.heightPixels
+        @Suppress("DEPRECATION")
+        val rot = display?.rotation ?: Surface.ROTATION_0
+        return Triple(w, h, rot)
+    }
+
+    private fun extractCircleBoundsPx(
+        view: View?,
+        params: WindowManager.LayoutParams?,
+        fallbackXPct: Float,
+        fallbackYPct: Float,
+        fallbackSizeDp: Int,
+        screenW: Int,
+        screenH: Int,
+        density: Float
+    ): Triple<Float, Float, Float> {
+        if (view != null && view.isAttachedToWindow && view.width > 0 && view.visibility == View.VISIBLE) {
+            val loc = IntArray(2)
+            view.getLocationOnScreen(loc)
+            return Triple(
+                loc[0] + view.width / 2f,
+                loc[1] + view.height / 2f,
+                view.width / 2f
+            )
+        }
+        if (params != null && params.width > 0) {
+            return Triple(
+                params.x + params.width / 2f,
+                params.y + params.height / 2f,
+                params.width / 2f
+            )
+        }
+        val safeXPct = if (fallbackXPct in 0f..1f) fallbackXPct else 0.78f
+        val safeYPct = if (fallbackYPct in 0f..1f) fallbackYPct else 0.72f
+        return Triple(
+            safeXPct * screenW,
+            safeYPct * screenH,
+            (fallbackSizeDp * density) / 2f
+        )
+    }
+
+    private fun scheduleNativeTouchMotorSync(delayMs: Long = 80L) {
+        nativeMotorSyncJob?.cancel()
+        nativeMotorSyncJob = serviceScope.launch {
+            if (delayMs > 0L) delay(delayMs)
+            syncNativeTouchMotorNow(FloatingOverlayBus.state.value)
+        }
+    }
+
+    private suspend fun syncNativeTouchMotorNow(cur: FloatingOverlayState) {
+        if (isShuttingDown || !cur.isServiceRunning) {
+            lastNativeMotorSignature = ""
+            ShizukuBridge.stopNativeTouchMotor()
+            return
+        }
+        if (!ShizukuBridge.status.value.isReady) {
+            return
+        }
+        val anyBlockingModal = cur.isMenuExpanded || cur.isDragAdjustOpen || cur.isResolutionPanelOpen ||
+            cur.isOverlayAjustesOpen || cur.isMacroPanelOpen || cur.isHzPanelOpen ||
+            cur.isStableAimPanelOpen || cur.isFocusAreaPanelOpen
+
+        val (screenW, screenH, rotation) = readRealDisplaySizeAndRotation()
+        val density = resources.displayMetrics.density
+        val (dragCx, dragCy, dragR) = extractCircleBoundsPx(
+            dragCircleView, dragCircleParams,
+            cur.dragCircleXPercent, cur.dragCircleYPercent, cur.dragCircleSizeDp,
+            screenW, screenH, density
+        )
+        val (stableCx, stableCy, stableR) = extractCircleBoundsPx(
+            stableAimOverlayView, stableAimOverlayParams,
+            cur.stableAimXPercent, cur.stableAimYPercent, cur.stableAimCircleSizeDp,
+            screenW, screenH, density
+        )
+        val (focusCx, focusCy, focusR) = extractCircleBoundsPx(
+            focusAreaCircleView, focusAreaCircleParams,
+            cur.focusCircleXPercent, cur.focusCircleYPercent, cur.focusCircleSizeDp,
+            screenW, screenH, density
+        )
+
+        val dragActive = !anyBlockingModal && cur.dragBoostEnabled && cur.dragPercent > 0
+        val stableActive = !anyBlockingModal && cur.stableAimEnabled && cur.stableAimPercent > 0
+        val focusActive = !anyBlockingModal && cur.sensiEnabled && cur.touchAreaMode == TouchAreaMode.FOCUS_CIRCLE
+
+        val sig = "$screenW:$screenH:$rotation|" +
+            "$dragActive:${cur.dragPercent}:${dragCx.roundToInt()}:${dragCy.roundToInt()}:${dragR.roundToInt()}|" +
+            "$stableActive:${cur.stableAimPercent}:${cur.stableAimDelayMs}:${stableCx.roundToInt()}:${stableCy.roundToInt()}:${stableR.roundToInt()}|" +
+            "$focusActive:${focusCx.roundToInt()}:${focusCy.roundToInt()}:${focusR.roundToInt()}|" +
+            "${cur.sensiEnabled}:${cur.sensiAcceleration}:${cur.sensiX}:${cur.sensiY}"
+
+        if (sig == lastNativeMotorSignature && ShizukuBridge.status.value.isServiceBound) {
+            return
+        }
+        lastNativeMotorSignature = sig
+
+        ShizukuBridge.updateNativeTouchMotor(
+            screenW = screenW,
+            screenH = screenH,
+            rotation = rotation,
+            dragEnabled = dragActive,
+            dragPercent = cur.dragPercent,
+            dragCxPx = dragCx,
+            dragCyPx = dragCy,
+            dragRadiusPx = dragR,
+            stableEnabled = stableActive,
+            stablePercent = cur.stableAimPercent,
+            stableDelayMs = cur.stableAimDelayMs,
+            stableCxPx = stableCx,
+            stableCyPx = stableCy,
+            stableRadiusPx = stableR,
+            focusEnabled = focusActive,
+            focusCxPx = focusCx,
+            focusCyPx = focusCy,
+            focusRadiusPx = focusR,
+            sensiEnabled = cur.sensiEnabled,
+            sensiAccel = cur.sensiAcceleration,
+            sensiX = cur.sensiX.coerceIn(0.5f, 20.0f),
+            sensiY = cur.sensiY.coerceIn(0.5f, 20.0f)
+        )
     }
 
     private fun initViewBuilder() {
@@ -2283,6 +2432,7 @@ class NexoraFloatingService : Service() {
             viewBuilder.syncState(curState, readBrightnessRatio(), audioEngine.getMediaVolumeRatio())
             viewBuilder.updateTelemetry(telemetryEngine.snapshot(lastPingMs), liveFps, lastBoostBanner)
         }
+        scheduleNativeTouchMotorSync(90L)
     }
 
     private fun observeOverlayBus() {
@@ -2302,6 +2452,7 @@ class NexoraFloatingService : Service() {
                 stableAimPanelController?.rootView?.visibility = if (overlayVisible && state.isStableAimPanelOpen) View.VISIBLE else View.GONE
                 focusAreaPanelController?.rootView?.visibility = if (overlayVisible && state.isFocusAreaPanelOpen) View.VISIBLE else View.GONE
 
+                val shizukuSnap = ShizukuBridge.status.value
                 overlayAjustesController?.sync(state.overlayBubbleScale, state.overlayBubbleOpacity, state.overlayMenuVibration)
                 stableAimPanelController?.sync(
                     enabled = state.stableAimEnabled,
@@ -2309,12 +2460,16 @@ class NexoraFloatingService : Service() {
                     sizeDp = state.stableAimCircleSizeDp,
                     opPct = state.stableAimOpacity,
                     delayMs = state.stableAimDelayMs,
-                    shizukuReady = ShizukuBridge.status.value.isReady
+                    shizukuReady = shizukuSnap.isReady,
+                    nativeMotorActive = shizukuSnap.isNativeMotorActive,
+                    nativeMotorLabel = shizukuSnap.nativeMotorStatus
                 )
                 focusAreaPanelController?.sync(
                     sizeDp = state.focusCircleSizeDp,
                     opacityPct = state.focusCircleOpacity,
-                    shizukuReady = ShizukuBridge.status.value.isReady
+                    shizukuReady = shizukuSnap.isReady,
+                    nativeMotorActive = shizukuSnap.isNativeMotorActive,
+                    nativeMotorLabel = shizukuSnap.nativeMotorStatus
                 )
 
                 stableAimOverlayView?.let { aim ->
@@ -2419,6 +2574,7 @@ class NexoraFloatingService : Service() {
                     reticle.sizeDp = state.crosshairSizeDp
                 }
                 viewBuilder.syncState(state, readBrightnessRatio(), audioEngine.getMediaVolumeRatio())
+                scheduleNativeTouchMotorSync(60L)
             }
         }
         serviceScope.launch {
@@ -2435,14 +2591,24 @@ class NexoraFloatingService : Service() {
                     sizeDp = cur.stableAimCircleSizeDp,
                     opPct = cur.stableAimOpacity,
                     delayMs = cur.stableAimDelayMs,
-                    shizukuReady = it.isReady
+                    shizukuReady = it.isReady,
+                    nativeMotorActive = it.isNativeMotorActive,
+                    nativeMotorLabel = it.nativeMotorStatus
                 )
                 focusAreaPanelController?.sync(
                     sizeDp = cur.focusCircleSizeDp,
                     opacityPct = cur.focusCircleOpacity,
-                    shizukuReady = it.isReady
+                    shizukuReady = it.isReady,
+                    nativeMotorActive = it.isNativeMotorActive,
+                    nativeMotorLabel = it.nativeMotorStatus
                 )
                 viewBuilder.syncState(cur, readBrightnessRatio(), audioEngine.getMediaVolumeRatio())
+                val boundNow = it.isReady && it.isServiceBound
+                if (boundNow && !lastShizukuBoundForMotor) {
+                    lastNativeMotorSignature = ""
+                    scheduleNativeTouchMotorSync(30L)
+                }
+                lastShizukuBoundForMotor = boundNow
             }
         }
     }

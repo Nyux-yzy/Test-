@@ -29,6 +29,7 @@ data class FloatingOverlayState(
     val isAudioPanelOpen: Boolean = false,
     val performanceMode: String = "Turbo Pro",
     val focusModeEnabled: Boolean = true,
+    val hideOverlayDuringRecording: Boolean = false,
     val touchBoostEnabled: Boolean = true,
     val dragBoostEnabled: Boolean = true,
     val dragBoostIntensity: Float = 2.0f,

@@ -1015,6 +1015,10 @@ class NexoraFloatingService : Service() {
                 FloatingOverlayBus.update { it.copy(touchBoostEnabled = enabled) }
                 scheduleTouchCalibrationSync(0L)
             },
+            onToggleAntiRecording = { enabled ->
+                FloatingOverlayBus.update { it.copy(hideOverlayDuringRecording = enabled) }
+                showBottomToastPill(if (enabled) "Menu oculto em gravações" else "Menu visível em gravações")
+            },
             onToggleFocusMode = { enabled ->
                 FloatingOverlayBus.update { it.copy(focusModeEnabled = enabled) }
             },
@@ -1593,7 +1597,8 @@ class NexoraFloatingService : Service() {
             val outPath = "${picturesDir.absolutePath}/nexora_${System.currentTimeMillis()}.png"
             val result = ShizukuBridge.captureScreenshot(outPath)
             val state = FloatingOverlayBus.state.value
-            val overlayVisible = state.isServiceRunning && (state.isBubbleVisible || state.alwaysShowBubble)
+            applyOverlaySecureFlag(state.hideOverlayDuringRecording)
+                val overlayVisible = state.isServiceRunning && (state.isBubbleVisible || state.alwaysShowBubble)
             if (overlayVisible) {
                 bubbleView?.visibility = View.VISIBLE
             }
@@ -2897,6 +2902,40 @@ class NexoraFloatingService : Service() {
     }
 
     @Suppress("DEPRECATION")
+    private fun applyOverlaySecureFlag(enabled: Boolean) {
+        val secureFlag = WindowManager.LayoutParams.FLAG_SECURE
+        val windows = listOf(
+            bubbleView to bubbleParams,
+            menuView to menuParams,
+            touchZoneView to touchZoneParams,
+            crosshairView to crosshairParams,
+            dragPanelView to dragPanelParams,
+            resolutionPanelView to resolutionPanelParams,
+            overlayAjustesController?.rootView to overlayAjustesParams,
+            macroPanelController?.rootView to macroPanelParams,
+            macroTrigger1View to macroTrigger1Params,
+            macroTrigger2View to macroTrigger2Params,
+            macroTargetView to macroTargetParams,
+            hzPanelController?.rootView to hzPanelParams,
+            stableAimPanelController?.rootView to stableAimPanelParams,
+            dragCircleView to dragCircleParams,
+            stableAimOverlayView to stableAimOverlayParams,
+            focusAreaPanelController?.rootView to focusAreaPanelParams,
+            focusAreaCircleView to focusAreaCircleParams,
+            audioPanelController?.rootView to audioPanelParams,
+            ramBoostOverlayView to ramBoostParams,
+            bottomToastPillView to bottomToastParams
+        )
+        windows.forEach { (view, params) ->
+            if (view == null || params == null) return@forEach
+            val nextFlags = if (enabled) params.flags or secureFlag else params.flags and secureFlag.inv()
+            if (nextFlags != params.flags) {
+                params.flags = nextFlags
+                runCatching { windowManager.updateViewLayout(view, params) }
+            }
+        }
+    }
+
     private fun createOverlayLayoutParams(
         width: Int,
         height: Int,

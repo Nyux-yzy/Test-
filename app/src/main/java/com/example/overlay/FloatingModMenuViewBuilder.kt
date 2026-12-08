@@ -72,6 +72,7 @@ class FloatingModMenuViewBuilder(
     private val onSetPerformanceMode: (String) -> Unit,
     private val onToggleTouchBoost: (Boolean) -> Unit,
     private val onToggleFocusMode: (Boolean) -> Unit,
+    private val onToggleAntiRecording: (Boolean) -> Unit = {},
     private val onToggleCrosshair: (Boolean) -> Unit,
     private val onSelectCrosshairStyle: (CrosshairStyle) -> Unit,
     private val onSelectCrosshairColor: (CrosshairColorOption) -> Unit,
@@ -1739,6 +1740,9 @@ class FloatingModMenuViewBuilder(
         }
         focusModePill = addToggleRow(col, "Modo Foco (Anti-Distração)", true) {
             onToggleFocusMode(!FloatingOverlayBus.state.value.focusModeEnabled)
+        }
+        addToggleRow(col, "Ocultar menu em gravações", false) {
+            onToggleAntiRecording(!FloatingOverlayBus.state.value.hideOverlayDuringRecording)
         }
         return col
     }

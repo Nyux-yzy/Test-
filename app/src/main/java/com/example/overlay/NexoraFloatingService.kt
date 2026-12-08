@@ -815,13 +815,15 @@ class NexoraFloatingService : Service() {
 
         val dragActive = !anyBlockingModal && cur.dragBoostEnabled && cur.dragPercent > 0
         val stableActive = !anyBlockingModal && cur.stableAimEnabled && cur.stableAimPercent > 0
-        val focusActive = !anyBlockingModal && cur.sensiEnabled && cur.touchAreaMode == TouchAreaMode.FOCUS_CIRCLE
+        val sensiActive = !anyBlockingModal && cur.sensiEnabled
+        val focusActive = sensiActive && cur.touchAreaMode == TouchAreaMode.FOCUS_CIRCLE
+        val areaOrdinal = cur.touchAreaMode.ordinal
 
         val sig = "$screenW:$screenH:$rotation|" +
             "$dragActive:${cur.dragPercent}:${dragCx.roundToInt()}:${dragCy.roundToInt()}:${dragR.roundToInt()}|" +
             "$stableActive:${cur.stableAimPercent}:${cur.stableAimDelayMs}:${stableCx.roundToInt()}:${stableCy.roundToInt()}:${stableR.roundToInt()}|" +
-            "$focusActive:${focusCx.roundToInt()}:${focusCy.roundToInt()}:${focusR.roundToInt()}|" +
-            "${cur.sensiEnabled}:${cur.sensiAcceleration}:${cur.sensiX}:${cur.sensiY}"
+            "$focusActive:$areaOrdinal:${focusCx.roundToInt()}:${focusCy.roundToInt()}:${focusR.roundToInt()}|" +
+            "$sensiActive:${cur.sensiAcceleration}:${cur.sensiX}:${cur.sensiY}"
 
         if (sig == lastNativeMotorSignature && ShizukuBridge.status.value.isServiceBound) {
             return
@@ -847,7 +849,8 @@ class NexoraFloatingService : Service() {
             focusCxPx = focusCx,
             focusCyPx = focusCy,
             focusRadiusPx = focusR,
-            sensiEnabled = cur.sensiEnabled,
+            touchAreaMode = areaOrdinal,
+            sensiEnabled = sensiActive,
             sensiAccel = cur.sensiAcceleration,
             sensiX = cur.sensiX.coerceIn(0.5f, 20.0f),
             sensiY = cur.sensiY.coerceIn(0.5f, 20.0f)

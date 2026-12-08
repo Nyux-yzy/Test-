@@ -100,6 +100,7 @@ object NexoraTouchMotorBridge {
         focusCxPx: Float,
         focusCyPx: Float,
         focusRadiusPx: Float,
+        touchAreaMode: Int,
         sensiEnabled: Boolean,
         sensiAccel: Boolean,
         sensiX: Float,
@@ -114,7 +115,7 @@ object NexoraTouchMotorBridge {
                 dragEnabled, dragPercent, dragCxPx, dragCyPx, dragRadiusPx,
                 stableEnabled, stablePercent, stableDelayMs, stableCxPx, stableCyPx, stableRadiusPx,
                 focusEnabled, focusCxPx, focusCyPx, focusRadiusPx,
-                sensiEnabled, sensiAccel, sensiX, sensiY
+                touchAreaMode, sensiEnabled, sensiAccel, sensiX, sensiY
             )
         }.getOrElse { err ->
             "JNI_ERR:${err.message ?: err.javaClass.simpleName}"
@@ -155,6 +156,7 @@ object NexoraTouchMotorBridge {
         focusCxPx: Float,
         focusCyPx: Float,
         focusRadiusPx: Float,
+        touchAreaMode: Int,
         sensiEnabled: Boolean,
         sensiAccel: Boolean,
         sensiX: Float,

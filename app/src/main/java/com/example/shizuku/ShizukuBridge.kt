@@ -641,6 +641,7 @@ object ShizukuBridge {
         focusCxPx: Float,
         focusCyPx: Float,
         focusRadiusPx: Float,
+        touchAreaMode: Int,
         sensiEnabled: Boolean,
         sensiAccel: Boolean,
         sensiX: Float,
@@ -658,7 +659,7 @@ object ShizukuBridge {
                 dragEnabled, dragPercent, dragCxPx, dragCyPx, dragRadiusPx,
                 stableEnabled, stablePercent, stableDelayMs, stableCxPx, stableCyPx, stableRadiusPx,
                 focusEnabled, focusCxPx, focusCyPx, focusRadiusPx,
-                sensiEnabled, sensiAccel, sensiX, sensiY
+                touchAreaMode, sensiEnabled, sensiAccel, sensiX, sensiY
             )
         }.getOrElse { "ERRO:${it.message}" }
 

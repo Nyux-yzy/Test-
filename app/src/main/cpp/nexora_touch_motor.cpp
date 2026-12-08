@@ -75,6 +75,7 @@ struct MotorConfig {
     float focusCyPx = 0.0f;
     float focusRadiusPx = 0.0f;
 
+    int touchAreaMode = 2; // 0=FULL_SCREEN, 1=LEFT_SIDE, 2=RIGHT_SIDE, 3=FOCUS_CIRCLE
     bool sensiEnabled = true;
     bool sensiAccel = true;
     float sensiX = 1.25f;
@@ -97,17 +98,22 @@ struct SlotState {
     float startScrY = 0.0f;
     float prevRawScrX = 0.0f;
     float prevRawScrY = 0.0f;
+    float prevWorkScrX = 0.0f;
+    float prevWorkScrY = 0.0f;
     float emaScrX = 0.0f;
     float emaScrY = 0.0f;
+    float outScrX = 0.0f;
+    float outScrY = 0.0f;
     int64_t downTimeUs = 0;
     int64_t lastTimeUs = 0;
 
     bool inDrag = false;
     bool inStable = false;
     bool inFocus = false;
+    bool inSensiZone = false;
 
     bool isCaptured() const {
-        return inDrag || inStable || inFocus;
+        return inDrag || inStable || inFocus || inSensiZone;
     }
 
     void resetAll() {
@@ -119,6 +125,7 @@ struct SlotState {
         inDrag = false;
         inStable = false;
         inFocus = false;
+        inSensiZone = false;
     }
 };
 
@@ -563,8 +570,12 @@ void compute_slot_trajectory(
         slot.startScrY = rawScrY;
         slot.prevRawScrX = rawScrX;
         slot.prevRawScrY = rawScrY;
+        slot.prevWorkScrX = rawScrX;
+        slot.prevWorkScrY = rawScrY;
         slot.emaScrX = rawScrX;
         slot.emaScrY = rawScrY;
+        slot.outScrX = rawScrX;
+        slot.outScrY = rawScrY;
         slot.downTimeUs = packetTimeUs;
         slot.lastTimeUs = packetTimeUs;
         slot.hasSentOut = false;
@@ -577,6 +588,27 @@ void compute_slot_trajectory(
 
         slot.inFocus = cfg.focusEnabled && cfg.sensiEnabled &&
             is_inside_circle(rawScrX, rawScrY, cfg.focusCxPx, cfg.focusCyPx, cfg.focusRadiusPx);
+
+        const bool sensiNonNeutral = cfg.sensiEnabled &&
+            (fabsf(cfg.sensiX - 1.0f) > 0.02f || fabsf(cfg.sensiY - 1.0f) > 0.02f || cfg.sensiAccel);
+        slot.inSensiZone = false;
+        if (sensiNonNeutral) {
+            const float halfW = static_cast<float>(cfg.screenW) * 0.5f;
+            switch (cfg.touchAreaMode) {
+                case 0: // FULL_SCREEN
+                    slot.inSensiZone = true;
+                    break;
+                case 1: // LEFT_SIDE
+                    slot.inSensiZone = (rawScrX <= halfW);
+                    break;
+                case 2: // RIGHT_SIDE
+                    slot.inSensiZone = (rawScrX >= halfW);
+                    break;
+                default: // 3=FOCUS_CIRCLE handled by slot.inFocus
+                    slot.inSensiZone = false;
+                    break;
+            }
+        }
 
         if (slot.isCaptured()) {
             g_captured_touches.fetch_add(1, std::memory_order_relaxed);
@@ -646,46 +678,52 @@ void compute_slot_trajectory(
         }
     }
 
-    // 2. Displacement relative to touch-down anchor inside circle (zero jump on ACTION_DOWN)
-    float dx = workScrX - slot.startScrX;
-    float dy = workScrY - slot.startScrY;
+    // 2. Step-integrated delta from filtered coordinates (zero jump on DOWN, instant response on reversal)
+    float dStepX = workScrX - slot.prevWorkScrX;
+    float dStepY = workScrY - slot.prevWorkScrY;
 
     float scaleX = 1.0f;
     float scaleY = 1.0f;
-    if (cfg.sensiEnabled && (slot.inFocus || slot.inDrag)) {
+    const bool applySensi = cfg.sensiEnabled && (slot.inFocus || slot.inSensiZone || slot.inDrag);
+    if (applySensi) {
         const float sx = clampf_val(cfg.sensiX, 0.5f, 20.0f);
         const float sy = clampf_val(cfg.sensiY, 0.5f, 20.0f);
-        scaleX = (sx < 1.0f) ? sx : (1.0f + (sx - 1.0f) * 0.42f);
-        scaleY = (sy < 1.0f) ? sy : (1.0f + (sy - 1.0f) * 0.42f);
+        scaleX = (sx < 1.0f) ? sx : (1.0f + (sx - 1.0f) * 0.85f);
+        scaleY = (sy < 1.0f) ? sy : (1.0f + (sy - 1.0f) * 0.85f);
     }
 
     float accelMult = 1.0f;
-    if (cfg.sensiEnabled && cfg.sensiAccel && (slot.inFocus || slot.inDrag)) {
-        if (speedPxPerMs > 0.45f) {
-            accelMult = 1.0f + clampf_val((speedPxPerMs - 0.45f) / 2.8f, 0.0f, 1.0f) * 0.35f;
-        }
+    if (applySensi && cfg.sensiAccel && speedPxPerMs > 0.38f) {
+        accelMult = 1.0f + clampf_val((speedPxPerMs - 0.38f) / 2.4f, 0.0f, 1.0f) * 0.45f;
     }
 
     if (slot.inDrag) {
         const float dragFrac = clampf_val(static_cast<float>(cfg.dragPercent) / 100.0f, 0.0f, 1.0f);
-        if (dy < 0.0f) {
+        if (dStepY < 0.0f) {
             // Upward swipe inside Drag circle ("subir capa"): boost upward curve + tame horizontal drift
             const float upGain = 1.0f + dragFrac * 1.35f;
-            dy *= upGain;
-            dx *= (1.0f - dragFrac * 0.18f);
+            dStepY *= upGain;
+            dStepX *= (1.0f - dragFrac * 0.18f);
         } else {
-            dy *= (1.0f + dragFrac * 0.20f);
+            dStepY *= (1.0f + dragFrac * 0.20f);
         }
     }
 
     const float maxScrX = static_cast<float>(std::max(1, cfg.screenW - 1));
     const float maxScrY = static_cast<float>(std::max(1, cfg.screenH - 1));
-    const float outScrX = clampf_val(slot.startScrX + dx * scaleX * accelMult, 0.0f, maxScrX);
-    const float outScrY = clampf_val(slot.startScrY + dy * scaleY * accelMult, 0.0f, maxScrY);
+    if (!slot.hasSentOut) {
+        slot.outScrX = clampf_val(slot.startScrX, 0.0f, maxScrX);
+        slot.outScrY = clampf_val(slot.startScrY, 0.0f, maxScrY);
+    } else {
+        slot.outScrX = clampf_val(slot.outScrX + dStepX * scaleX * accelMult, 0.0f, maxScrX);
+        slot.outScrY = clampf_val(slot.outScrY + dStepY * scaleY * accelMult, 0.0f, maxScrY);
+    }
 
-    screen_to_raw(outScrX, outScrY, caps, cfg, slot.outRawX, slot.outRawY);
+    screen_to_raw(slot.outScrX, slot.outScrY, caps, cfg, slot.outRawX, slot.outRawY);
     slot.prevRawScrX = rawScrX;
     slot.prevRawScrY = rawScrY;
+    slot.prevWorkScrX = workScrX;
+    slot.prevWorkScrY = workScrY;
     slot.lastTimeUs = packetTimeUs;
     slot.hasSentOut = true;
 }
@@ -997,6 +1035,7 @@ void update_config_values(
     jfloat focusCxPx,
     jfloat focusCyPx,
     jfloat focusRadiusPx,
+    jint touchAreaMode,
     jboolean sensiEnabled,
     jboolean sensiAccel,
     jfloat sensiX,
@@ -1025,6 +1064,7 @@ void update_config_values(
     g_cfg.focusCyPx = focusCyPx;
     g_cfg.focusRadiusPx = std::max(0.0f, focusRadiusPx);
 
+    g_cfg.touchAreaMode = std::max(0, std::min(3, static_cast<int>(touchAreaMode)));
     g_cfg.sensiEnabled = (sensiEnabled == JNI_TRUE);
     g_cfg.sensiAccel = (sensiAccel == JNI_TRUE);
     g_cfg.sensiX = clampf_val(sensiX, 0.5f, 20.0f);
@@ -1138,6 +1178,7 @@ Java_com_example_shizuku_NexoraTouchMotorBridge_nativeStartOrUpdateMotor(
     jfloat focusCxPx,
     jfloat focusCyPx,
     jfloat focusRadiusPx,
+    jint touchAreaMode,
     jboolean sensiEnabled,
     jboolean sensiAccel,
     jfloat sensiX,
@@ -1148,15 +1189,20 @@ Java_com_example_shizuku_NexoraTouchMotorBridge_nativeStartOrUpdateMotor(
         dragEnabled, dragPercent, dragCxPx, dragCyPx, dragRadiusPx,
         stableEnabled, stablePercent, stableDelayMs, stableCxPx, stableCyPx, stableRadiusPx,
         focusEnabled, focusCxPx, focusCyPx, focusRadiusPx,
-        sensiEnabled, sensiAccel, sensiX, sensiY
+        touchAreaMode, sensiEnabled, sensiAccel, sensiX, sensiY
     );
 
-    const bool anyCircleModifierActive =
+    const bool sensiZoneActive = (sensiEnabled == JNI_TRUE) &&
+        (fabsf(sensiX - 1.0f) > 0.02f || fabsf(sensiY - 1.0f) > 0.02f || sensiAccel == JNI_TRUE) &&
+        (touchAreaMode != 3 || (focusEnabled == JNI_TRUE && focusRadiusPx > 1.0f));
+
+    const bool anyModifierActive =
         (dragEnabled == JNI_TRUE && dragPercent > 0 && dragRadiusPx > 1.0f) ||
         (stableEnabled == JNI_TRUE && stablePercent > 0 && stableRadiusPx > 1.0f) ||
-        (focusEnabled == JNI_TRUE && sensiEnabled == JNI_TRUE && focusRadiusPx > 1.0f);
+        (focusEnabled == JNI_TRUE && sensiEnabled == JNI_TRUE && focusRadiusPx > 1.0f) ||
+        sensiZoneActive;
 
-    if (!anyCircleModifierActive) {
+    if (!anyModifierActive) {
         std::string stopped = stop_motor_internal();
         return env->NewStringUTF(("STANDBY:" + stopped).c_str());
     }

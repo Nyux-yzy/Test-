@@ -1524,7 +1524,7 @@ class NexoraFloatingService : Service() {
                 dragPercent = state.dragPercent
                 isEditMode = state.isDragAdjustOpen
                 isAssistEnabled = assistActive
-                installAimTrigger(this, upward = true)
+                onAssistTouch = { handleAimTouch(it, upward = true) }
             }
             dragCircleParams = createOverlayLayoutParams(
                 sizePx, sizePx, Gravity.TOP or Gravity.START,
@@ -1785,7 +1785,7 @@ class NexoraFloatingService : Service() {
                 opacityPercent = state.stableAimOpacity
                 stablePercent = state.stableAimPercent
                 isEditMode = state.isStableAimPanelOpen
-                installAimTrigger(this, upward = false)
+                onAssistTouch = { handleAimTouch(it, upward = false) }
             }
             stableAimOverlayParams = createOverlayLayoutParams(
                 aimPx, aimPx, Gravity.TOP or Gravity.START,
@@ -2052,24 +2052,21 @@ class NexoraFloatingService : Service() {
         }
     }
 
-    @android.annotation.SuppressLint("ClickableViewAccessibility")
-    private fun installAimTrigger(view: View, upward: Boolean) {
-        view.setOnTouchListener { _, event ->
-            val state = FloatingOverlayBus.state.value
-            if (sessionGamePackage.isBlank() || state.isDragAdjustOpen || state.isStableAimPanelOpen) {
-                return@setOnTouchListener false
-            }
-            if (event.actionMasked == MotionEvent.ACTION_UP && !sendingAimGesture &&
-                !isShuttingDown && NexoraTouchEngineApi.isShizukuTouchReady()
-            ) {
-                val power = if (upward) state.dragPercent else state.stableAimPercent
-                val active = if (upward) state.dragBoostEnabled else state.stableAimEnabled
-                if (active && power > 0) {
-                    sendAimGesture(event.rawX, event.rawY, upward, power, state.stableAimDelayMs)
-                }
-            }
-            true
+    private fun handleAimTouch(event: MotionEvent, upward: Boolean): Boolean {
+        val state = FloatingOverlayBus.state.value
+        if (sessionGamePackage.isBlank() || state.isDragAdjustOpen || state.isStableAimPanelOpen) {
+            return false
         }
+        if (event.actionMasked == MotionEvent.ACTION_UP && !sendingAimGesture &&
+            !isShuttingDown && NexoraTouchEngineApi.isShizukuTouchReady()
+        ) {
+            val power = if (upward) state.dragPercent else state.stableAimPercent
+            val active = if (upward) state.dragBoostEnabled else state.stableAimEnabled
+            if (active && power > 0) {
+                sendAimGesture(event.rawX, event.rawY, upward, power, state.stableAimDelayMs)
+            }
+        }
+        return true
     }
 
     private fun sendAimGesture(x: Float, y: Float, upward: Boolean, power: Int, stableDelay: Int) {

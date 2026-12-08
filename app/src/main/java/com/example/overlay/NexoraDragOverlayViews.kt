@@ -344,6 +344,7 @@ class NexoraDragCircleView(
             invalidate()
         }
 
+    var onAssistTouch: ((MotionEvent) -> Boolean)? = null
     var isEditMode: Boolean = false
         set(value) {
             field = value
@@ -377,6 +378,7 @@ class NexoraDragCircleView(
     init {
         setOnTouchListener { _, event ->
             if (!isEditMode) {
+                onAssistTouch?.let { return@setOnTouchListener it(event) }
                 return@setOnTouchListener false
             }
             when (event.actionMasked) {

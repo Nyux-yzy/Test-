@@ -362,7 +362,6 @@ class NexoraFloatingService : Service() {
                     return START_NOT_STICKY
                 }
                 isShuttingDown = false
-                ensureWindowsCreated()
                 val launchedPkg = intent.getStringExtra(EXTRA_GAME_PACKAGE).orEmpty()
                 val launchedName = intent.getStringExtra(EXTRA_GAME_NAME).orEmpty()
                 sessionGamePackage = launchedPkg
@@ -374,9 +373,9 @@ class NexoraFloatingService : Service() {
                 FloatingOverlayBus.update {
                     it.copy(
                         isServiceRunning = true,
-                        isBubbleVisible = true,
+                        isBubbleVisible = false,
                         alwaysShowBubble = false,
-                        isMenuExpanded = expandNow,
+                        isMenuExpanded = false,
                         isDragAdjustOpen = false,
                         isResolutionPanelOpen = false,
                         isOverlayAjustesOpen = false,
@@ -549,7 +548,17 @@ class NexoraFloatingService : Service() {
 
                 if (sessionGamePackage.isNotBlank()) {
                     if (fgPkg == sessionGamePackage) {
-                        sessionGameSeenInForeground = true
+                        if (!sessionGameSeenInForeground) {
+                            sessionGameSeenInForeground = true
+                            ensureWindowsCreated()
+                            val expandOnOpen = FloatingOverlayBus.state.value.autoExpandOnGameOpen
+                            FloatingOverlayBus.update {
+                                it.copy(
+                                    isBubbleVisible = true,
+                                    isMenuExpanded = expandOnOpen
+                                )
+                            }
+                        }
                     } else if (fgPkg != packageName) {
                         val elapsed = System.currentTimeMillis() - sessionLaunchTimestampMs
                         if (sessionGameSeenInForeground || elapsed > 4500L) {
@@ -2790,7 +2799,11 @@ class NexoraFloatingService : Service() {
         val maxY = (dm.heightPixels - viewH - safeMarginY).coerceAtLeast(safeMarginY)
         val centerX = params.x + viewW / 2f
         val targetEdge = if (centerX < dm.widthPixels / 2f) BubbleDockEdge.LEFT else BubbleDockEdge.RIGHT
-        val targetX = if (targetEdge == BubbleDockEdge.LEFT) (8 * dm.density).roundToInt() else (maxX - (8 * dm.density).roundToInt()).coerceAtLeast(0)
+        val targetX = if (targetEdge == BubbleDockEdge.LEFT) {
+            -(viewW / 2)
+        } else {
+            (dm.widthPixels - viewW / 2).coerceAtLeast(0)
+        }
         val targetY = params.y.coerceIn(safeMarginY, maxY)
         lastDockedEdge = targetEdge
         val startX = params.x

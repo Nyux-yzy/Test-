@@ -1,6 +1,9 @@
 package com.example.ui.screens.lab
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -18,10 +21,13 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -38,17 +44,21 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.example.engine.NexoraTouchEngineApi
 import com.example.ui.theme.NexoraMonoStyles
 import kotlinx.coroutines.delay
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 private enum class TouchMode(val label: String) {
     MULTITOUCH("Multitoque & Hz"),
     DEAD_ZONES("Zonas Mortas"),
-    GHOST_TOUCH("Toque Fantasma")
+    GHOST_TOUCH("Toque Fantasma"),
+    DRAG_STABLE("Drag & Stable")
 }
 
 private data class ActivePointerSample(
@@ -65,7 +75,7 @@ fun TouchLabPanel(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             TouchMode.entries.forEach { m ->
@@ -82,6 +92,229 @@ fun TouchLabPanel(modifier: Modifier = Modifier) {
             TouchMode.MULTITOUCH -> MultiTouchHzCard()
             TouchMode.DEAD_ZONES -> DeadZoneGridCard()
             TouchMode.GHOST_TOUCH -> GhostTouchCard()
+            TouchMode.DRAG_STABLE -> DragStableAimCard()
+        }
+    }
+}
+
+private data class AimGesturePreview(
+    val start: Offset,
+    val rawEnd: Offset,
+    val adjustedEnd: Offset
+)
+
+@Composable
+private fun DragStableAimCard() {
+    val density = LocalDensity.current.density
+    var dragEnabled by remember { mutableStateOf(true) }
+    var stableEnabled by remember { mutableStateOf(true) }
+    var dragPercent by remember { mutableFloatStateOf(50f) }
+    var stablePercent by remember { mutableFloatStateOf(50f) }
+    var padSize by remember { mutableStateOf(IntSize.Zero) }
+    var gestureStart by remember { mutableStateOf<Offset?>(null) }
+    var preview by remember { mutableStateOf<AimGesturePreview?>(null) }
+
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val outline = MaterialTheme.colorScheme.outlineVariant
+    val surface = MaterialTheme.colorScheme.surfaceContainer
+    val text = MaterialTheme.colorScheme.onSurface
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, outline, RoundedCornerShape(20.dp))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Calibração manual do toque",
+                style = MaterialTheme.typography.titleMedium,
+                color = text
+            )
+            Text(
+                text = "Arraste na área para comparar o gesto original com a resposta calculada.",
+                style = MaterialTheme.typography.bodySmall,
+                color = muted
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Drag Aim", style = MaterialTheme.typography.labelLarge, color = text)
+                Switch(
+                    checked = dragEnabled,
+                    onCheckedChange = {
+                        dragEnabled = it
+                        preview = null
+                    },
+                    modifier = Modifier.testTag("drag_aim_test_switch")
+                )
+            }
+            Slider(
+                value = dragPercent,
+                onValueChange = {
+                    dragPercent = it
+                    preview = null
+                },
+                valueRange = 0f..100f,
+                steps = 19,
+                enabled = dragEnabled,
+                modifier = Modifier.testTag("drag_aim_test_slider")
+            )
+            Text(
+                text = "Intensidade do arrasto: ${dragPercent.roundToInt()}%",
+                style = MaterialTheme.typography.labelSmall,
+                color = muted
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Stable Aim", style = MaterialTheme.typography.labelLarge, color = text)
+                Switch(
+                    checked = stableEnabled,
+                    onCheckedChange = {
+                        stableEnabled = it
+                        preview = null
+                    },
+                    modifier = Modifier.testTag("stable_aim_test_switch")
+                )
+            }
+            Slider(
+                value = stablePercent,
+                onValueChange = {
+                    stablePercent = it
+                    preview = null
+                },
+                valueRange = 0f..100f,
+                steps = 19,
+                enabled = stableEnabled,
+                modifier = Modifier.testTag("stable_aim_test_slider")
+            )
+            Text(
+                text = "Estabilização: ${stablePercent.roundToInt()}%",
+                style = MaterialTheme.typography.labelSmall,
+                color = muted
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.background)
+                    .border(1.dp, primary.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                    .onSizeChanged { padSize = it }
+                    .pointerInput(padSize, dragEnabled, stableEnabled, dragPercent, stablePercent, density) {
+                        detectDragGestures(
+                            onDragStart = { start ->
+                                gestureStart = start
+                                preview = AimGesturePreview(start, start, start)
+                            },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                val start = gestureStart ?: change.position
+                                val end = change.position
+                                val scaled = NexoraTouchEngineApi.computeScaledSwipe(
+                                    startX = start.x,
+                                    startY = start.y,
+                                    rawDx = end.x - start.x,
+                                    rawDy = end.y - start.y,
+                                    sensiX = 1f,
+                                    sensiY = 1f,
+                                    dragBoostEnabled = dragEnabled,
+                                    dragPercent = dragPercent.roundToInt(),
+                                    screenWidthPx = padSize.width.coerceAtLeast(1),
+                                    screenHeightPx = padSize.height.coerceAtLeast(1),
+                                    density = density,
+                                    stableAimEnabled = stableEnabled,
+                                    stableAimPercent = stablePercent.roundToInt()
+                                )
+                                preview = AimGesturePreview(
+                                    start = start,
+                                    rawEnd = end,
+                                    adjustedEnd = Offset(scaled.endX, scaled.endY)
+                                )
+                            },
+                            onDragEnd = { gestureStart = null },
+                            onDragCancel = { gestureStart = null }
+                        )
+                    }
+                    .testTag("drag_stable_test_pad")
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val sample = preview ?: return@Canvas
+                    drawLine(
+                        color = secondary.copy(alpha = 0.72f),
+                        start = sample.start,
+                        end = sample.rawEnd,
+                        strokeWidth = 3.dp.toPx()
+                    )
+                    drawLine(
+                        color = primary,
+                        start = sample.start,
+                        end = sample.adjustedEnd,
+                        strokeWidth = 5.dp.toPx()
+                    )
+                    drawCircle(secondary, radius = 8.dp.toPx(), center = sample.rawEnd)
+                    drawCircle(primary, radius = 9.dp.toPx(), center = sample.adjustedEnd)
+                    drawCircle(outline, radius = 5.dp.toPx(), center = sample.start, style = Stroke(2.dp.toPx()))
+                }
+                if (preview == null) {
+                    Text(
+                        text = "Toque e arraste para testar",
+                        color = muted,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("● Original", style = MaterialTheme.typography.labelSmall, color = secondary)
+                Text("● Com ajustes", style = MaterialTheme.typography.labelSmall, color = primary)
+            }
+
+            val measured = preview?.let { sample ->
+                val raw = hypot(
+                    (sample.rawEnd.x - sample.start.x).toDouble(),
+                    (sample.rawEnd.y - sample.start.y).toDouble()
+                )
+                val adjusted = hypot(
+                    (sample.adjustedEnd.x - sample.start.x).toDouble(),
+                    (sample.adjustedEnd.y - sample.start.y).toDouble()
+                )
+                "Gesto: ${raw.roundToInt()} px  •  Simulado: ${adjusted.roundToInt()} px"
+            } ?: "A prévia não envia toques para outros apps."
+            Text(
+                text = measured,
+                style = MaterialTheme.typography.labelMedium,
+                color = muted,
+                modifier = Modifier.testTag("drag_stable_test_result")
+            )
+            OutlinedButton(
+                onClick = {
+                    gestureStart = null
+                    preview = null
+                },
+                modifier = Modifier.fillMaxWidth().testTag("reset_drag_stable_test")
+            ) {
+                Text("Limpar teste")
+            }
         }
     }
 }

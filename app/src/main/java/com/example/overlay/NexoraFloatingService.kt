@@ -1256,14 +1256,26 @@ class NexoraFloatingService : Service() {
         )
 
         currentIsLandscape = isCurrentlyLandscape()
-        menuParams = createOverlayLayoutParams(
+        menuParams = createMenuOverlayLayoutParams(
             width = computeMenuWidthPx(currentIsLandscape),
             height = WindowManager.LayoutParams.WRAP_CONTENT,
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL,
             x = 0,
-            y = (6 * density).roundToInt(),
-            touchable = true
+            y = (6 * density).roundToInt()
         )
+    }
+
+    private fun createMenuOverlayLayoutParams(
+        width: Int,
+        height: Int,
+        gravity: Int,
+        x: Int,
+        y: Int
+    ): WindowManager.LayoutParams {
+        return createOverlayLayoutParams(width, height, gravity, x, y, touchable = true).apply {
+            flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        }
     }
 
     private fun runAnimatedRamClean() {
@@ -2164,9 +2176,9 @@ class NexoraFloatingService : Service() {
             currentIsLandscape = nowLandscape
             menuSnapAnimator?.cancel()
             runCatching { windowManager.removeView(menuView) }
-            menuParams = createOverlayLayoutParams(
+            menuParams = createMenuOverlayLayoutParams(
                 computeMenuWidthPx(nowLandscape), WindowManager.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, (6 * dm.density).roundToInt(), touchable = true
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, (6 * dm.density).roundToInt()
             )
             menuView = viewBuilder.createMenuView(readBrightnessRatio(), audioEngine.getMediaVolumeRatio(), nowLandscape).apply {
                 visibility = if (curVisible && curState.isMenuExpanded) View.VISIBLE else View.GONE

@@ -890,7 +890,7 @@ class NexoraFloatingService : Service() {
             cur.performanceMode == "Turbo" || gfx.gameMode == "PERFORMANCE" -> 2
             else -> 1
         }
-        val effectiveScale = cur.reducedGraphicsScale.coerceIn(0.40f, 1.0f)
+        val effectiveScale = cur.reducedGraphicsScale.coerceIn(0.30f, 1.0f)
         val sig = "$pkg|${cur.graphicsPreset}|${gfx.fpsLimit}|${(effectiveScale * 100f).roundToInt()}|" +
             "$modeCode|${gfx.msaa4x}|${gfx.colorSaturation}|${gfx.colorMode}|" +
             "${cur.textureLodBias}|${cur.gpuDriverMode}|${cur.disableVsync}|" +
@@ -1158,7 +1158,7 @@ class NexoraFloatingService : Service() {
                     )
                     val gfx = preferencesRepository.graphicsConsoleConfig.first()
                     preferencesRepository.setGraphicsConsoleConfig(
-                        gfx.copy(gameScalePct = (scaleFactor * 100f).roundToInt().coerceIn(40, 100))
+                        gfx.copy(gameScalePct = (scaleFactor * 100f).roundToInt().coerceIn(30, 100))
                     )
                     scheduleNativeGraphicsMotorSync(40L)
                 }

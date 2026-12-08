@@ -1480,7 +1480,8 @@ class FloatingModMenuViewBuilder(
             80 to "80%",
             65 to "65%",
             50 to "50%",
-            40 to "40%"
+            40 to "40%",
+            30 to "30%"
         ).forEachIndexed { idx, (pct, label) ->
             val btn = TextView(context).apply {
                 text = label

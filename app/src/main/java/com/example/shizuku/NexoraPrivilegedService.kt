@@ -403,7 +403,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         downscaleFactor: Float,
         performanceMode: Boolean
     ): String {
-        val safeScale = downscaleFactor.coerceIn(0.50f, 1.0f)
+        val safeScale = downscaleFactor.coerceIn(0.30f, 1.0f)
         val pkg = resolveTargetPackage(packageName)
             ?: return "Abra um jogo ou selecione-o no Espaço (resolução da tela intacta)."
 
@@ -467,7 +467,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         preserveSensiAndHud: Boolean,
         forceGpu: Boolean
     ): String {
-        val requestedScale = downscaleFactor.coerceIn(0.40f, 1.0f)
+        val requestedScale = downscaleFactor.coerceIn(0.30f, 1.0f)
         val pkg = resolveTargetPackage(packageName)
             ?: return "Selecione um jogo no Espaço ou abra o jogo antes de aplicar."
 
@@ -478,7 +478,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
             return "Escala gráfica original solicitada em $pkg. Sensibilidade X/Y do perfil preservada."
         }
 
-        val effectiveScale = if (preserveSensiAndHud) 1.0f else requestedScale.coerceAtLeast(0.45f)
+        val effectiveScale = if (preserveSensiAndHud) 1.0f else requestedScale
         val lodBias = when {
             requestedScale <= 0.45f -> 4.0f
             requestedScale <= 0.60f -> 3.0f
@@ -517,7 +517,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         val pkg = resolveTargetPackage(packageName)
             ?: return "Selecione um jogo no Espaço ou abra o jogo para forçar a GPU."
 
-        val safeScale = lodScale.coerceIn(0.40f, 1.0f)
+        val safeScale = lodScale.coerceIn(0.30f, 1.0f)
         val lodBias = when {
             safeScale <= 0.45f -> 4.0f
             safeScale <= 0.60f -> 3.0f
@@ -868,7 +868,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
             packageName = pkg,
             presetKey = "PROFILE",
             fpsLimit = fpsLimit,
-            downscaleFactor = downscaleFactor.coerceIn(0.40f, 1.0f),
+            downscaleFactor = downscaleFactor.coerceIn(0.30f, 1.0f),
             gameModeCode = gameModeCode,
             msaa4x = msaa4x,
             colorSaturation = colorSaturation,
@@ -906,7 +906,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
             packageName = pkg,
             presetKey = presetKey ?: "EQUILIBRADO",
             fpsLimit = fpsLimit,
-            downscaleFactor = downscaleFactor.coerceIn(0.40f, 1.0f),
+            downscaleFactor = downscaleFactor.coerceIn(0.30f, 1.0f),
             gameModeCode = gameModeCode,
             msaa4x = msaa4x,
             colorSaturation = colorSaturation.coerceIn(0.5f, 2.0f),

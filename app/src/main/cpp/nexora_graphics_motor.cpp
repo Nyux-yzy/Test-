@@ -423,7 +423,7 @@ std::string build_full_apply_script(const GraphicsMotorConfig& cfg) {
     std::string drv = sanitize_upper_ident(cfg.driverMode, "DEFAULT");
     std::string cMode = sanitize_upper_ident(cfg.colorMode, "NATURAL");
 
-    float safeScale = clampf_val(cfg.downscaleFactor, 0.40f, 1.0f);
+    float safeScale = clampf_val(cfg.downscaleFactor, 0.30f, 1.0f);
     if (cfg.preserveSensiAndHud && safeScale >= 0.99f) {
         safeScale = 1.0f;
     }
@@ -682,7 +682,7 @@ void* graphics_worker_main(void* /*arg*/) {
         g_gpu_busy_pct.store(tel.busyPercent, std::memory_order_relaxed);
 
         char stBuf[256];
-        int scalePct = static_cast<int>(roundf(clampf_val(localCfg.downscaleFactor, 0.40f, 1.0f) * 100.0f));
+        int scalePct = static_cast<int>(roundf(clampf_val(localCfg.downscaleFactor, 0.30f, 1.0f) * 100.0f));
         if (tel.clockMhz > 0 && tel.busyPercent >= 0) {
             snprintf(stBuf, sizeof(stBuf),
                      "ATIVO:%s · %d%% · LOD %+.1f · %dMHz (%d%%)",
@@ -775,7 +775,7 @@ std::string start_or_update_graphics_motor_internal(const GraphicsMotorConfig& n
         }
     }
 
-    int scalePct = static_cast<int>(roundf(clampf_val(nextCfg.downscaleFactor, 0.40f, 1.0f) * 100.0f));
+    int scalePct = static_cast<int>(roundf(clampf_val(nextCfg.downscaleFactor, 0.30f, 1.0f) * 100.0f));
     char resBuf[256];
     if (tel.clockMhz > 0 && tel.busyPercent >= 0) {
         snprintf(resBuf, sizeof(resBuf),
@@ -828,7 +828,7 @@ Java_com_example_shizuku_NexoraGraphicsMotorBridge_nativeApplyGraphicsMotor(
     cfg.packageName = sanitize_pkg(jstring_to_std(env, packageName));
     cfg.presetKey = sanitize_upper_ident(jstring_to_std(env, presetKey), "EQUILIBRADO");
     cfg.fpsLimit = std::max(0, static_cast<int>(fpsLimit));
-    cfg.downscaleFactor = clampf_val(downscaleFactor, 0.40f, 1.0f);
+    cfg.downscaleFactor = clampf_val(downscaleFactor, 0.30f, 1.0f);
     cfg.gameModeCode = std::max(1, std::min(3, static_cast<int>(gameModeCode)));
     cfg.msaa4x = (msaa4x == JNI_TRUE);
     cfg.colorSaturation = clampf_val(colorSaturation, 0.5f, 2.0f);

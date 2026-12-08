@@ -133,7 +133,7 @@ data class GraphicsConsoleConfig(
         return when (presetKey) {
             "ULTRA_BAIXO" -> copy(
                 graphicsPreset = "ULTRA_BAIXO",
-                gameScalePct = 45,
+                gameScalePct = 30,
                 textureLodBias = 4.0f,
                 msaa4x = false,
                 disableVsync = true,

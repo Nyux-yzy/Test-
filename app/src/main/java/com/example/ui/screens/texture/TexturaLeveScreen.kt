@@ -1173,11 +1173,11 @@ private fun ModoLeveControlsPanel(
     Slider(
         value = scalePct.toFloat(),
         onValueChange = { raw ->
-            val stepped = ((raw / 5f).roundToInt() * 5).coerceIn(50, 90)
+            val stepped = ((raw / 5f).roundToInt() * 5).coerceIn(30, 90)
             onChangeScalePct(stepped)
         },
-        valueRange = 50f..90f,
-        steps = 7,
+        valueRange = 30f..90f,
+        steps = 11,
         colors = SliderDefaults.colors(
             thumbColor = Color.White,
             activeTrackColor = cyanAccent,

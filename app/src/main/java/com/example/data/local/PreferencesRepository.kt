@@ -388,7 +388,7 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setReducedGraphicsScale(scaleFactor: Float) {
         context.nexoraDataStore.edit {
-            it[Keys.REDUCED_GRAPHICS_SCALE] = scaleFactor.coerceIn(0.35f, 1.0f)
+            it[Keys.REDUCED_GRAPHICS_SCALE] = scaleFactor.coerceIn(0.30f, 1.0f)
         }
     }
 
@@ -727,13 +727,13 @@ class PreferencesRepository(private val context: Context) {
     }
 
     val modoLeveScalePct: Flow<Int> = context.nexoraDataStore.data.map { prefs ->
-        (prefs[Keys.GAME_LEVE_SCALE_PCT] ?: 70).coerceIn(50, 90)
+        (prefs[Keys.GAME_LEVE_SCALE_PCT] ?: 70).coerceIn(30, 90)
     }
 
     suspend fun setModoLeveConfig(enabled: Boolean, scalePct: Int) {
         context.nexoraDataStore.edit {
             it[Keys.GAME_LEVE_MODE_ENABLED] = enabled
-            it[Keys.GAME_LEVE_SCALE_PCT] = scalePct.coerceIn(50, 90)
+            it[Keys.GAME_LEVE_SCALE_PCT] = scalePct.coerceIn(30, 90)
         }
     }
 

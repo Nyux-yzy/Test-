@@ -1207,7 +1207,7 @@ private fun GraficosConsoleTab(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(
-                        "ULTRA_BAIXO" to "Massinha (45%)",
+                        "ULTRA_BAIXO" to "Massinha (30%)",
                         "BAIXO" to "Baixo (65%)",
                         "EQUILIBRADO" to "Equilibrado",
                         "ALTO" to "Alto",
@@ -1280,12 +1280,12 @@ private fun GraficosConsoleTab(
                     Text("${config.gameScalePct}%", style = NexoraMonoStyles.metricSmall, color = CONSOLE_CYAN)
                 }
                 Slider(
-                    value = config.gameScalePct.toFloat().coerceIn(40f, 100f),
+                    value = config.gameScalePct.toFloat().coerceIn(30f, 100f),
                     onValueChange = { raw ->
-                        val stepped = ((raw / 5f).roundToInt() * 5).coerceIn(40, 100)
+                        val stepped = ((raw / 5f).roundToInt() * 5).coerceIn(30, 100)
                         onUpdateConfig(config.copy(gameScalePct = stepped))
                     },
-                    valueRange = 40f..100f,
+                    valueRange = 30f..100f,
                     modifier = Modifier.testTag("console_gfx_scale_slider")
                 )
 

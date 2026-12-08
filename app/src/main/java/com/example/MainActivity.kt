@@ -389,6 +389,9 @@ private fun NexoraAppShell(
                             onOpenProfile = {
                                 navigateToMainTab(NexoraMainTab.PROFILE)
                             },
+                            onOpenGameLab = {
+                                navController.navigate(NexoraDestination.GameLab)
+                            },
                         )
                     }
                     composable<NexoraDestination.Profile> {

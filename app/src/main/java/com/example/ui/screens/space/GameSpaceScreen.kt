@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import android.provider.Settings
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,15 +86,10 @@ fun GameSpaceScreen(
 
     val overlayState by FloatingOverlayBus.state.collectAsStateWithLifecycle()
 
+    val pendingLaunchProfile = remember { mutableStateOf<GameProfile?>(null) }
+
     fun launchWithFloating(profile: GameProfile) {
-        if (Settings.canDrawOverlays(context)) {
-            NexoraFloatingService.startForGameLaunch(
-                context = context,
-                packageName = profile.packageName,
-                gameName = profile.appName
-            )
-        }
-        viewModel.launchGame(profile)
+        pendingLaunchProfile.value = profile
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -376,6 +372,25 @@ fun GameSpaceScreen(
             isLoading = state.isScanningApps,
             onPinApp = viewModel::pinApp,
             onDismiss = viewModel::closeAddAppSheet
+        )
+    }
+
+    pendingLaunchProfile.value?.let { profile ->
+        GameSpaceIntroScreen(
+            onIntroFinished = {
+                pendingLaunchProfile.value = null
+                if (Settings.canDrawOverlays(context)) {
+                    NexoraFloatingService.startForGameLaunch(
+                        context = context,
+                        packageName = profile.packageName,
+                        gameName = profile.appName
+                    )
+                }
+                viewModel.launchGame(profile)
+            },
+            onBack = { pendingLaunchProfile.value = null },
+            allowSkip = false,
+            modifier = Modifier.fillMaxSize()
         )
     }
 }

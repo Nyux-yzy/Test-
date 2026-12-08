@@ -256,7 +256,9 @@ class GameSpaceViewModel(
                     sessionHzOverride = config.refreshRateHz
                 )
             }
-            if (ShizukuBridge.status.value.isReady) {
+            val activeOverlay = FloatingOverlayBus.state.value
+            val inGameSession = activeOverlay.isServiceRunning && activeOverlay.activeGamePackage.isNotBlank()
+            if (inGameSession && ShizukuBridge.status.value.isReady) {
                 if (config.refreshRateHz > 0) {
                     ShizukuBridge.setRefreshRateHz(config.refreshRateHz)
                 } else {
@@ -275,7 +277,6 @@ class GameSpaceViewModel(
                     "BATTERY" -> 3
                     else -> 2
                 }
-                val overlayCur = FloatingOverlayBus.state.value
                 ShizukuBridge.updateNativeGraphicsMotor(
                     packageName = targetPackage,
                     presetKey = config.graphicsPreset,
@@ -288,10 +289,10 @@ class GameSpaceViewModel(
                     textureLodBias = config.textureLodBias,
                     driverMode = config.driverMode,
                     disableVsync = config.disableVsync,
-                    crispPixels = overlayCur.texturaCrispPixels,
-                    steppedDistance = overlayCur.texturaSteppedDistance,
-                    forceGpu = overlayCur.texturaForceGpu,
-                    preserveSensiAndHud = overlayCur.texturaPreserveSensiAndHud
+                    crispPixels = activeOverlay.texturaCrispPixels,
+                    steppedDistance = activeOverlay.texturaSteppedDistance,
+                    forceGpu = activeOverlay.texturaForceGpu,
+                    preserveSensiAndHud = activeOverlay.texturaPreserveSensiAndHud
                 )
             }
         }
@@ -392,26 +393,29 @@ class GameSpaceViewModel(
     fun launchGame(profile: GameProfile) {
         viewModelScope.launch {
             gameRepository.recordLaunch(profile.packageName)
-            preferencesRepository.setSensiXY(profile.sensiX, profile.sensiY)
+            val savedPrefs = preferencesRepository.readInitialOverlayPrefs()
+            val savedSensiX = savedPrefs.sensiX.coerceIn(0.5f, 5.0f)
+            val savedSensiY = savedPrefs.sensiY.coerceIn(0.5f, 5.0f)
             val modoLeveOn = uiState.value.modoLeveEnabled
             val levePct = uiState.value.modoLeveScalePct
-            val gfx = uiState.value.graphicsConfig
+            val gfx = savedPrefs.graphicsConsoleConfig
+            val tex = savedPrefs.texturaLeveConfig
             val effectiveScale = when {
                 modoLeveOn -> levePct / 100f
                 gfx.gameScalePct < 100 -> gfx.gameScalePct / 100f
+                savedPrefs.reducedGraphicsScale < 0.99f -> savedPrefs.reducedGraphicsScale
                 else -> profile.resolutionScale / 100f
             }
-            val overlayCur = FloatingOverlayBus.state.value
             val shizukuReady = ShizukuBridge.status.value.isReady
             if (shizukuReady) {
                 ShizukuBridge.applyTouchProfile(
-                    sensiX = profile.sensiX,
-                    sensiY = profile.sensiY,
-                    sensiEnabled = overlayCur.sensiEnabled,
-                    acceleration = overlayCur.sensiAcceleration,
-                    dragEnabled = overlayCur.dragBoostEnabled,
-                    dragIntensity = overlayCur.dragBoostIntensity,
-                    touchBoost = overlayCur.touchBoostEnabled
+                    sensiX = savedSensiX,
+                    sensiY = savedSensiY,
+                    sensiEnabled = savedPrefs.sensiEnabled,
+                    acceleration = savedPrefs.sensiAcceleration,
+                    dragEnabled = savedPrefs.dragBoostEnabled,
+                    dragIntensity = savedPrefs.dragBoostIntensity,
+                    touchBoost = FloatingOverlayBus.state.value.touchBoostEnabled
                 )
                 val modeCode = when (gfx.gameMode) {
                     "STANDARD" -> 1
@@ -430,19 +434,31 @@ class GameSpaceViewModel(
                     textureLodBias = gfx.textureLodBias,
                     driverMode = gfx.driverMode,
                     disableVsync = gfx.disableVsync,
-                    crispPixels = overlayCur.texturaCrispPixels,
-                    steppedDistance = overlayCur.texturaSteppedDistance,
-                    forceGpu = overlayCur.texturaForceGpu,
-                    preserveSensiAndHud = overlayCur.texturaPreserveSensiAndHud && !modoLeveOn && gfx.gameScalePct >= 100
+                    crispPixels = tex.crispPixels,
+                    steppedDistance = tex.steppedDistance,
+                    forceGpu = tex.forceGpuDriver,
+                    preserveSensiAndHud = tex.preserveSensiAndHud && !modoLeveOn && gfx.gameScalePct >= 100
                 )
                 if (gfx.refreshRateHz > 0) {
                     ShizukuBridge.setRefreshRateHz(gfx.refreshRateHz)
                 }
+                if (gfx.systemAnimScale != "NORMAL") {
+                    val anim = if (gfx.systemAnimScale == "OFF") 0.0f else 0.5f
+                    ShizukuBridge.setSystemAnimationScale(anim)
+                }
+                if (gfx.fixedPerfMode) {
+                    ShizukuBridge.setFixedPerformanceMode(true)
+                }
+                if (gfx.batterySaver) {
+                    ShizukuBridge.setBatterySaverMode(true)
+                }
             }
             FloatingOverlayBus.update {
                 it.copy(
-                    sensiX = profile.sensiX,
-                    sensiY = profile.sensiY,
+                    sensiX = savedSensiX,
+                    sensiY = savedSensiY,
+                    sensiEnabled = savedPrefs.sensiEnabled,
+                    sensiAcceleration = savedPrefs.sensiAcceleration,
                     activeGamePackage = profile.packageName,
                     activeGameName = profile.appName,
                     reducedGraphicsScale = effectiveScale,
@@ -458,7 +474,7 @@ class GameSpaceViewModel(
             val launched = appsScanner.launchPackage(profile.packageName)
             _launchFeedback.value = if (launched) {
                 val shizukuSuffix = if (shizukuReady) " • Shizuku-Next ON" else ""
-                "Perfil ${profile.modeEnum.label} (${profile.targetFps} FPS • X:${String.format("%.2f", profile.sensiX)} Y:${String.format("%.2f", profile.sensiY)}$shizukuSuffix) aplicado."
+                "Perfil ${profile.modeEnum.label} (${profile.targetFps} FPS • X:${String.format("%.2f", savedSensiX)} Y:${String.format("%.2f", savedSensiY)}$shizukuSuffix) aplicado."
             } else {
                 "Não foi possível abrir ${profile.appName} neste dispositivo."
             }

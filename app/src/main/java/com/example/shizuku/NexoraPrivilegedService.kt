@@ -452,7 +452,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
     }
 
     override fun getForegroundPackage(): String {
-        return detectForegroundPackage().orEmpty()
+        return detectRawForegroundPackage().orEmpty()
     }
 
     override fun applyTexturaLeve(
@@ -942,17 +942,31 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
     }
 
     private fun detectForegroundPackage(): String? {
+        val raw = detectRawForegroundPackage()
+        if (!raw.isNullOrBlank() && raw != BuildConfig.APPLICATION_ID) {
+            return raw
+        }
+        return null
+    }
+
+    private fun detectRawForegroundPackage(): String? {
         val dumpsys = execCommand(listOf("dumpsys", "activity", "activities"))
         val patterns = listOf(
+            Regex("topResumedActivity=.* ([a-zA-Z0-9._]+)/"),
             Regex("mResumedActivity:.* ([a-zA-Z0-9._]+)/"),
-            Regex("mFocusedActivity:.* ([a-zA-Z0-9._]+)/"),
-            Regex("topResumedActivity=.* ([a-zA-Z0-9._]+)/")
+            Regex("mFocusedActivity:.* ([a-zA-Z0-9._]+)/")
         )
         for (pattern in patterns) {
             val match = pattern.find(dumpsys)?.groupValues?.getOrNull(1)
-            if (!match.isNullOrBlank() && packageRegex.matches(match) && match != BuildConfig.APPLICATION_ID) {
+            if (!match.isNullOrBlank() && packageRegex.matches(match)) {
                 return match
             }
+        }
+        val winOut = execCommand(listOf("dumpsys", "window", "displays"))
+        val focusMatch = Regex("mCurrentFocus=Window\\{[^\\s]+ u[0-9]+ ([a-zA-Z0-9._]+)/").find(winOut)
+            ?.groupValues?.getOrNull(1)
+        if (!focusMatch.isNullOrBlank() && packageRegex.matches(focusMatch)) {
+            return focusMatch
         }
         return null
     }

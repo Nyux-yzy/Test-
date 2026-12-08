@@ -50,7 +50,7 @@ object UsageAccessHelper {
         }
     }
 
-    fun queryRecentForegroundPackage(context: Context, lookbackMs: Long = 10_000L): String? {
+    fun queryRecentForegroundPackage(context: Context, lookbackMs: Long = 600_000L): String? {
         if (!hasUsageStatsPermission(context)) return null
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
         val end = System.currentTimeMillis()

@@ -209,7 +209,15 @@ class NexoraFloatingService : Service() {
     private var sessionGamePackage: String = ""
     private var sessionGameSeenInForeground: Boolean = false
     private var sessionLaunchTimestampMs: Long = 0L
+    private var sessionAppliedSystemAnimOrPerf: Boolean = false
+    private var sessionAppliedResolution: Boolean = false
+    private var initialPrefsJob: Job? = null
     private var isShuttingDown: Boolean = false
+
+    private fun isGameSessionActive(): Boolean =
+        !isShuttingDown &&
+            FloatingOverlayBus.state.value.isServiceRunning &&
+            sessionGamePackage.isNotBlank()
 
     private val frameCallback = object : Choreographer.FrameCallback {
         private var lastFrameNs = 0L
@@ -254,7 +262,7 @@ class NexoraFloatingService : Service() {
         startSessionForegroundExitWatcher()
         observeOverlayBus()
 
-        serviceScope.launch {
+        initialPrefsJob = serviceScope.launch {
             loadInitialPreferences()
         }
     }
@@ -384,6 +392,8 @@ class NexoraFloatingService : Service() {
 
                 // Re-apply saved resolution, touch profile & graphics profile automatically during Game Space game session
                 serviceScope.launch {
+                    initialPrefsJob?.join()
+                    if (!isGameSessionActive()) return@launch
                     val savedRes = preferencesRepository.savedResolutionState.first()
                     if (savedRes.currentWidthPx >= 480 && savedRes.currentHeightPx >= 480 &&
                         (savedRes.currentWidthPx != savedRes.baselineWidthPx ||
@@ -396,11 +406,32 @@ class NexoraFloatingService : Service() {
                                 savedRes.currentHeightPx,
                                 savedRes.currentDensityDpi
                             )
+                            sessionAppliedResolution = true
                             preferencesRepository.setResolutionOverridden(true)
                         }
                     }
+                    val gfx = preferencesRepository.graphicsConsoleConfig.first()
+                    if (gfx.refreshRateHz > 0) {
+                        FloatingOverlayBus.update { it.copy(sessionHzOverride = gfx.refreshRateHz) }
+                    }
                     val cur = FloatingOverlayBus.state.value
                     if (ShizukuBridge.status.value.isReady) {
+                        if (gfx.refreshRateHz > 0) {
+                            ShizukuBridge.setRefreshRateHz(gfx.refreshRateHz)
+                        }
+                        if (gfx.systemAnimScale != "NORMAL") {
+                            val anim = if (gfx.systemAnimScale == "OFF") 0.0f else 0.5f
+                            ShizukuBridge.setSystemAnimationScale(anim)
+                            sessionAppliedSystemAnimOrPerf = true
+                        }
+                        if (gfx.fixedPerfMode) {
+                            ShizukuBridge.setFixedPerformanceMode(true)
+                            sessionAppliedSystemAnimOrPerf = true
+                        }
+                        if (gfx.batterySaver) {
+                            ShizukuBridge.setBatterySaverMode(true)
+                            sessionAppliedSystemAnimOrPerf = true
+                        }
                         ShizukuBridge.applyTouchProfile(
                             sensiX = cur.sensiX.coerceIn(0.5f, 5.0f),
                             sensiY = cur.sensiY.coerceIn(0.5f, 5.0f),
@@ -412,6 +443,7 @@ class NexoraFloatingService : Service() {
                         )
                         ShizukuBridge.setStableAimTuning(cur.stableAimEnabled, cur.stableAimPercent)
                     }
+                    lastNativeMotorSignature = ""
                     lastNativeGraphicsSignature = ""
                     scheduleNativeTouchMotorSync(80L)
                     scheduleNativeGraphicsMotorSync(100L)
@@ -504,8 +536,8 @@ class NexoraFloatingService : Service() {
                 val state = FloatingOverlayBus.state.value
                 if (!state.isServiceRunning) continue
 
-                val fgPkg = UsageAccessHelper.queryRecentForegroundPackage(applicationContext)
-                    ?: if (ShizukuBridge.status.value.isReady) ShizukuBridge.getForegroundPackage() else null
+                val fgPkg = (if (ShizukuBridge.status.value.isReady) ShizukuBridge.getForegroundPackage() else null)
+                    ?: UsageAccessHelper.queryRecentForegroundPackage(applicationContext)
                 if (fgPkg.isNullOrBlank()) continue
 
                 val isTransientDialog = fgPkg == "com.android.permissioncontroller" ||
@@ -547,6 +579,14 @@ class NexoraFloatingService : Service() {
         val wasRecording = FloatingOverlayBus.state.value.isRecordingScreen
         val recPath = activeRecordingPath
         val hadHzOverride = FloatingOverlayBus.state.value.sessionHzOverride > 0
+        val hadResOverride = sessionAppliedResolution
+        val hadAnimOrPerfOverride = sessionAppliedSystemAnimOrPerf
+        sessionGamePackage = ""
+        sessionGameSeenInForeground = false
+        sessionAppliedResolution = false
+        sessionAppliedSystemAnimOrPerf = false
+        lastNativeMotorSignature = ""
+        lastNativeGraphicsSignature = ""
 
         setResolutionPanelFocusable(false)
         FloatingOverlayBus.update {
@@ -578,9 +618,18 @@ class NexoraFloatingService : Service() {
                 recPath?.let { scanMediaFile(it) }
             }
             if (ShizukuBridge.status.value.isReady) {
-                runCatching { ShizukuBridge.resetResolutionAndDensity() }
+                runCatching { ShizukuBridge.resetSensitivity() }
+                val resOverridden = runCatching { preferencesRepository.isResolutionOverridden.first() }.getOrDefault(false)
+                if (hadResOverride || resOverridden) {
+                    runCatching { ShizukuBridge.resetResolutionAndDensity() }
+                }
                 if (hadHzOverride) {
                     runCatching { ShizukuBridge.resetRefreshRate() }
+                }
+                if (hadAnimOrPerfOverride) {
+                    runCatching { ShizukuBridge.setSystemAnimationScale(1.0f) }
+                    runCatching { ShizukuBridge.setFixedPerformanceMode(false) }
+                    runCatching { ShizukuBridge.setBatterySaverMode(false) }
                 }
             }
             runCatching { preferencesRepository.setResolutionOverridden(false) }
@@ -656,7 +705,7 @@ class NexoraFloatingService : Service() {
                 cur.stableAimOpacity,
                 cur.stableAimDelayMs
             )
-            if (ShizukuBridge.status.value.isReady) {
+            if (isGameSessionActive() && ShizukuBridge.status.value.isReady) {
                 lastBoostBanner = ShizukuBridge.applyTouchProfile(
                     sensiX = cur.sensiX.coerceIn(0.5f, 5.0f),
                     sensiY = cur.sensiY.coerceIn(0.5f, 5.0f),
@@ -739,9 +788,11 @@ class NexoraFloatingService : Service() {
     }
 
     private suspend fun syncNativeTouchMotorNow(cur: FloatingOverlayState) {
-        if (isShuttingDown || !cur.isServiceRunning) {
+        if (!isGameSessionActive()) {
             lastNativeMotorSignature = ""
-            ShizukuBridge.stopNativeTouchMotor()
+            if (ShizukuBridge.status.value.isNativeMotorActive) {
+                ShizukuBridge.stopNativeTouchMotor()
+            }
             return
         }
         if (!ShizukuBridge.status.value.isReady) {
@@ -822,9 +873,11 @@ class NexoraFloatingService : Service() {
     }
 
     private suspend fun syncNativeGraphicsMotorNow(cur: FloatingOverlayState) {
-        if (isShuttingDown || !cur.isServiceRunning) {
+        if (!isGameSessionActive()) {
             lastNativeGraphicsSignature = ""
-            ShizukuBridge.stopNativeGraphicsMotor(true)
+            if (ShizukuBridge.status.value.isGraphicsMotorActive) {
+                ShizukuBridge.stopNativeGraphicsMotor(true)
+            }
             return
         }
         if (!ShizukuBridge.status.value.isReady) {
@@ -957,7 +1010,7 @@ class NexoraFloatingService : Service() {
                 FloatingOverlayBus.update { it.copy(sensiX = clampedX, sensiY = clampedY) }
                 serviceScope.launch {
                     preferencesRepository.setSensiXY(clampedX, clampedY)
-                    if (ShizukuBridge.status.value.isReady) {
+                    if (isGameSessionActive() && ShizukuBridge.status.value.isReady) {
                         val cur = FloatingOverlayBus.state.value
                         if (cur.sensiEnabled || cur.dragBoostEnabled) {
                             ShizukuBridge.applyDragCurve(
@@ -979,7 +1032,7 @@ class NexoraFloatingService : Service() {
                 FloatingOverlayBus.update { it.copy(touchZoneApiEnabled = enabled) }
                 serviceScope.launch {
                     preferencesRepository.setTouchZoneApiEnabled(enabled)
-                    if (enabled && ShizukuBridge.status.value.isReady) {
+                    if (enabled && isGameSessionActive() && ShizukuBridge.status.value.isReady) {
                         val cur = FloatingOverlayBus.state.value
                         val dragMult = (1.0f + (cur.dragPercent / 100f) * 2.0f).coerceIn(1.0f, 3.0f)
                         ShizukuBridge.applyDragCurve(cur.sensiX, cur.sensiY, cur.dragBoostEnabled, dragMult, cur.touchBoostEnabled)
@@ -993,7 +1046,7 @@ class NexoraFloatingService : Service() {
                 showBottomToastPill(if (next) "Drag ON (${cur.dragPercent}%)" else "Drag OFF")
                 serviceScope.launch {
                     preferencesRepository.setDragPanelConfig(next, cur.dragPercent, cur.dragCircleSizeDp, cur.dragCircleOpacity)
-                    if (ShizukuBridge.status.value.isReady) {
+                    if (isGameSessionActive() && ShizukuBridge.status.value.isReady) {
                         ShizukuBridge.applyDragCurve(cur.sensiX, cur.sensiY, next, cur.dragBoostIntensity, cur.touchBoostEnabled)
                     }
                 }
@@ -1354,7 +1407,7 @@ class NexoraFloatingService : Service() {
                     preferencesRepository.setTouchAreaMode(areaMode)
                     preferencesRepository.setSensiXY(clampedX, clampedY)
                     preferencesRepository.setTouchZoneApiEnabled(enabled)
-                    if (ShizukuBridge.status.value.isReady) {
+                    if (isGameSessionActive() && ShizukuBridge.status.value.isReady) {
                         val cur = FloatingOverlayBus.state.value
                         lastBoostBanner = ShizukuBridge.applyTouchProfile(
                             sensiX = clampedX,
@@ -1868,9 +1921,15 @@ class NexoraFloatingService : Service() {
                 onSelectHz = { hz ->
                     FloatingOverlayBus.update { it.copy(sessionHzOverride = hz ?: 0, isHzPanelOpen = false) }
                     serviceScope.launch {
-                        val res = if (hz == null) ShizukuBridge.resetRefreshRate() else ShizukuBridge.setRefreshRateHz(hz)
-                        showBottomToastPill(if (hz == null) "Taxa de Hz padrão restaurada" else "Taxa de Hz definida para ${hz}Hz")
-                        lastBoostBanner = res
+                        val curGfx = preferencesRepository.graphicsConsoleConfig.first()
+                        preferencesRepository.setGraphicsConsoleConfig(curGfx.copy(refreshRateHz = hz ?: 0))
+                        if (isGameSessionActive()) {
+                            val res = if (hz == null) ShizukuBridge.resetRefreshRate() else ShizukuBridge.setRefreshRateHz(hz)
+                            lastBoostBanner = res
+                            showBottomToastPill(if (hz == null) "Taxa de Hz padrão restaurada" else "Taxa de Hz definida para ${hz}Hz")
+                        } else {
+                            showBottomToastPill(if (hz == null) "Taxa de Hz padrão salva" else "Taxa ${hz}Hz salva para o jogo")
+                        }
                     }
                 },
                 onClose = { FloatingOverlayBus.update { it.copy(isHzPanelOpen = false) } }

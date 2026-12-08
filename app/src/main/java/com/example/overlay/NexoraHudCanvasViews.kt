@@ -367,8 +367,8 @@ class NexoraFpsGaugeView(
         val cx = w / 2f
         val cy = h * 0.54f
         val radius = min(w, h) * 0.42f
-        val segLen = 9f * density
-        segPaint.strokeWidth = 3.2f * density
+        val segLen = (radius * 0.24f).coerceIn(5f * density, 9f * density)
+        segPaint.strokeWidth = (radius * 0.095f).coerceIn(2.2f * density, 3.2f * density)
 
         val totalSegments = 28
         val startAngleDeg = 140.0
@@ -396,15 +396,16 @@ class NexoraFpsGaugeView(
             canvas.drawLine(x1, y1, x2, y2, segPaint)
         }
 
-        labelPaint.textSize = 9.5f * density
-        canvas.drawText("FPS", cx, cy - radius * 0.32f, labelPaint)
+        val rInner = radius - segLen
+        labelPaint.textSize = (rInner * 0.34f).coerceIn(7f * density, 9.5f * density)
+        canvas.drawText("FPS", cx, cy - rInner * 0.36f, labelPaint)
 
-        fpsValuePaint.textSize = 27f * density
-        canvas.drawText(currentFps.toString(), cx, cy + 8f * density, fpsValuePaint)
+        fpsValuePaint.textSize = (rInner * 0.96f).coerceIn(18f * density, 27f * density)
+        canvas.drawText(currentFps.toString(), cx, cy + rInner * 0.36f, fpsValuePaint)
 
-        statusPaint.textSize = 8f * density
+        statusPaint.textSize = (rInner * 0.29f).coerceIn(6.4f * density, 8.2f * density)
         statusPaint.color = if (isStable) HUD_VIOLET_GLOW else HUD_CORAL
-        canvas.drawText(if (isStable) "FPS ESTÁVEL" else "FPS DROP", cx, cy + 23f * density, statusPaint)
+        canvas.drawText(if (isStable) "FPS ESTÁVEL" else "FPS DROP", cx, cy + rInner * 0.76f, statusPaint)
     }
 }
 
@@ -516,6 +517,7 @@ class NexoraHexButtonView(
     label: String,
     bodyFont: Typeface?,
     monoFont: Typeface?,
+    compact: Boolean = false,
     private val onClickAction: () -> Unit
 ) : LinearLayout(context) {
 
@@ -553,25 +555,29 @@ class NexoraHexButtonView(
 
     init {
         orientation = VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
+        gravity = Gravity.CENTER
         isClickable = true
         isFocusable = true
-        setPadding((2 * density).roundToInt(), (2 * density).roundToInt(), (2 * density).roundToInt(), (2 * density).roundToInt())
+        val hPad = (2 * density).roundToInt()
+        val vPad = if (compact) (1 * density).roundToInt() else (2 * density).roundToInt()
+        setPadding(hPad, vPad, hPad, vPad)
 
         hexCanvasView = HexIconCanvas(context, iconType, monoFont)
-        val hexSize = (38 * density).roundToInt()
+        val hexSize = ((if (compact) 32 else 38) * density).roundToInt()
         addView(hexCanvasView, LayoutParams(hexSize, hexSize))
 
         labelTv = TextView(context).apply {
             text = label
             gravity = Gravity.CENTER
             setTextColor(HUD_TEXT)
-            textSize = 9.0f
+            textSize = if (compact) 8.8f else 9.0f
+            includeFontPadding = false
             maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
             typeface = bodyFont ?: Typeface.DEFAULT
         }
         addView(labelTv, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = (2 * density).roundToInt()
+            topMargin = if (compact) (1 * density).roundToInt() else (2 * density).roundToInt()
         })
 
         setOnClickListener { onClickAction() }

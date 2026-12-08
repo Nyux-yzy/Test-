@@ -627,24 +627,26 @@ class FloatingModMenuViewBuilder(
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
             }
-            actionRow.addView(left, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(2) })
-            actionRow.addView(right, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(2) })
+            left.minimumHeight = dp(48)
+            right.minimumHeight = dp(48)
+            actionRow.addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(2) })
+            actionRow.addView(right, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(2) })
             actionsGrid.addView(actionRow, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { if (actionsGrid.childCount > 0) topMargin = dp(2) })
         }
-        val dragTile = createHexTile(NexoraHexIcon.DRAG, "Drag") { onToggleDragQuick() }.apply {
+        val dragTile = createHexTile(NexoraHexIcon.DRAG, "Drag", compact = true) { onToggleDragQuick() }.apply {
             setOnLongClickListener {
                 performHapticIfEnabled(this)
                 onOpenDragAdjustPanel()
                 true
             }
         }
-        addActionRow(dragTile, createHexTile(NexoraHexIcon.DESLIGAR, "Desligar") { onCloseService() })
-        addActionRow(createHexTile(NexoraHexIcon.STABLE_AIM, "Stable Aim") { onOpenStableAimPanel() },
-            createHexTile(NexoraHexIcon.TAXA_HZ, "Taxa de Hz") { onOpenHzPanel() })
-        addActionRow(createHexTile(NexoraHexIcon.GRAVAR, "Gravar") { onToggleScreenRecord() },
-            createHexTile(NexoraHexIcon.CAPTURA, "Captura") { onCaptureScreenshot() })
+        addActionRow(dragTile, createHexTile(NexoraHexIcon.DESLIGAR, "Desligar", compact = true) { onCloseService() })
+        addActionRow(createHexTile(NexoraHexIcon.STABLE_AIM, "Stable Aim", compact = true) { onOpenStableAimPanel() },
+            createHexTile(NexoraHexIcon.TAXA_HZ, "Taxa de Hz", compact = true) { onOpenHzPanel() })
+        addActionRow(createHexTile(NexoraHexIcon.GRAVAR, "Gravar", compact = true) { onToggleScreenRecord() },
+            createHexTile(NexoraHexIcon.CAPTURA, "Captura", compact = true) { onCaptureScreenshot() })
         row.addView(actionsGrid, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.65f))
 
         parent.addView(row, LinearLayout.LayoutParams(
@@ -744,9 +746,10 @@ class FloatingModMenuViewBuilder(
     private fun createHexTile(
         icon: NexoraHexIcon,
         label: String,
+        compact: Boolean = false,
         onClick: () -> Unit
     ): NexoraHexButtonView {
-        val btn = NexoraHexButtonView(context, icon, label, bodyFont, monoFont) {
+        val btn = NexoraHexButtonView(context, icon, label, bodyFont, monoFont, compact = compact) {
             onClick()
         }
         btn.setOnClickListener { v ->
@@ -1889,7 +1892,8 @@ class FloatingModMenuViewBuilder(
             ramBarView.percent = telemetry.ramUsagePercent
             cpuBarView.percent = telemetry.cpuLoadPercent
         }
-        val hzLabel = "${FloatingOverlayBus.state.value.sessionHzOverride ?: telemetry.displayRefreshRateHz}"
+        val hzOverride = FloatingOverlayBus.state.value.sessionHzOverride
+        val hzLabel = "${if (hzOverride > 0) hzOverride else telemetry.displayRefreshRateHz}"
         hexButtons[NexoraHexIcon.TAXA_HZ]?.badgeText = hzLabel
         hexButtons[NexoraHexIcon.HZ_RATE]?.badgeText = hzLabel
 
@@ -2163,7 +2167,7 @@ class FloatingModMenuViewBuilder(
             accentColor = COL_VIOLET
         }
         hexButtons[NexoraHexIcon.TAXA_HZ]?.apply {
-            isActive = state.sessionHzOverride != null || state.isHzPanelOpen
+            isActive = state.sessionHzOverride > 0 || state.isHzPanelOpen
             accentColor = COL_VIOLET
         }
         hexButtons[NexoraHexIcon.GRAVAR]?.apply {

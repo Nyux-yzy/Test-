@@ -392,15 +392,6 @@ fun FloatingModMenuControlCard(
                         FloatingOverlayBus.update { it.copy(sensiX = newX) }
                         scope.launch {
                             prefs.setSensiXY(newX, overlayState.sensiY)
-                            if (shizukuStatus.isReady) {
-                                ShizukuBridge.applyDragCurve(
-                                    sensiX = newX,
-                                    sensiY = overlayState.sensiY,
-                                    dragEnabled = overlayState.dragBoostEnabled,
-                                    dragIntensity = overlayState.dragBoostIntensity,
-                                    touchBoost = true
-                                )
-                            }
                         }
                     },
                     valueRange = 0.5f..5.0f,
@@ -430,15 +421,6 @@ fun FloatingModMenuControlCard(
                         FloatingOverlayBus.update { it.copy(sensiY = newY) }
                         scope.launch {
                             prefs.setSensiXY(overlayState.sensiX, newY)
-                            if (shizukuStatus.isReady) {
-                                ShizukuBridge.applyDragCurve(
-                                    sensiX = overlayState.sensiX,
-                                    sensiY = newY,
-                                    dragEnabled = overlayState.dragBoostEnabled,
-                                    dragIntensity = overlayState.dragBoostIntensity,
-                                    touchBoost = true
-                                )
-                            }
                         }
                     },
                     valueRange = 0.5f..5.0f,

@@ -117,6 +117,12 @@ class MainActivity : ComponentActivity() {
                     textureLodBias = gfxConsole.textureLodBias,
                     gpuDriverMode = gfxConsole.driverMode,
                     disableVsync = gfxConsole.disableVsync,
+                    dragBoostEnabled = snap.dragBoostEnabled,
+                    dragBoostIntensity = snap.dragBoostIntensity,
+                    dragPercent = snap.dragPercent,
+                    dragCircleSizeDp = snap.dragCircleSizeDp,
+                    dragCircleOpacity = snap.dragCircleOpacity,
+                    reducedGraphicsScale = snap.reducedGraphicsScale,
                     touchAreaMode = snap.touchAreaMode,
                     touchZoneApiEnabled = snap.touchZoneApiEnabled,
                     autoGameSpaceMode = snap.autoGameSpaceMode,
@@ -150,17 +156,22 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            // Crash-safety recovery: if the service was killed mid-game, restore native resolution
-            if (!FloatingOverlayBus.state.value.isServiceRunning && snap.isResolutionOverridden) {
+            // Crash-safety recovery: if the service was killed mid-game, restore native motors, sensitivity & resolution
+            if (!FloatingOverlayBus.state.value.isServiceRunning) {
                 ShizukuBridge.bindIfAuthorized()
                 repeat(12) {
                     if (ShizukuBridge.status.value.isServiceBound) return@repeat
                     kotlinx.coroutines.delay(150L)
                 }
                 if (ShizukuBridge.status.value.isReady) {
-                    ShizukuBridge.resetResolutionAndDensity()
-                    ShizukuBridge.resetRefreshRate()
-                    prefs.setResolutionOverridden(false)
+                    ShizukuBridge.stopNativeTouchMotor()
+                    ShizukuBridge.stopNativeGraphicsMotor(true)
+                    ShizukuBridge.resetSensitivity()
+                    if (snap.isResolutionOverridden) {
+                        ShizukuBridge.resetResolutionAndDensity()
+                        ShizukuBridge.resetRefreshRate()
+                        prefs.setResolutionOverridden(false)
+                    }
                 }
             }
         }

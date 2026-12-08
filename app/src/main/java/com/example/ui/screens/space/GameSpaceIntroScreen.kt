@@ -38,6 +38,7 @@ import java.io.File
 fun GameSpaceIntroScreen(
     onIntroFinished: () -> Unit,
     onBack: () -> Unit,
+    allowSkip: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -120,7 +121,7 @@ fun GameSpaceIntroScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        Surface(
+        if (allowSkip) Surface(
             onClick = { completeOnce() },
             shape = RoundedCornerShape(18.dp),
             color = Color(0xAA0A101A),

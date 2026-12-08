@@ -625,6 +625,7 @@ class NexoraFloatingService : Service() {
     }
 
     private fun hideAllOverlayWindowsImmediately() {
+        aimShortcuts.values.forEach { it.visibility = View.GONE }
         bubbleView?.visibility = View.GONE
         menuView?.visibility = View.GONE
         dragPanelView?.visibility = View.GONE
@@ -1524,7 +1525,6 @@ class NexoraFloatingService : Service() {
                 dragPercent = state.dragPercent
                 isEditMode = state.isDragAdjustOpen
                 isAssistEnabled = assistActive
-                onAssistTouch = { handleAimTouch(it, upward = true) }
             }
             dragCircleParams = createOverlayLayoutParams(
                 sizePx, sizePx, Gravity.TOP or Gravity.START,
@@ -1785,7 +1785,6 @@ class NexoraFloatingService : Service() {
                 opacityPercent = state.stableAimOpacity
                 stablePercent = state.stableAimPercent
                 isEditMode = state.isStableAimPanelOpen
-                onAssistTouch = { handleAimTouch(it, upward = false) }
             }
             stableAimOverlayParams = createOverlayLayoutParams(
                 aimPx, aimPx, Gravity.TOP or Gravity.START,
@@ -2052,21 +2051,58 @@ class NexoraFloatingService : Service() {
         }
     }
 
-    private fun handleAimTouch(event: MotionEvent, upward: Boolean): Boolean {
-        val state = FloatingOverlayBus.state.value
-        if (sessionGamePackage.isBlank() || state.isDragAdjustOpen || state.isStableAimPanelOpen) {
-            return false
+    private val aimShortcuts = mutableMapOf<Boolean, android.widget.TextView>()
+
+    private fun syncAimShortcut(upward: Boolean, active: Boolean, target: WindowManager.LayoutParams) {
+        val existing = aimShortcuts[upward]
+        if (!active || sessionGamePackage.isBlank() || isShuttingDown ||
+            !FloatingOverlayBus.state.value.isServiceRunning) {
+            existing?.visibility = View.GONE
+            return
         }
-        if (event.actionMasked == MotionEvent.ACTION_UP && !sendingAimGesture &&
-            !isShuttingDown && NexoraTouchEngineApi.isShizukuTouchReady()
-        ) {
-            val power = if (upward) state.dragPercent else state.stableAimPercent
-            val active = if (upward) state.dragBoostEnabled else state.stableAimEnabled
-            if (active && power > 0) {
-                sendAimGesture(event.rawX, event.rawY, upward, power, state.stableAimDelayMs)
+        val dm = resources.displayMetrics
+        val side = (36 * dm.density).roundToInt()
+        val gap = (4 * dm.density).roundToInt()
+        val right = target.x + target.width + gap
+        val left = target.x - side - gap
+        val x = if (upward && right + side <= dm.widthPixels || left < 0) right else left
+        val y = target.y + (target.height - side) / 2
+        val px = x.coerceIn(0, (dm.widthPixels - side).coerceAtLeast(0))
+        val py = y.coerceIn(0, (dm.heightPixels - side).coerceAtLeast(0))
+        if (existing != null) {
+            val lp = existing.layoutParams as? WindowManager.LayoutParams ?: return
+            if (lp.x != px || lp.y != py) {
+                lp.x = px
+                lp.y = py
+                windowManager.updateViewLayout(existing, lp)
+            }
+            existing.visibility = View.VISIBLE
+            return
+        }
+        val button = android.widget.TextView(this).apply {
+            text = if (upward) "↑" else "↓"
+            contentDescription = if (upward) "Acionar Drag" else "Acionar Stable"
+            gravity = Gravity.CENTER
+            textSize = 20f
+            setTextColor(android.graphics.Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0xEE463566.toInt())
+            }
+            setOnClickListener {
+                val marker: View = (if (upward) dragCircleView else stableAimOverlayView) ?: return@setOnClickListener
+                val location = IntArray(2)
+                marker.getLocationOnScreen(location)
+                val state = FloatingOverlayBus.state.value
+                val power = if (upward) state.dragPercent else state.stableAimPercent
+                if (!sendingAimGesture && !isShuttingDown && power > 0) {
+                    sendAimGesture(location[0] + marker.width / 2f, location[1] + marker.height / 2f,
+                        upward, power, state.stableAimDelayMs)
+                }
             }
         }
-        return true
+        val lp = createOverlayLayoutParams(side, side, Gravity.TOP or Gravity.LEFT, px, py, touchable = true)
+        runCatching { windowManager.addView(button, lp) }.onSuccess { aimShortcuts[upward] = button }
     }
 
     private fun sendAimGesture(x: Float, y: Float, upward: Boolean, power: Int, stableDelay: Int) {
@@ -2110,14 +2146,17 @@ class NexoraFloatingService : Service() {
         val canAssist = NexoraTouchEngineApi.isShizukuTouchReady()
         val assistActive = !state.isDragAdjustOpen && !anyBlockingModal &&
             state.dragBoostEnabled && state.dragPercent > 0 && canAssist
-        val shouldBeTouchable = state.isDragAdjustOpen || (assistActive && sessionGamePackage.isNotBlank())
+        syncAimShortcut(true, assistActive && (state.isBubbleVisible || state.alwaysShowBubble), params)
+        val shouldBeTouchable = state.isDragAdjustOpen
         circle.isAssistEnabled = assistActive
         val newFlags = if (shouldBeTouchable) {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         } else {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         }
-        if (params.flags != newFlags) {
+        val alpha = if (shouldBeTouchable) 1f else 0.28f
+        if (params.flags != newFlags || params.alpha != alpha) {
+            params.alpha = alpha
             params.flags = newFlags
             runCatching { windowManager.updateViewLayout(circle, params) }
         }
@@ -2156,14 +2195,17 @@ class NexoraFloatingService : Service() {
         val canAssist = NexoraTouchEngineApi.isShizukuTouchReady()
         val assistActive = !state.isStableAimPanelOpen && !anyBlockingModal &&
             state.stableAimEnabled && state.stableAimPercent > 0 && canAssist
-        val shouldBeTouchable = state.isStableAimPanelOpen || (assistActive && sessionGamePackage.isNotBlank())
+        syncAimShortcut(false, assistActive && (state.isBubbleVisible || state.alwaysShowBubble), params)
+        val shouldBeTouchable = state.isStableAimPanelOpen
         aim.isAssistEnabled = assistActive
         val newFlags = if (shouldBeTouchable) {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         } else {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         }
-        if (params.flags != newFlags) {
+        val alpha = if (shouldBeTouchable) 1f else 0.28f
+        if (params.flags != newFlags || params.alpha != alpha) {
+            params.alpha = alpha
             params.flags = newFlags
             runCatching { windowManager.updateViewLayout(aim, params) }
         }
@@ -2645,6 +2687,8 @@ class NexoraFloatingService : Service() {
             focusAreaPanelController?.rootView, focusAreaCircleView,
             ramBoostOverlayView, bottomToastPillView
         ).forEach { v -> v?.let { runCatching { windowManager.removeView(it) } } }
+        aimShortcuts.values.forEach { runCatching { windowManager.removeView(it) } }
+        aimShortcuts.clear()
         serviceScope.cancel()
     }
 

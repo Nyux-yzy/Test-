@@ -19,6 +19,7 @@ import android.os.Environment
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Choreographer
+import android.view.MotionEvent
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -135,6 +136,7 @@ class NexoraFloatingService : Service() {
     private var menuView: View? = null
     private var crosshairView: CrosshairOverlayView? = null
     private var dragPanelView: View? = null
+    private var sendingAimGesture = false
     private var dragCircleView: NexoraDragCircleView? = null
     private var resolutionPanelView: View? = null
 
@@ -1522,6 +1524,7 @@ class NexoraFloatingService : Service() {
                 dragPercent = state.dragPercent
                 isEditMode = state.isDragAdjustOpen
                 isAssistEnabled = assistActive
+                installAimTrigger(this, upward = true)
             }
             dragCircleParams = createOverlayLayoutParams(
                 sizePx, sizePx, Gravity.TOP or Gravity.START,
@@ -1782,6 +1785,7 @@ class NexoraFloatingService : Service() {
                 opacityPercent = state.stableAimOpacity
                 stablePercent = state.stableAimPercent
                 isEditMode = state.isStableAimPanelOpen
+                installAimTrigger(this, upward = false)
             }
             stableAimOverlayParams = createOverlayLayoutParams(
                 aimPx, aimPx, Gravity.TOP or Gravity.START,
@@ -2048,6 +2052,58 @@ class NexoraFloatingService : Service() {
         }
     }
 
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun installAimTrigger(view: View, upward: Boolean) {
+        view.setOnTouchListener { _, event ->
+            val state = FloatingOverlayBus.state.value
+            if (sessionGamePackage.isBlank() || state.isDragAdjustOpen || state.isStableAimPanelOpen) {
+                return@setOnTouchListener false
+            }
+            if (event.actionMasked == MotionEvent.ACTION_UP && !sendingAimGesture &&
+                !isShuttingDown && NexoraTouchEngineApi.isShizukuTouchReady()
+            ) {
+                val power = if (upward) state.dragPercent else state.stableAimPercent
+                val active = if (upward) state.dragBoostEnabled else state.stableAimEnabled
+                if (active && power > 0) {
+                    sendAimGesture(event.rawX, event.rawY, upward, power, state.stableAimDelayMs)
+                }
+            }
+            true
+        }
+    }
+
+    private fun sendAimGesture(x: Float, y: Float, upward: Boolean, power: Int, stableDelay: Int) {
+        val gamePackage = sessionGamePackage
+        val dm = resources.displayMetrics
+        val travel = dm.heightPixels * 0.18f * power.coerceIn(0, 100) / 100f
+        val endY = (y + if (upward) -travel else travel).coerceIn(0f, (dm.heightPixels - 1).toFloat())
+        sendingAimGesture = true
+        dragCircleView?.visibility = View.GONE
+        stableAimOverlayView?.visibility = View.GONE
+        serviceScope.launch {
+            try {
+                // Allow WindowManager to hide both triggers before starting the synthetic gesture.
+                delay(40)
+                if (isShuttingDown || sessionGamePackage != gamePackage) return@launch
+                val foreground = ShizukuBridge.getForegroundPackage()
+                if (foreground != gamePackage) return@launch
+                val ok = ShizukuBridge.injectDragSwipeHold(
+                    x, y, x, endY, 90, 0, if (upward) 0 else stableDelay
+                )
+                if (!ok) showBottomToastPill("O Android não aceitou o gesto")
+            } finally {
+                sendingAimGesture = false
+                val cur = FloatingOverlayBus.state.value
+                val visible = !isShuttingDown && cur.isServiceRunning && (cur.isBubbleVisible || cur.alwaysShowBubble)
+                val modal = cur.isMenuExpanded || cur.isDragAdjustOpen || cur.isStableAimPanelOpen ||
+                    cur.isResolutionPanelOpen || cur.isOverlayAjustesOpen || cur.isMacroPanelOpen ||
+                    cur.isHzPanelOpen || cur.isFocusAreaPanelOpen
+                dragCircleView?.visibility = if (visible && (cur.dragBoostEnabled || cur.isDragAdjustOpen)) View.VISIBLE else View.GONE
+                stableAimOverlayView?.visibility = if (visible && (cur.isStableAimPanelOpen || cur.stableAimEnabled && !modal)) View.VISIBLE else View.GONE
+            }
+        }
+    }
+
     private fun updateDragCircleTouchability(state: FloatingOverlayState) {
         val circle = dragCircleView ?: return
         val params = dragCircleParams ?: return
@@ -2057,8 +2113,7 @@ class NexoraFloatingService : Service() {
         val canAssist = NexoraTouchEngineApi.isShizukuTouchReady()
         val assistActive = !state.isDragAdjustOpen && !anyBlockingModal &&
             state.dragBoostEnabled && state.dragPercent > 0 && canAssist
-        // Gameplay overlays MUST stay pass-through so underlying Fire buttons & swipes never block.
-        val shouldBeTouchable = state.isDragAdjustOpen
+        val shouldBeTouchable = state.isDragAdjustOpen || (assistActive && sessionGamePackage.isNotBlank())
         circle.isAssistEnabled = assistActive
         val newFlags = if (shouldBeTouchable) {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
@@ -2104,7 +2159,7 @@ class NexoraFloatingService : Service() {
         val canAssist = NexoraTouchEngineApi.isShizukuTouchReady()
         val assistActive = !state.isStableAimPanelOpen && !anyBlockingModal &&
             state.stableAimEnabled && state.stableAimPercent > 0 && canAssist
-        val shouldBeTouchable = state.isStableAimPanelOpen
+        val shouldBeTouchable = state.isStableAimPanelOpen || (assistActive && sessionGamePackage.isNotBlank())
         aim.isAssistEnabled = assistActive
         val newFlags = if (shouldBeTouchable) {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
@@ -2226,7 +2281,7 @@ class NexoraFloatingService : Service() {
                         state.isStableAimPanelOpen ||
                             (state.stableAimEnabled && !anyModalOpen)
                         )
-                    aim.visibility = if (showStableCircle) View.VISIBLE else View.GONE
+                    aim.visibility = if (showStableCircle && !sendingAimGesture) View.VISIBLE else View.GONE
                     aim.isEditMode = state.isStableAimPanelOpen
                     aim.opacityPercent = state.stableAimOpacity
                     aim.stablePercent = state.stableAimPercent
@@ -2278,7 +2333,7 @@ class NexoraFloatingService : Service() {
 
                 dragCircleView?.let { circle ->
                     val showCircle = overlayVisible && (state.isDragAdjustOpen || state.dragBoostEnabled)
-                    circle.visibility = if (showCircle) View.VISIBLE else View.GONE
+                    circle.visibility = if (showCircle && !sendingAimGesture) View.VISIBLE else View.GONE
                     circle.isEditMode = state.isDragAdjustOpen
                     circle.circleOpacityPercent = state.dragCircleOpacity
                     circle.dragPercent = state.dragPercent

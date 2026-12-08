@@ -2,7 +2,7 @@ name: Build Nexora APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, codex/game-entry-polish ]
   workflow_dispatch:
 
 concurrency:

@@ -598,7 +598,17 @@ float compute_auto_hold_dy(
         return -(upPxPerSec * (safeDtMs / 1000.0f));
     }
 
-    // Stabilization filters physical movement; a stationary finger adds no delta.
+    // Stable Aim: holding inside Stable circle stabilizes tremor & generates controlled downward recoil counter (+Y)
+    if (slot.inStable && cfg.stableEnabled && cfg.stablePercent > 0) {
+        const int64_t delayGateMs = std::max<int64_t>(20LL, static_cast<int64_t>(cfg.stableDelayMs));
+        if (elapsedMs < delayGateMs) return 0.0f;
+        // Let intentional fast upward flick override downward hold
+        if (manualSpeedY < -0.35f) return 0.0f;
+
+        const float stableFrac = clampf_val(static_cast<float>(cfg.stablePercent) / 100.0f, 0.0f, 1.0f);
+        const float downPxPerSec = h * (0.06f + 0.34f * stableFrac);
+        return downPxPerSec * (safeDtMs / 1000.0f);
+    }
 
     return 0.0f;
 }
@@ -756,7 +766,11 @@ void compute_slot_trajectory(
         const float sx = clampf_val(cfg.sensiX, 0.5f, 5.0f);
         const float sy = clampf_val(cfg.sensiY, 0.5f, 5.0f);
         scaleX = sx;
-        scaleY = sy;
+        // Keep minute vertical sensor noise at physical gain during a horizontal swipe.
+        // Preserve normal Y gain on deliberate vertical and diagonal movements.
+        const bool horizontalJitter = !slot.inStable && !slot.inDrag &&
+            fabsf(dStepY) <= 1.0f && fabsf(dStepX) > 4.0f * fabsf(dStepY);
+        scaleY = horizontalJitter ? std::min(1.0f, sy) : sy;
     }
 
     float accelMult = 1.0f;
@@ -885,7 +899,7 @@ void process_packet(
                 case ABS_MT_TRACKING_ID:
                     slots[slotCursor].touchedInPacket = true;
                     if (ev.value >= 0) {
-                        if (!slots[slotCursor].active) {
+                        if (!slots[slotCursor].active || slots[slotCursor].trackingId != ev.value) {
                             slots[slotCursor].resetAll();
                             slots[slotCursor].active = true;
                             slots[slotCursor].justStarted = true;

@@ -778,7 +778,11 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         if (proc != null && runCatching { proc.isAlive }.getOrDefault(false)) {
             runCatching {
                 // SIGINT lets screenrecord finalize the MP4 container cleanly.
-                execCommand(listOf("kill", "-2", proc.pid().toString()))
+                if (!path.isNullOrBlank()) {
+                    // The output path is unique per session; this avoids terminating
+                    // another screenrecord process owned by the user.
+                    execCommand(listOf("pkill", "-2", "-f", path))
+                }
             }
             runCatching {
                 if (!proc.waitFor(4, TimeUnit.SECONDS)) {

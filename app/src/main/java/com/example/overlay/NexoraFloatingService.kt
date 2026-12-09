@@ -434,7 +434,9 @@ class NexoraFloatingService : Service() {
                 }
                 ShizukuBridge.applyTouchProfile(
                     sensiX = cur.sensiX.coerceIn(0.5f, 5.0f),
-                    sensiY = cur.sensiY.coerceIn(0.5f, 5.0f),
+                    // Scale vertical sensitivity with the game's render resolution to avoid
+            // overshooting aim when the game surface is downscaled.
+            sensiY = (cur.sensiY * cur.reducedGraphicsScale.coerceIn(0.30f, 1.0f)).coerceIn(0.5f, 5.0f),
                     sensiEnabled = cur.sensiEnabled,
                     acceleration = cur.sensiAcceleration,
                     dragEnabled = cur.dragBoostEnabled,

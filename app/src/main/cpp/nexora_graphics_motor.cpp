@@ -637,9 +637,9 @@ bool applySessionSettings(const GraphicsMotorConfig& cfg) {
         addedDriver[0] = addedDriver[1] = false;
     }
     if (!overlayKnown) {
+        originalOverlay.clear();
         overlayKnown = readSetting("cmd device_config get game_overlay " + pkg, originalOverlay);
     }
-    if (!overlayKnown) return false;
     setDriverMembership(cfg.driverMode == "GAME_DRIVER" || cfg.driverMode == "ANGLE_VULKAN" || cfg.forceGpu);
     exec_sh_batch(build_full_apply_script(cfg));
     std::string installed;

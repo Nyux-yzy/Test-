@@ -21,6 +21,7 @@ interface INexoraPrivilegedService {
     String captureScreenshot(String outputPath) = 17;
     String startScreenRecording(String outputPath) = 18;
     String stopScreenRecording() = 19;
+    boolean isScreenRecordingActive() = 36;
     String forceStopPackage(String packageName) = 20;
     String setSystemAnimationScale(float scale) = 21;
     String setFixedPerformanceMode(boolean enabled) = 22;

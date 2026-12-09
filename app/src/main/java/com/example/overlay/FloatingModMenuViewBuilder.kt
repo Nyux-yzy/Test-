@@ -2160,6 +2160,11 @@ class FloatingModMenuViewBuilder(
         hexButtons[NexoraHexIcon.GRAVAR]?.apply {
             isActive = state.isRecordingScreen
             accentColor = COL_CORAL
+            badgeText = if (state.isRecordingScreen) {
+                String.format(Locale.US, "%02d:%02d", state.recordingSeconds / 60, state.recordingSeconds % 60)
+            } else {
+                ""
+            }
             cornerDotColor = if (state.isRecordingScreen) 0xFFFF3B5C.toInt() else 0
         }
     }

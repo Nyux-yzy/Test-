@@ -7,6 +7,7 @@ import android.view.MotionEvent
 import com.example.BuildConfig
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.util.concurrent.TimeUnit
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.system.exitProcess
@@ -730,25 +731,42 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
     override fun startScreenRecording(outputPath: String?): String {
         val path = outputPath?.takeIf { it.isNotBlank() } ?: return "Caminho inválido"
         stopRecordingInternal()
-        val parent = java.io.File(path).parentFile
+        val output = java.io.File(path)
+        val parent = output.parentFile
         if (parent != null && !parent.exists()) {
             execCommand(listOf("mkdir", "-p", parent.absolutePath))
         }
+        runCatching { output.delete() }
         return runCatching {
-            val proc = ProcessBuilder("screenrecord", "--time-limit", "180", path)
+            // Android's shell screenrecord caps recordings at 180 seconds by default.
+            // Passing 0 disables that limit on supported Android builds.
+            val proc = ProcessBuilder("screenrecord", "--time-limit", "0", path)
                 .redirectErrorStream(true)
                 .start()
             recordingProcess = proc
             recordingOutputPath = path
-            "REC:$path"
+            "GRAVANDO:$path"
         }.getOrElse { err ->
+            recordingProcess = null
+            recordingOutputPath = null
             "ERRO:${err.message ?: "screenrecord falhou"}"
         }
     }
 
+    override fun isScreenRecordingActive(): Boolean {
+        val proc = recordingProcess ?: return false
+        val active = runCatching { proc.isAlive }.getOrDefault(false)
+        if (!active) {
+            recordingProcess = null
+            recordingOutputPath = null
+        }
+        return active
+    }
+
     override fun stopScreenRecording(): String {
         val path = stopRecordingInternal()
-        return if (!path.isNullOrBlank()) "SAVED:$path" else "PARADO"
+        val output = path?.let { java.io.File(it) }
+        return if (output?.isFile == true && output.length() > 0L) "SALVO:$path" else "ERRO:arquivo de gravação vazio"
     }
 
     private fun stopRecordingInternal(): String? {
@@ -756,12 +774,17 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         val path = recordingOutputPath
         recordingProcess = null
         recordingOutputPath = null
-        if (proc != null) {
+        if (proc != null && runCatching { proc.isAlive }.getOrDefault(false)) {
             runCatching {
-                execCommand(listOf("pkill", "-2", "-f", "screenrecord"))
+                // SIGINT lets screenrecord finalize the MP4 container cleanly.
+                execCommand(listOf("kill", "-2", proc.pid().toString()))
             }
-            SystemClock.sleep(350)
-            runCatching { proc.destroy() }
+            runCatching {
+                if (!proc.waitFor(4, TimeUnit.SECONDS)) {
+                    proc.destroy()
+                    proc.waitFor(1, TimeUnit.SECONDS)
+                }
+            }
         }
         return path
     }

@@ -636,6 +636,9 @@ class NexoraHexButtonView(
         private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
         }
+        private val recordBadgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
@@ -745,6 +748,14 @@ class NexoraHexButtonView(
                     iconPath.lineTo(cx + s * 0.4f, cy + s * 0.25f)
                     iconPath.close()
                     canvas.drawPath(iconPath, iconStroke)
+                    if (badgeText.isNotEmpty()) {
+                        val badge = RectF(cx + r * 0.16f, cy - r * 0.68f, cx + r * 0.92f, cy - r * 0.30f)
+                        recordBadgePaint.color = 0xFF32121C.toInt()
+                        canvas.drawRoundRect(badge, 5f * density, 5f * density, recordBadgePaint)
+                        textPaint.color = 0xFFFFFFFF.toInt()
+                        textPaint.textSize = 8f * density
+                        canvas.drawText(badgeText, badge.centerX(), badge.centerY() + 2.8f * density, textPaint)
+                    }
                 }
                 NexoraHexIcon.CAPTURA -> {
                     // Screenshot camera outline

@@ -195,6 +195,7 @@ class NexoraFloatingService : Service() {
     private var lastDragCircleAssistActive: Boolean = false
     private var macroPositioningMode: Boolean = false
     private var activeRecordingPath: String? = null
+    private var screenRecordingWatchJob: Job? = null
     private var toastHideJob: Job? = null
     private var touchSyncJob: Job? = null
     private var nativeMotorSyncJob: Job? = null
@@ -1622,27 +1623,83 @@ class NexoraFloatingService : Service() {
             )
             val outPath = "${moviesDir.absolutePath}/nexora_${System.currentTimeMillis()}.mp4"
             activeRecordingPath = outPath
+            screenRecordingWatchJob?.cancel()
             serviceScope.launch {
                 val res = ShizukuBridge.startScreenRecording(outPath)
-                if (res.startsWith("GRAVANDO:")) {
+                if (res.startsWith("GRAVANDO:") || res.startsWith("REC:")) {
+                    val started = ShizukuBridge.isScreenRecordingActive()
+                    if (!started) {
+                        activeRecordingPath = null
+                        FloatingOverlayBus.update { it.copy(isRecordingScreen = false, recordingSeconds = 0) }
+                        showBottomToastPill("O Android não iniciou a gravação", dotColor = 0xFFFF4D6D.toInt())
+                        return@launch
+                    }
                     FloatingOverlayBus.update { it.copy(isRecordingScreen = true, recordingSeconds = 0) }
-                    showBottomToastPill("Gravando tela · Toque em Gravar para salvar", dotColor = 0xFFFF3B5C.toInt())
+                    updateNotificationText("Gravação de tela ativa · 00:00")
+                    showBottomToastPill("Gravando · Toque novamente para parar", dotColor = 0xFFFF3B5C.toInt())
+                    screenRecordingWatchJob = serviceScope.launch {
+                        var elapsedSeconds = 0
+                        while (isActive && FloatingOverlayBus.state.value.isRecordingScreen) {
+                            delay(1000L)
+                            if (!ShizukuBridge.isScreenRecordingActive()) {
+                                FloatingOverlayBus.update {
+                                    it.copy(isRecordingScreen = false, recordingSeconds = elapsedSeconds)
+                                }
+                                activeRecordingPath = null
+                                scanMediaFile(outPath)
+                                showBottomToastPill(
+                                    "Gravação finalizada · ${formatRecordingTime(elapsedSeconds)}",
+                                    dotColor = 0xFF34D399.toInt()
+                                )
+                                updateNotificationText("Última gravação finalizada")
+                                return@launch
+                            }
+                            elapsedSeconds++
+                            FloatingOverlayBus.update { it.copy(recordingSeconds = elapsedSeconds) }
+                            updateNotificationText("Gravação de tela ativa · ${formatRecordingTime(elapsedSeconds)}")
+                        }
+                    }
                 } else {
                     activeRecordingPath = null
-                    showBottomToastPill("Erro ao gravar tela", dotColor = 0xFFFF4D6D.toInt())
+                    FloatingOverlayBus.update { it.copy(isRecordingScreen = false) }
+                    showBottomToastPill("Erro ao iniciar: ${res.take(48)}", dotColor = 0xFFFF4D6D.toInt())
                 }
             }
         } else {
             val savedPath = activeRecordingPath
+            val elapsedSeconds = cur.recordingSeconds
             activeRecordingPath = null
+            screenRecordingWatchJob?.cancel()
+            screenRecordingWatchJob = null
             serviceScope.launch {
                 val res = ShizukuBridge.stopScreenRecording()
-                FloatingOverlayBus.update { it.copy(isRecordingScreen = false, recordingSeconds = 0) }
-                val finalPath = if (res.startsWith("SALVO:")) res.removePrefix("SALVO:") else savedPath
-                finalPath?.let { scanMediaFile(it) }
-                showBottomToastPill("Gravação salva na Galeria", dotColor = 0xFF34D399.toInt())
+                FloatingOverlayBus.update {
+                    it.copy(isRecordingScreen = false, recordingSeconds = elapsedSeconds)
+                }
+                val finalPath = res.takeIf { it.startsWith("SALVO:") }?.removePrefix("SALVO:")
+                if (finalPath != null) {
+                    scanMediaFile(finalPath)
+                    showBottomToastPill(
+                        "Salvo · ${formatRecordingTime(elapsedSeconds)}",
+                        dotColor = 0xFF34D399.toInt()
+                    )
+                    updateNotificationText("Gravação salva na Galeria")
+                } else {
+                    savedPath?.let { file ->
+                        if (File(file).isFile && File(file).length() > 0L) scanMediaFile(file)
+                    }
+                    showBottomToastPill(
+                        res.removePrefix("ERRO:").takeIf { it.isNotBlank() } ?: "Não foi possível finalizar o vídeo",
+                        dotColor = 0xFFFF4D6D.toInt()
+                    )
+                }
             }
         }
+    }
+
+    private fun formatRecordingTime(totalSeconds: Int): String {
+        val seconds = totalSeconds.coerceAtLeast(0)
+        return String.format(Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
     }
 
     private fun injectMacroTap() {

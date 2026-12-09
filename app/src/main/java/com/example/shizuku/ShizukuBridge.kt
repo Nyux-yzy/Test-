@@ -555,7 +555,12 @@ object ShizukuBridge {
 
     suspend fun stopScreenRecording(): String = withContext(Dispatchers.IO) {
         val service = ensureServiceBound() ?: return@withContext "PARADO"
-        runCatching { service.stopScreenRecording() }.getOrElse { "PARADO" }
+        runCatching { service.stopScreenRecording() }.getOrElse { "ERRO:${it.message}" }
+    }
+
+    suspend fun isScreenRecordingActive(): Boolean = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext false
+        runCatching { service.isScreenRecordingActive() }.getOrDefault(false)
     }
 
     suspend fun forceStopPackage(packageName: String): String = withContext(Dispatchers.IO) {

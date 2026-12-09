@@ -627,18 +627,29 @@ void restoreSessionSettings() {
     overlayKnown = false;
 }
 
-void applySessionSettings(const GraphicsMotorConfig& cfg) {
+bool applySessionSettings(const GraphicsMotorConfig& cfg) {
     std::lock_guard<std::mutex> lock(graphicsSettingsMutex);
     const std::string pkg = sanitize_pkg(cfg.packageName);
-    if (pkg.empty()) return;
+    if (pkg.empty()) return false;
     if (pkg != sessionPackage) {
         restoreSessionSettings();
         sessionPackage = pkg;
         addedDriver[0] = addedDriver[1] = false;
+    }
+    if (!overlayKnown) {
         overlayKnown = readSetting("cmd device_config get game_overlay " + pkg, originalOverlay);
     }
+    if (!overlayKnown) return false;
     setDriverMembership(cfg.driverMode == "GAME_DRIVER" || cfg.driverMode == "ANGLE_VULKAN" || cfg.forceGpu);
-    if (overlayKnown) exec_sh_batch(build_full_apply_script(cfg));
+    exec_sh_batch(build_full_apply_script(cfg));
+    std::string installed;
+    if (!readSetting("cmd device_config get game_overlay " + pkg, installed)) return false;
+    const std::string mode = "mode=" + std::to_string(cfg.gameModeCode) + ",";
+    if (installed.compare(0, mode.size(), mode) != 0) return false;
+    if (cfg.downscaleFactor >= 0.99f) return true;
+    char scale[40];
+    snprintf(scale, sizeof(scale), ",downscaleFactor=%.2f,", clampf_val(cfg.downscaleFactor, 0.30f, 1.0f));
+    return installed.find(scale) != std::string::npos;
 }
 
 std::mutex g_cfg_mutex;
@@ -678,6 +689,7 @@ void wake_worker() {
 void* graphics_worker_main(void* /*arg*/) {
     LOGI("Nexora native graphics watchdog thread started");
     uint64_t appliedGen = 0;
+    bool profileConfirmed = false;
 
     while (g_running.load(std::memory_order_acquire)) {
         GraphicsMotorConfig localCfg;
@@ -689,11 +701,11 @@ void* graphics_worker_main(void* /*arg*/) {
         }
 
         if (localGen != appliedGen) {
-            applySessionSettings(localCfg);
+            profileConfirmed = applySessionSettings(localCfg);
             try_sysfs_gpu_boost(localCfg.gameModeCode == 2 || localCfg.forceGpu);
             appliedGen = localGen;
             g_apply_count.fetch_add(1, std::memory_order_relaxed);
-        } else {
+        } else if (profileConfirmed) {
             // Fast in-memory property verification; only calls sh if OEM/thermal reset our properties
             std::string repair = build_drift_repair_script(localCfg);
             if (!repair.empty()) {
@@ -718,7 +730,7 @@ void* graphics_worker_main(void* /*arg*/) {
                      "ATIVO:%s · %d%% · LOD %+.1f",
                      localCfg.driverMode.c_str(), scalePct, localCfg.textureLodBias);
         }
-        set_status_text(stBuf);
+        set_status_text(profileConfirmed ? stBuf : "ERRO: Android não confirmou o perfil gráfico do jogo");
 
         struct timespec ts{};
         clock_gettime(CLOCK_REALTIME, &ts);
@@ -778,7 +790,11 @@ std::string start_or_update_graphics_motor_internal(const GraphicsMotorConfig& n
     }
 
     // Apply immediately on caller thread so UI gets deterministic instant result
-    applySessionSettings(nextCfg);
+    if (!applySessionSettings(nextCfg)) {
+        const std::string error = "ERRO: Android não confirmou o perfil gráfico do jogo";
+        set_status_text(error);
+        return error;
+    }
     try_sysfs_gpu_boost(nextCfg.gameModeCode == 2 || nextCfg.forceGpu);
     g_apply_count.fetch_add(1, std::memory_order_relaxed);
 

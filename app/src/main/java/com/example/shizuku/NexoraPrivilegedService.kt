@@ -758,7 +758,8 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         val active = runCatching { proc.isAlive }.getOrDefault(false)
         if (!active) {
             recordingProcess = null
-            recordingOutputPath = null
+            // Keep the path until stopScreenRecording() can confirm whether
+            // Android finalized the MP4 after stopping by itself.
         }
         return active
     }

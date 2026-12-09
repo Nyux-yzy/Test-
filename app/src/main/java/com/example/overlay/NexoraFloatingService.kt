@@ -1677,17 +1677,17 @@ class NexoraFloatingService : Service() {
                     it.copy(isRecordingScreen = false, recordingSeconds = elapsedSeconds)
                 }
                 val finalPath = res.takeIf { it.startsWith("SALVO:") }?.removePrefix("SALVO:")
-                if (finalPath != null) {
-                    scanMediaFile(finalPath)
+                val usablePath = finalPath ?: savedPath?.takeIf { file ->
+                    File(file).isFile && File(file).length() > 0L
+                }
+                if (usablePath != null) {
+                    scanMediaFile(usablePath)
                     showBottomToastPill(
                         "Salvo · ${formatRecordingTime(elapsedSeconds)}",
                         dotColor = 0xFF34D399.toInt()
                     )
                     updateNotificationText("Gravação salva na Galeria")
                 } else {
-                    savedPath?.let { file ->
-                        if (File(file).isFile && File(file).length() > 0L) scanMediaFile(file)
-                    }
                     showBottomToastPill(
                         res.removePrefix("ERRO:").takeIf { it.isNotBlank() } ?: "Não foi possível finalizar o vídeo",
                         dotColor = 0xFFFF4D6D.toInt()

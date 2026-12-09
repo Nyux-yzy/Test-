@@ -200,10 +200,16 @@ class NexoraFloatingService : Service() {
     private var touchSyncJob: Job? = null
     private var nativeMotorSyncJob: Job? = null
     private var nativeGraphicsSyncJob: Job? = null
+    private var dragCirclePersistJob: Job? = null
+    private var focusCirclePersistJob: Job? = null
+    private var stableCirclePersistJob: Job? = null
     private var lastNativeMotorSignature: String = ""
+    private var lastNativeCurveSignature: String = ""
     private var lastNativeGraphicsSignature: String = ""
+    private var lastObservedTouchBusSignature: String = ""
     private var lastObservedGraphicsBusSignature: String = ""
     private var lastShizukuBoundForMotor: Boolean = false
+    private var isSensiScreenMenuMode: Boolean = false
     private var prefsLoaded = false
     private val circleBoundsLoc = IntArray(2)
 
@@ -456,7 +462,9 @@ class NexoraFloatingService : Service() {
                 ShizukuBridge.setStableAimTuning(cur.stableAimEnabled, cur.stableAimPercent)
             }
             lastNativeMotorSignature = ""
+            lastNativeCurveSignature = ""
             lastNativeGraphicsSignature = ""
+            lastObservedTouchBusSignature = ""
             scheduleNativeTouchMotorSync(80L)
             scheduleNativeGraphicsMotorSync(100L)
         }
@@ -568,6 +576,8 @@ class NexoraFloatingService : Service() {
      */
     private fun startSessionForegroundExitWatcher() {
         serviceScope.launch {
+            var consecutiveExitMisses = 0
+            var transientSystemUiPolls = 0
             while (isActive) {
                 delay(600L)
                 if (isShuttingDown) continue
@@ -579,7 +589,10 @@ class NexoraFloatingService : Service() {
                 if (fgPkg.isNullOrBlank()) {
                     if (sessionGamePackage.isNotBlank() &&
                         (sessionGameSeenInForeground || System.currentTimeMillis() - sessionLaunchTimestampMs > 4500L)) {
-                        exitSessionAndStopService()
+                        consecutiveExitMisses++
+                        if (consecutiveExitMisses >= 2) {
+                            exitSessionAndStopService()
+                        }
                     }
                     continue
                 }
@@ -589,27 +602,49 @@ class NexoraFloatingService : Service() {
                     fgPkg == "com.android.packageinstaller" ||
                     fgPkg.contains("inputmethod")
 
-                if (isTransientDialog && !sessionGameSeenInForeground && System.currentTimeMillis() - sessionLaunchTimestampMs < 4500L) continue
+                if (isTransientDialog && !sessionGameSeenInForeground && System.currentTimeMillis() - sessionLaunchTimestampMs < 4500L) {
+                    consecutiveExitMisses = 0
+                    continue
+                }
+
+                if (fgPkg == "com.android.systemui" && transientSystemUiPolls < 5) {
+                    transientSystemUiPolls++
+                    consecutiveExitMisses = 0
+                    continue
+                }
+                transientSystemUiPolls = 0
 
                 if (sessionGamePackage.isNotBlank()) {
                     if (fgPkg == sessionGamePackage) {
                         sessionGameSeenInForeground = true
+                        consecutiveExitMisses = 0
                     } else if (fgPkg != packageName) {
                         val elapsed = System.currentTimeMillis() - sessionLaunchTimestampMs
                         if (sessionGameSeenInForeground || elapsed > 4500L) {
-                            exitSessionAndStopService()
+                            consecutiveExitMisses++
+                            if (consecutiveExitMisses >= 2) {
+                                exitSessionAndStopService()
+                            }
                         }
                     } else {
                         // User returned directly to Nexora app after game entered foreground
                         if (sessionGameSeenInForeground) {
-                            exitSessionAndStopService()
+                            consecutiveExitMisses++
+                            if (consecutiveExitMisses >= 2) {
+                                exitSessionAndStopService()
+                            }
                         }
                     }
                 } else {
                     // Opened as in-app preview/config: if user leaves Nexora to home or another app, close overlay
                     val elapsed = System.currentTimeMillis() - sessionLaunchTimestampMs
                     if (fgPkg != packageName && elapsed > 1800L) {
-                        exitSessionAndStopService()
+                        consecutiveExitMisses++
+                        if (consecutiveExitMisses >= 2) {
+                            exitSessionAndStopService()
+                        }
+                    } else {
+                        consecutiveExitMisses = 0
                     }
                 }
             }
@@ -622,6 +657,9 @@ class NexoraFloatingService : Service() {
 
         nativeMotorSyncJob?.cancel()
         nativeGraphicsSyncJob?.cancel()
+        dragCirclePersistJob?.cancel()
+        focusCirclePersistJob?.cancel()
+        stableCirclePersistJob?.cancel()
         originalVolume?.let { runCatching { audioEngine.setMediaVolumeRatio(it) } }
         originalBrightness?.let { (level, mode) ->
             runCatching { Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, level) }
@@ -637,7 +675,10 @@ class NexoraFloatingService : Service() {
         sessionAppliedResolution = false
         sessionAppliedSystemAnimOrPerf = false
         lastNativeMotorSignature = ""
+        lastNativeCurveSignature = ""
         lastNativeGraphicsSignature = ""
+        lastObservedTouchBusSignature = ""
+        isSensiScreenMenuMode = false
 
         setResolutionPanelFocusable(false)
         FloatingOverlayBus.update {
@@ -879,24 +920,29 @@ class NexoraFloatingService : Service() {
         val focusActive = sensiActive && cur.touchAreaMode == TouchAreaMode.FOCUS_CIRCLE
         val areaOrdinal = cur.touchAreaMode.ordinal
 
+        val curveSig = "${cur.sensiCurveMode.code}:${cur.sensiCurveMidX}:${cur.sensiCurveMidY}:${cur.sensiCurveSmoothing}:${cur.sensiDeadzonePx}"
         val sig = "$screenW:$screenH:$rotation|" +
             "$dragActive:${cur.dragPercent}:${dragCx.roundToInt()}:${dragCy.roundToInt()}:${dragR.roundToInt()}|" +
             "$stableActive:${cur.stableAimPercent}:${cur.stableAimDelayMs}:${stableCx.roundToInt()}:${stableCy.roundToInt()}:${stableR.roundToInt()}|" +
             "$focusActive:$areaOrdinal:${focusCx.roundToInt()}:${focusCy.roundToInt()}:${focusR.roundToInt()}|" +
-            "$sensiActive:${cur.sensiAcceleration}:${cur.sensiX}:${cur.sensiY}|" +
-            "${cur.sensiCurveMode.code}:${cur.sensiCurveMidX}:${cur.sensiCurveMidY}:${cur.sensiCurveSmoothing}:${cur.sensiDeadzonePx}"
+            "$sensiActive:${cur.sensiAcceleration}:${cur.sensiX}:${cur.sensiY}|$curveSig"
 
         if (sig == lastNativeMotorSignature && ShizukuBridge.status.value.isServiceBound) {
             return
         }
         lastNativeMotorSignature = ""
-        ShizukuBridge.updateSensitivityCurve(
-            curveMode = cur.sensiCurveMode.code,
-            midX = cur.sensiCurveMidX.coerceIn(0.5f, 5.0f),
-            midY = cur.sensiCurveMidY.coerceIn(0.5f, 5.0f),
-            smoothing = cur.sensiCurveSmoothing,
-            deadzonePx = cur.sensiDeadzonePx
-        )
+        if (curveSig != lastNativeCurveSignature) {
+            val curveRes = ShizukuBridge.updateSensitivityCurve(
+                curveMode = cur.sensiCurveMode.code,
+                midX = cur.sensiCurveMidX.coerceIn(0.5f, 5.0f),
+                midY = cur.sensiCurveMidY.coerceIn(0.5f, 5.0f),
+                smoothing = cur.sensiCurveSmoothing,
+                deadzonePx = cur.sensiDeadzonePx
+            )
+            if (curveRes != "SHIZUKU_OFF" && !curveRes.startsWith("ERRO:")) {
+                lastNativeCurveSignature = curveSig
+            }
+        }
         val result = ShizukuBridge.updateNativeTouchMotor(
             screenW = screenW,
             screenH = screenH,
@@ -922,10 +968,12 @@ class NexoraFloatingService : Service() {
             sensiX = cur.sensiX.coerceIn(0.5f, 5.0f),
             sensiY = cur.sensiY.coerceIn(0.5f, 5.0f)
         )
-        if (result.startsWith("ATIVO:") || result.startsWith("STANDBY:")) {
+        val deterministicFailure = result.startsWith("NO_PERMISSION_") ||
+            result.startsWith("NO_TOUCHSCREEN") ||
+            result.startsWith("UINPUT_FAIL") ||
+            result.startsWith("GRAB_FAIL")
+        if (result.startsWith("ATIVO:") || result.startsWith("STANDBY:") || deterministicFailure) {
             lastNativeMotorSignature = sig
-        } else if (isGameSessionActive()) {
-            scheduleNativeTouchMotorSync(3_000L)
         }
     }
 
@@ -981,16 +1029,13 @@ class NexoraFloatingService : Service() {
             forceGpu = cur.texturaForceGpu,
             preserveSensiAndHud = cur.texturaPreserveSensiAndHud
         )
-        if (res.startsWith("ATIVO:") || res.startsWith("STANDBY:")) {
+        if (res.startsWith("ATIVO:") || res.startsWith("STANDBY:") || res.startsWith("DESATIVADO:")) {
             lastNativeGraphicsSignature = sig
             if (res.startsWith("ATIVO:")) {
                 lastBoostBanner = res.removePrefix("ATIVO:").trim()
             }
         } else {
-            // A transient Shizuku command failure must not be cached as a successful
-            // graphics profile, or the next state sync would keep the game unchanged.
             lastNativeGraphicsSignature = ""
-            if (isGameSessionActive()) scheduleNativeGraphicsMotorSync(1_500L)
         }
     }
 
@@ -1013,6 +1058,7 @@ class NexoraFloatingService : Service() {
             },
             onDragBubbleEnd = { snapBubbleToNearestEdge() },
             onTapBubble = {
+                viewBuilder.closeSensiScreen(restoreMain = true)
                 FloatingOverlayBus.update {
                     it.copy(
                         isMenuExpanded = true,
@@ -1035,6 +1081,7 @@ class NexoraFloatingService : Service() {
             },
             onDragMenuEnd = { settleMenuIntoSafeBounds() },
             onMinimize = {
+                viewBuilder.closeSensiScreen(restoreMain = true)
                 setResolutionPanelFocusable(false)
                 FloatingOverlayBus.update {
                     it.copy(
@@ -1046,6 +1093,7 @@ class NexoraFloatingService : Service() {
             onCloseService = { exitSessionAndStopService() },
             onBoostRequested = { runAnimatedRamClean() },
             onOpenAppRequested = {
+                viewBuilder.closeSensiScreen(restoreMain = true)
                 FloatingOverlayBus.update { it.copy(isMenuExpanded = false) }
                 startActivity(
                     Intent(this, MainActivity::class.java).apply {
@@ -1580,6 +1628,9 @@ class NexoraFloatingService : Service() {
             },
             onOpenAudioPanel = {
                 FloatingOverlayBus.update { it.copy(isMenuExpanded = false, isAudioPanelOpen = true) }
+            },
+            onSensiScreenVisibilityChanged = { isOpen ->
+                updateMenuWindowMode(isOpen)
             }
         )
 
@@ -1668,7 +1719,7 @@ class NexoraFloatingService : Service() {
             val result = ShizukuBridge.captureScreenshot(outPath)
             val state = FloatingOverlayBus.state.value
             applyOverlaySecureFlag(state.hideOverlayDuringRecording)
-                val overlayVisible = state.isServiceRunning && (state.isBubbleVisible || state.alwaysShowBubble)
+            val overlayVisible = state.isServiceRunning && (state.isBubbleVisible || state.alwaysShowBubble)
             if (overlayVisible) {
                 bubbleView?.visibility = View.VISIBLE
             }
@@ -1899,7 +1950,11 @@ class NexoraFloatingService : Service() {
                             dragCircleYPercent = newYPct
                         )
                     }
-                    serviceScope.launch { preferencesRepository.setDragCirclePositionPct(newXPct, newYPct) }
+                    dragCirclePersistJob?.cancel()
+                    dragCirclePersistJob = serviceScope.launch {
+                        delay(220L)
+                        preferencesRepository.setDragCirclePositionPct(newXPct, newYPct)
+                    }
                 }
             ).apply {
                 visibility = View.GONE
@@ -2165,7 +2220,9 @@ class NexoraFloatingService : Service() {
                         it.copy(stableAimXPercent = newXPct, stableAimYPercent = newYPct)
                     }
                     val cur = FloatingOverlayBus.state.value
-                    serviceScope.launch {
+                    stableCirclePersistJob?.cancel()
+                    stableCirclePersistJob = serviceScope.launch {
+                        delay(220L)
                         preferencesRepository.setStableAimConfig(
                             cur.stableAimEnabled, cur.stableAimPercent,
                             cur.stableAimCircleSizeDp, cur.stableAimOpacity, cur.stableAimDelayMs,
@@ -2283,7 +2340,9 @@ class NexoraFloatingService : Service() {
                         it.copy(focusCircleXPercent = newXPct, focusCircleYPercent = newYPct)
                     }
                     val cur = FloatingOverlayBus.state.value
-                    serviceScope.launch {
+                    focusCirclePersistJob?.cancel()
+                    focusCirclePersistJob = serviceScope.launch {
+                        delay(220L)
                         preferencesRepository.setFocusCircleConfig(
                             cur.focusCircleSizeDp,
                             cur.focusCircleOpacity,
@@ -2389,55 +2448,74 @@ class NexoraFloatingService : Service() {
         val btnPx = (state.macroButtonSizeDp * dm.density).roundToInt()
 
         macroTrigger1View?.let { v ->
-            v.visibility = if (showTriggers) View.VISIBLE else View.GONE
-            v.opacityPercent = state.macroButtonOpacity
-            v.isPositioningMode = macroPositioningMode
-            macroTrigger1Params?.let { p ->
-                if (p.width != btnPx) {
-                    p.width = btnPx
-                    p.height = btnPx
+            val targetVis = if (showTriggers) View.VISIBLE else View.GONE
+            if (v.visibility != targetVis) v.visibility = targetVis
+            if (showTriggers) {
+                v.opacityPercent = state.macroButtonOpacity
+                v.isPositioningMode = macroPositioningMode
+                macroTrigger1Params?.let { p ->
+                    val newX = (state.macroTrigger1XPercent * dm.widthPixels).roundToInt().coerceIn(0, (dm.widthPixels - btnPx).coerceAtLeast(0))
+                    val newY = (state.macroTrigger1YPercent * dm.heightPixels).roundToInt().coerceIn(0, (dm.heightPixels - btnPx).coerceAtLeast(0))
+                    if (p.width != btnPx || p.height != btnPx || p.x != newX || p.y != newY) {
+                        p.width = btnPx
+                        p.height = btnPx
+                        p.x = newX
+                        p.y = newY
+                        runCatching { windowManager.updateViewLayout(v, p) }
+                    }
                 }
-                p.x = (state.macroTrigger1XPercent * dm.widthPixels).roundToInt().coerceIn(0, (dm.widthPixels - btnPx).coerceAtLeast(0))
-                p.y = (state.macroTrigger1YPercent * dm.heightPixels).roundToInt().coerceIn(0, (dm.heightPixels - btnPx).coerceAtLeast(0))
-                runCatching { windowManager.updateViewLayout(v, p) }
             }
         }
         macroTrigger2View?.let { v ->
-            v.visibility = if (showTriggers && state.macroTrigger2Enabled) View.VISIBLE else View.GONE
-            v.opacityPercent = state.macroButtonOpacity
-            v.isPositioningMode = macroPositioningMode
-            macroTrigger2Params?.let { p ->
-                if (p.width != btnPx) {
-                    p.width = btnPx
-                    p.height = btnPx
+            val targetVis = if (showTriggers && state.macroTrigger2Enabled) View.VISIBLE else View.GONE
+            if (v.visibility != targetVis) v.visibility = targetVis
+            if (targetVis == View.VISIBLE) {
+                v.opacityPercent = state.macroButtonOpacity
+                v.isPositioningMode = macroPositioningMode
+                macroTrigger2Params?.let { p ->
+                    val newX = (state.macroTrigger2XPercent * dm.widthPixels).roundToInt().coerceIn(0, (dm.widthPixels - btnPx).coerceAtLeast(0))
+                    val newY = (state.macroTrigger2YPercent * dm.heightPixels).roundToInt().coerceIn(0, (dm.heightPixels - btnPx).coerceAtLeast(0))
+                    if (p.width != btnPx || p.height != btnPx || p.x != newX || p.y != newY) {
+                        p.width = btnPx
+                        p.height = btnPx
+                        p.x = newX
+                        p.y = newY
+                        runCatching { windowManager.updateViewLayout(v, p) }
+                    }
                 }
-                p.x = (state.macroTrigger2XPercent * dm.widthPixels).roundToInt().coerceIn(0, (dm.widthPixels - btnPx).coerceAtLeast(0))
-                p.y = (state.macroTrigger2YPercent * dm.heightPixels).roundToInt().coerceIn(0, (dm.heightPixels - btnPx).coerceAtLeast(0))
-                runCatching { windowManager.updateViewLayout(v, p) }
             }
         }
         macroTargetView?.let { v ->
-            v.visibility = if (overlayVisible && (macroPositioningMode || state.isMacroPanelOpen)) View.VISIBLE else View.GONE
-            v.isPositioningMode = macroPositioningMode
-            macroTargetParams?.let { p ->
-                val targetFlags = if (macroPositioningMode) {
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                } else {
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            val targetVis = if (overlayVisible && (macroPositioningMode || state.isMacroPanelOpen)) View.VISIBLE else View.GONE
+            if (v.visibility != targetVis) v.visibility = targetVis
+            if (targetVis == View.VISIBLE) {
+                v.isPositioningMode = macroPositioningMode
+                macroTargetParams?.let { p ->
+                    val targetFlags = if (macroPositioningMode) {
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                    } else {
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                    }
+                    val newX = (state.macroTargetXPercent * dm.widthPixels).roundToInt().coerceIn(0, (dm.widthPixels - p.width).coerceAtLeast(0))
+                    val newY = (state.macroTargetYPercent * dm.heightPixels).roundToInt().coerceIn(0, (dm.heightPixels - p.height).coerceAtLeast(0))
+                    if (p.flags != targetFlags || p.x != newX || p.y != newY) {
+                        p.flags = targetFlags
+                        p.x = newX
+                        p.y = newY
+                        runCatching { windowManager.updateViewLayout(v, p) }
+                    }
                 }
-                p.flags = targetFlags
-                p.x = (state.macroTargetXPercent * dm.widthPixels).roundToInt().coerceIn(0, (dm.widthPixels - p.width).coerceAtLeast(0))
-                p.y = (state.macroTargetYPercent * dm.heightPixels).roundToInt().coerceIn(0, (dm.heightPixels - p.height).coerceAtLeast(0))
-                runCatching { windowManager.updateViewLayout(v, p) }
             }
         }
-        macroPanelController?.sync(
-            state.macroEnabled,
-            state.macroButtonSizeDp,
-            state.macroButtonOpacity,
-            state.macroTrigger2Enabled,
-            macroPositioningMode
-        )
+        if (overlayVisible && state.isMacroPanelOpen) {
+            macroPanelController?.sync(
+                state.macroEnabled,
+                state.macroButtonSizeDp,
+                state.macroButtonOpacity,
+                state.macroTrigger2Enabled,
+                macroPositioningMode
+            )
+        }
     }
 
     private fun computeTouchZoneBounds(mode: TouchAreaMode, screenW: Int): Pair<Int, Int> {
@@ -2612,6 +2690,7 @@ class NexoraFloatingService : Service() {
         val nowLandscape = isCurrentlyLandscape()
         if (nowLandscape != currentIsLandscape && menuView != null) {
             currentIsLandscape = nowLandscape
+            isSensiScreenMenuMode = false
             menuSnapAnimator?.cancel()
             runCatching { windowManager.removeView(menuView) }
             menuParams = createMenuOverlayLayoutParams(
@@ -2747,7 +2826,7 @@ class NexoraFloatingService : Service() {
                 if (!showRes) setResolutionPanelFocusable(false)
 
                 dragCircleView?.let { circle ->
-                    val showCircle = overlayVisible && (state.isDragAdjustOpen || state.dragBoostEnabled)
+                    val showCircle = overlayVisible && (state.isDragAdjustOpen || (state.dragBoostEnabled && !anyModalOpen))
                     circle.visibility = if (showCircle) View.VISIBLE else View.GONE
                     circle.isEditMode = state.isDragAdjustOpen
                     circle.circleOpacityPercent = state.dragCircleOpacity
@@ -2793,7 +2872,17 @@ class NexoraFloatingService : Service() {
                     reticle.sizeDp = state.crosshairSizeDp
                 }
                 viewBuilder.syncState(state, readBrightnessRatio(), audioEngine.getMediaVolumeRatio())
-                scheduleNativeTouchMotorSync(60L)
+
+                val touchBusSignature = "$anyModalOpen|${state.isServiceRunning}|${state.activeGamePackage}|" +
+                    "${state.dragBoostEnabled}:${state.dragPercent}:${state.dragCircleSizeDp}:${state.dragCircleXPercent}:${state.dragCircleYPercent}|" +
+                    "${state.stableAimEnabled}:${state.stableAimPercent}:${state.stableAimDelayMs}:${state.stableAimCircleSizeDp}:${state.stableAimXPercent}:${state.stableAimYPercent}|" +
+                    "${state.sensiEnabled}:${state.sensiAcceleration}:${state.sensiX}:${state.sensiY}:${state.touchAreaMode}|" +
+                    "${state.focusCircleSizeDp}:${state.focusCircleXPercent}:${state.focusCircleYPercent}|" +
+                    "${state.sensiCurveMode.code}:${state.sensiCurveMidX}:${state.sensiCurveMidY}:${state.sensiCurveSmoothing}:${state.sensiDeadzonePx}"
+                if (touchBusSignature != lastObservedTouchBusSignature) {
+                    lastObservedTouchBusSignature = touchBusSignature
+                    scheduleNativeTouchMotorSync(60L)
+                }
             }
         }
         serviceScope.launch {
@@ -2831,6 +2920,7 @@ class NexoraFloatingService : Service() {
                 val boundNow = it.isReady && it.isServiceBound
                 if (boundNow && !lastShizukuBoundForMotor) {
                     lastNativeMotorSignature = ""
+                    lastNativeCurveSignature = ""
                     lastNativeGraphicsSignature = ""
                     scheduleNativeTouchMotorSync(30L)
                     scheduleNativeGraphicsMotorSync(60L)
@@ -2914,6 +3004,47 @@ class NexoraFloatingService : Service() {
         val dm = resources.displayMetrics
         val targetMax = if (isLandscape) (500 * dm.density).roundToInt() else (340 * dm.density).roundToInt()
         return (dm.widthPixels - (20 * dm.density).roundToInt()).coerceAtMost(targetMax).coerceAtLeast((280 * dm.density).roundToInt())
+    }
+
+    private fun computeSensiMenuWidthPx(isLandscape: Boolean): Int {
+        val dm = resources.displayMetrics
+        val targetMax = if (isLandscape) (670 * dm.density).roundToInt() else (370 * dm.density).roundToInt()
+        return (dm.widthPixels - (20 * dm.density).roundToInt())
+            .coerceAtMost(targetMax)
+            .coerceAtLeast((290 * dm.density).roundToInt())
+    }
+
+    private fun computeSensiMenuHeightPx(isLandscape: Boolean): Int {
+        val dm = resources.displayMetrics
+        val targetMax = if (isLandscape) (348 * dm.density).roundToInt() else (540 * dm.density).roundToInt()
+        return (dm.heightPixels - (20 * dm.density).roundToInt())
+            .coerceAtMost(targetMax)
+            .coerceAtLeast((260 * dm.density).roundToInt())
+    }
+
+    private fun updateMenuWindowMode(sensiOpen: Boolean) {
+        if (isSensiScreenMenuMode == sensiOpen) return
+        isSensiScreenMenuMode = sensiOpen
+        val params = menuParams ?: return
+        val view = menuView ?: return
+        val dm = resources.displayMetrics
+        menuSnapAnimator?.cancel()
+        if (sensiOpen) {
+            params.width = computeSensiMenuWidthPx(currentIsLandscape)
+            params.height = computeSensiMenuHeightPx(currentIsLandscape)
+            params.gravity = Gravity.CENTER
+            params.x = 0
+            params.y = 0
+            runCatching { windowManager.updateViewLayout(view, params) }
+        } else {
+            params.width = computeMenuWidthPx(currentIsLandscape)
+            params.height = WindowManager.LayoutParams.WRAP_CONTENT
+            params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            params.x = 0
+            params.y = if (currentIsLandscape) (2 * dm.density).roundToInt() else (6 * dm.density).roundToInt()
+            runCatching { windowManager.updateViewLayout(view, params) }
+            settleMenuIntoSafeBounds()
+        }
     }
 
     private fun computeDragPanelWidthPx(): Int {

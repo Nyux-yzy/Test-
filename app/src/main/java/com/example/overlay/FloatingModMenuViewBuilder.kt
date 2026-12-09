@@ -117,7 +117,8 @@ class FloatingModMenuViewBuilder(
     private val onSelectGpuDriver: (String) -> Unit = {},
     private val onToggleVsync: (Boolean) -> Unit = {},
     private val onChangeLodBias: (Float) -> Unit = {},
-    private val onOpenAudioPanel: () -> Unit = {}
+    private val onOpenAudioPanel: () -> Unit = {},
+    private val onSensiScreenVisibilityChanged: (Boolean) -> Unit = {}
 ) {
     private val density = context.resources.displayMetrics.density
     private val spaceFont: Typeface? = runCatching {
@@ -446,13 +447,15 @@ class FloatingModMenuViewBuilder(
         rootFrame.addView(mainCol)
         mainMenuRoot = mainCol
 
-        // Full-Screen Violet-Themed "SENSIBILIDADE" Overlay matching reference screenshot
+        // Full-Screen Violet-Themed "SENSIBILIDADE" Overlay
         val sensiOverlay = FrameLayout(context).apply {
-            setBackgroundColor(0x88000000.toInt())
+            setBackgroundColor(0x00000000)
             visibility = View.GONE
         }
         val sensiCard = NexoraSensiCardFrameLayout(context).apply {
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            val hPad = if (isLandscape) dp(10) else dp(12)
+            val vPad = if (isLandscape) dp(8) else dp(10)
+            setPadding(hPad, vPad, hPad, vPad)
         }
         val sensiOuterCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -460,7 +463,7 @@ class FloatingModMenuViewBuilder(
 
         // Top Bar: "< VOLTAR AO MENU" (left) + "◆ SENSIBILIDADE ◆" (center)
         val topHeaderBox = FrameLayout(context).apply {
-            setPadding(dp(2), 0, dp(2), dp(8))
+            setPadding(dp(2), 0, dp(2), if (isLandscape) dp(5) else dp(7))
         }
         val backMenuBtn = TextView(context).apply {
             text = "‹  VOLTAR AO MENU"
@@ -472,11 +475,10 @@ class FloatingModMenuViewBuilder(
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
             setTypeface(typeface, Typeface.BOLD)
             letterSpacing = 0.05f
-            setPadding(dp(2), dp(3), dp(6), dp(3))
+            setPadding(dp(4), dp(4), dp(8), dp(4))
             setOnClickListener {
                 performHapticIfEnabled(this)
-                sensiOverlay.visibility = View.GONE
-                mainCol.visibility = View.VISIBLE
+                closeSensiScreen(restoreMain = true)
             }
         }
         val headerTitleTv = TextView(context).apply {
@@ -502,13 +504,13 @@ class FloatingModMenuViewBuilder(
 
         val sensiScroll = ScrollView(context).apply {
             isFillViewport = true
+            isVerticalScrollBarEnabled = false
             clipToPadding = false
             overScrollMode = View.OVER_SCROLL_NEVER
         }
         sensiScroll.addView(
             buildSensiSection(isLandscape, onCloseScreen = {
-                sensiOverlay.visibility = View.GONE
-                mainCol.visibility = View.VISIBLE
+                closeSensiScreen(restoreMain = true)
             }),
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
         )
@@ -518,16 +520,12 @@ class FloatingModMenuViewBuilder(
             FrameLayout.LayoutParams.MATCH_PARENT
         ))
 
-        val cardWidthLp = if (isLandscape) {
-            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
-                gravity = Gravity.CENTER
-                setMargins(dp(8), dp(10), dp(8), dp(10))
-            }
-        } else {
-            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
-                gravity = Gravity.CENTER
-                setMargins(dp(10), dp(20), dp(10), dp(20))
-            }
+        val cardWidthLp = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        ).apply {
+            gravity = Gravity.CENTER
+            setMargins(dp(2), dp(2), dp(2), dp(2))
         }
         sensiOverlay.addView(sensiCard, cardWidthLp)
         rootFrame.addView(sensiOverlay, FrameLayout.LayoutParams(
@@ -981,7 +979,7 @@ class FloatingModMenuViewBuilder(
         sensiCurveMiniView = curveMini
         leftCol.addView(curveMini, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
-            dp(42)
+            if (isLandscape) dp(38) else dp(44)
         ).apply { bottomMargin = dp(4) })
 
         val curveRow = LinearLayout(context).apply {
@@ -1002,7 +1000,7 @@ class FloatingModMenuViewBuilder(
                 maxLines = 1
                 setSingleLine(true)
                 setTextColor(COL_TEXT_DIM)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.2f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 8f)
                 typeface = spaceFont ?: Typeface.DEFAULT_BOLD
                 setTypeface(typeface, Typeface.BOLD)
                 setPadding(dp(2), dp(4), dp(2), dp(4))
@@ -1035,7 +1033,7 @@ class FloatingModMenuViewBuilder(
         sensiZonePreviewView = preview
         centerCol.addView(preview, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
-            dp(82)
+            if (isLandscape) dp(74) else dp(90)
         ).apply { bottomMargin = dp(5) })
 
         val areaRow = LinearLayout(context).apply {
@@ -1284,9 +1282,9 @@ class FloatingModMenuViewBuilder(
         ))
 
         if (isLandscape) {
-            root.addView(leftCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.08f).apply { marginEnd = dp(8) })
-            root.addView(centerCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.00f).apply { marginEnd = dp(8) })
-            root.addView(rightCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.02f))
+            root.addView(leftCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.04f).apply { marginEnd = dp(8) })
+            root.addView(centerCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.02f).apply { marginEnd = dp(8) })
+            root.addView(rightCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.98f))
         } else {
             root.addView(leftCol, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
             root.addView(centerCol, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
@@ -1467,7 +1465,7 @@ class FloatingModMenuViewBuilder(
             }
             graphicsScaleButtons[pct] = btn
             graphicsRow.addView(btn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (idx < 4) marginEnd = dp(4)
+                if (idx < 5) marginEnd = dp(4)
             })
         }
         col.addView(graphicsRow)
@@ -1790,6 +1788,18 @@ class FloatingModMenuViewBuilder(
         return col
     }
 
+    fun isSensiScreenOpen(): Boolean = sensiScreenRoot?.visibility == View.VISIBLE
+
+    fun closeSensiScreen(restoreMain: Boolean = true) {
+        val wasOpen = sensiScreenRoot?.visibility == View.VISIBLE
+        sensiScreenRoot?.visibility = View.GONE
+        mainMenuRoot?.visibility = if (restoreMain) View.VISIBLE else View.GONE
+        if (wasOpen) {
+            onSensiScreenVisibilityChanged(false)
+        }
+        refreshHexActiveStates(FloatingOverlayBus.state.value)
+    }
+
     private fun showSensiScreen() {
         toggleDrawer(null)
         val cur = FloatingOverlayBus.state.value
@@ -1802,6 +1812,7 @@ class FloatingModMenuViewBuilder(
         updateDraftSensiUi()
         mainMenuRoot?.visibility = View.GONE
         sensiScreenRoot?.visibility = View.VISIBLE
+        onSensiScreenVisibilityChanged(true)
         refreshHexActiveStates(FloatingOverlayBus.state.value)
     }
 

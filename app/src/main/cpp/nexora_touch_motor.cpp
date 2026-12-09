@@ -944,6 +944,7 @@ void process_packet(
     int slotCursor = scanSlot;
     const int64_t packetTimeUs = now_monotonic_us();
 
+    bool packetSetsTrackingId[kMaxSlots]{};
     // Pass 1: Update raw slot states for this packet
     const bool hasMtSlot = caps.hasAbs[ABS_MT_SLOT];
     for (const auto& ev : packet) {
@@ -968,13 +969,16 @@ void process_packet(
                 case ABS_MT_TRACKING_ID:
                     slots[slotCursor].touchedInPacket = true;
                     if (ev.value >= 0) {
-                        if (!slots[slotCursor].active) {
+                        packetSetsTrackingId[slotCursor] = true;
+                        if (!slots[slotCursor].active || slots[slotCursor].trackingId != ev.value) {
                             slots[slotCursor].resetAll();
+                            slots[slotCursor].touchedInPacket = true;
                             slots[slotCursor].active = true;
                             slots[slotCursor].justStarted = true;
                             slots[slotCursor].trackingId = ev.value;
                         }
                     } else {
+                        packetSetsTrackingId[slotCursor] = false;
                         slots[slotCursor].resetAll();
                     }
                     break;
@@ -1012,28 +1016,43 @@ void process_packet(
     // Pass 3: Re-emit frame preserving every unmodified slot verbatim and rewriting captured slots
     outEvents.clear();
     bool emittedCapturedXY[kMaxSlots]{};
+    bool emittedTrackingId[kMaxSlots]{};
     int curSlot = emitSlot;
 
-    auto flushCapturedSlotXYIfNeeded = [&](int s, const struct timeval& tv) {
-        if (s >= 0 && s < kMaxSlots && slots[s].active && slots[s].isCaptured() &&
-            slots[s].touchedInPacket && !emittedCapturedXY[s]) {
-            if (hasMtSlot || caps.hasAbs[ABS_MT_POSITION_X]) {
-                struct input_event ex{};
-                ex.time = tv;
-                ex.type = EV_ABS;
-                ex.code = ABS_MT_POSITION_X;
-                ex.value = slots[s].outRawX;
-                outEvents.push_back(ex);
-
-                struct input_event ey{};
-                ey.time = tv;
-                ey.type = EV_ABS;
-                ey.code = ABS_MT_POSITION_Y;
-                ey.value = slots[s].outRawY;
-                outEvents.push_back(ey);
-            }
-            emittedCapturedXY[s] = true;
+    auto flushCapturedSlotXYIfNeeded = [&](int s, const struct timeval& tv, bool allowSlotSwitch) {
+        if (s < 0 || s >= kMaxSlots || !slots[s].active || !slots[s].isCaptured() ||
+            !slots[s].touchedInPacket || emittedCapturedXY[s]) {
+            return;
         }
+        if (packetSetsTrackingId[s] && !emittedTrackingId[s]) {
+            return;
+        }
+        if (hasMtSlot && curSlot != s) {
+            if (!allowSlotSwitch) return;
+            struct input_event es{};
+            es.time = tv;
+            es.type = EV_ABS;
+            es.code = ABS_MT_SLOT;
+            es.value = s;
+            outEvents.push_back(es);
+            curSlot = s;
+        }
+        if (hasMtSlot || caps.hasAbs[ABS_MT_POSITION_X]) {
+            struct input_event ex{};
+            ex.time = tv;
+            ex.type = EV_ABS;
+            ex.code = ABS_MT_POSITION_X;
+            ex.value = slots[s].outRawX;
+            outEvents.push_back(ex);
+
+            struct input_event ey{};
+            ey.time = tv;
+            ey.type = EV_ABS;
+            ey.code = ABS_MT_POSITION_Y;
+            ey.value = slots[s].outRawY;
+            outEvents.push_back(ey);
+        }
+        emittedCapturedXY[s] = true;
     };
 
     auto flushPendingAutoHoldSlots = [&](const struct timeval& tv) {
@@ -1093,15 +1112,28 @@ void process_packet(
     for (const auto& ev : packet) {
         if (ev.type == EV_ABS) {
             if (ev.code == ABS_MT_SLOT) {
-                flushCapturedSlotXYIfNeeded(curSlot, ev.time);
-                curSlot = clamp_i32(ev.value, 0, kMaxSlots - 1);
+                const int nextSlot = clamp_i32(ev.value, 0, kMaxSlots - 1);
+                if (nextSlot != curSlot) {
+                    flushCapturedSlotXYIfNeeded(curSlot, ev.time, false);
+                }
+                curSlot = nextSlot;
                 outEvents.push_back(ev);
+                continue;
+            }
+            if (ev.code == ABS_MT_TRACKING_ID) {
+                outEvents.push_back(ev);
+                if (ev.value >= 0) {
+                    emittedTrackingId[curSlot] = true;
+                } else {
+                    emittedTrackingId[curSlot] = false;
+                }
                 continue;
             }
             if (ev.code == ABS_MT_POSITION_X || ev.code == ABS_MT_POSITION_Y) {
                 if (slots[curSlot].active && slots[curSlot].isCaptured()) {
-                    if (!emittedCapturedXY[curSlot]) {
-                        flushCapturedSlotXYIfNeeded(curSlot, ev.time);
+                    if (!emittedCapturedXY[curSlot] &&
+                        (!packetSetsTrackingId[curSlot] || emittedTrackingId[curSlot])) {
+                        flushCapturedSlotXYIfNeeded(curSlot, ev.time, false);
                     }
                     continue;
                 }
@@ -1114,7 +1146,12 @@ void process_packet(
                 continue;
             }
         } else if (ev.type == EV_SYN && ev.code == SYN_REPORT) {
-            flushCapturedSlotXYIfNeeded(curSlot, ev.time);
+            flushCapturedSlotXYIfNeeded(curSlot, ev.time, false);
+            for (int s = 0; s < kMaxSlots; ++s) {
+                if (!emittedCapturedXY[s] && slots[s].active && slots[s].isCaptured() && slots[s].touchedInPacket) {
+                    flushCapturedSlotXYIfNeeded(s, ev.time, true);
+                }
+            }
             flushPendingAutoHoldSlots(ev.time);
             outEvents.push_back(ev);
             continue;

@@ -34,6 +34,9 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
     @Volatile private var curCurveSmoothing: Int = 15
     @Volatile private var curCurveDeadzonePx: Float = 0.0f
     @Volatile private var cachedTouchDeviceId: Int = -1
+    @Volatile private var lastAppliedCalibrationKey: String = ""
+    @Volatile private var lastAppliedPointerSpeed: Int = 0
+    @Volatile private var lastAppliedSpeedOut: String = "OK"
 
     override fun destroy() {
         stopRecordingInternal()
@@ -191,6 +194,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         curStableEnabled = enabled
         curStablePercent = stablePercent.coerceIn(0, 100)
         if (!curStableEnabled && !curSensiEnabled && !curDragEnabled) {
+            lastAppliedCalibrationKey = ""
             execCommand(listOf("settings", "put", "system", "touch_slop", "4"))
             execCommand(listOf("setprop", "view.touch_slop", "4"))
             execCommand(listOf("setprop", "debug.input.touch_resampling", "1"))
@@ -279,17 +283,13 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         curCurveSmoothing = smoothing.coerceIn(0, 100)
         curCurveDeadzonePx = deadzonePx.coerceIn(0f, 4f)
 
-        val nativeRes = NexoraTouchMotorBridge.updateSensitivityCurve(
+        return NexoraTouchMotorBridge.updateSensitivityCurve(
             curveMode = curCurveMode,
             midX = curCurveMidX,
             midY = curCurveMidY,
             smoothing = curCurveSmoothing,
             deadzonePx = curCurveDeadzonePx
         )
-        if (curSensiEnabled || curDragEnabled || curStableEnabled) {
-            applyUnifiedTouchCalibration()
-        }
-        return nativeRes
     }
 
     override fun stopNativeTouchMotor(): String {
@@ -400,6 +400,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         curTouchBoost = false
         curStableEnabled = false
         curStablePercent = 0
+        lastAppliedCalibrationKey = ""
 
         val outSpeed = execCommand(listOf("settings", "put", "system", "pointer_speed", "0"))
         execCommand(listOf("settings", "put", "system", "tap_timeout", "100"))
@@ -465,6 +466,12 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
     private fun applyUnifiedTouchCalibration(
         downscaleCompensation: Int = 0
     ): Pair<Int, String> {
+        val calKey = "$curSensiEnabled:$curSensiX:$curSensiY:$curCurveMidX:$curCurveMidY:" +
+            "$curAcceleration:$curDragEnabled:$curDragIntensity:$curTouchBoost:" +
+            "$curStableEnabled:$curStablePercent:$downscaleCompensation"
+        if (calKey == lastAppliedCalibrationKey) {
+            return lastAppliedPointerSpeed to lastAppliedSpeedOut
+        }
         val baseX = if (curSensiEnabled) curSensiX.coerceIn(0.5f, 5.0f) else 1.0f
         val baseY = if (curSensiEnabled) curSensiY.coerceIn(0.5f, 5.0f) else 1.0f
         val midAvg = ((curCurveMidX + curCurveMidY) * 0.5f).coerceIn(0.5f, 5.0f)
@@ -579,6 +586,9 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
             execCommand(listOf("setprop", "touch.size.scale", if (weighted >= 3.0f || curDragEnabled) "1.50" else "1.20"))
         }
 
+        lastAppliedCalibrationKey = calKey
+        lastAppliedPointerSpeed = pointerSpeed
+        lastAppliedSpeedOut = outSpeed
         return pointerSpeed to outSpeed
     }
 

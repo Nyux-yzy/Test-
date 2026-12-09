@@ -466,17 +466,53 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
     private fun applyUnifiedTouchCalibration(
         downscaleCompensation: Int = 0
     ): Pair<Int, String> {
-        val calKey = "$curSensiEnabled:$curSensiX:$curSensiY:$curCurveMidX:$curCurveMidY:" +
+        val nativeRunning = NexoraTouchMotorBridge.isRunning()
+        val calKey = "$nativeRunning:$curSensiEnabled:$curSensiX:$curSensiY:$curCurveMidX:$curCurveMidY:" +
             "$curAcceleration:$curDragEnabled:$curDragIntensity:$curTouchBoost:" +
             "$curStableEnabled:$curStablePercent:$downscaleCompensation"
         if (calKey == lastAppliedCalibrationKey) {
             return lastAppliedPointerSpeed to lastAppliedSpeedOut
         }
+
+        val stableFrac = if (curStableEnabled) (curStablePercent.coerceIn(0, 100) / 100f) else 0f
+
+        // Stable Aim disables linear touch resampling extrapolation when >=35% to eliminate aim jitter/overshoot
+        val resamplingVal = when {
+            curStableEnabled && curStablePercent >= 35 -> "0"
+            curAcceleration || curDragEnabled -> "1"
+            else -> "0"
+        }
+        execCommand(listOf("setprop", "debug.input.touch_resampling", resamplingVal))
+
+        if (curStableEnabled && curStablePercent > 0) {
+            execCommand(listOf("cmd", "device_config", "put", "input_native_boot", "deep_press_enabled", "false"))
+        } else {
+            execCommand(listOf("cmd", "device_config", "put", "input_native_boot", "deep_press_enabled", "true"))
+        }
+
+        // Always keep pressure and size scales neutral so touchscreens do not misclassify fingers
+        execCommand(listOf("setprop", "touch.pressure.scale", "1.0"))
+        execCommand(listOf("setprop", "touch.size.scale", "1.0"))
+
+        if (nativeRunning) {
+            // Native kernel-level uinput motor handles all Sensi X/Y, curve, Drag, and Stable Aim math.
+            // Keep system pointer_speed at neutral 0 and safe touch thresholds to avoid double scaling or broken taps.
+            val outSpeed = execCommand(listOf("settings", "put", "system", "pointer_speed", "0"))
+            execCommand(listOf("settings", "put", "system", "touch_slop", "6"))
+            execCommand(listOf("setprop", "view.touch_slop", "6"))
+            execCommand(listOf("settings", "put", "system", "tap_timeout", "64"))
+            execCommand(listOf("setprop", "windowsmgr.max_events_per_sec", "240"))
+            lastAppliedCalibrationKey = calKey
+            lastAppliedPointerSpeed = 0
+            lastAppliedSpeedOut = outSpeed
+            return 0 to outSpeed
+        }
+
         val baseX = if (curSensiEnabled) curSensiX.coerceIn(0.5f, 5.0f) else 1.0f
         val baseY = if (curSensiEnabled) curSensiY.coerceIn(0.5f, 5.0f) else 1.0f
         val midAvg = ((curCurveMidX + curCurveMidY) * 0.5f).coerceIn(0.5f, 5.0f)
         val dragMult = if (curDragEnabled) {
-            1.0f + ((curDragIntensity - 1.0f).coerceIn(0f, 4f) * 0.45f)
+            1.0f + ((curDragIntensity - 1.0f).coerceIn(0f, 4f) * 0.35f)
         } else {
             1.0f
         }
@@ -488,102 +524,44 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         val weighted = curveBlend.coerceIn(0.5f, 5.0f)
 
         val basePointerSpeed = when {
-            weighted < 1.0f -> ((weighted - 1.0f) * 14f).roundToInt().coerceIn(-7, -1)
+            weighted < 1.0f -> ((weighted - 1.0f) * 10f).roundToInt().coerceIn(-5, -1)
             weighted <= 1.25f -> 1
-            weighted <= 1.65f -> 2
-            weighted <= 2.15f -> 3
-            weighted <= 2.75f -> 4
-            weighted <= 3.45f -> 5
-            weighted <= 4.25f -> 6
+            weighted <= 1.75f -> 2
+            weighted <= 2.35f -> 3
+            weighted <= 3.05f -> 4
+            weighted <= 3.85f -> 5
+            weighted <= 4.55f -> 6
             else -> 7
         }
-        val dragBoostStep = if (curDragEnabled && curDragIntensity >= 1.85f) 1 else 0
-        val pointerSpeed = (basePointerSpeed + dragBoostStep + downscaleCompensation).coerceIn(-7, 7)
+        val pointerSpeed = (basePointerSpeed + downscaleCompensation).coerceIn(-7, 7)
 
         val outSpeed = execCommand(
             listOf("settings", "put", "system", "pointer_speed", pointerSpeed.toString())
         )
 
-        // Stable Aim disables linear touch resampling extrapolation when >=35% to eliminate aim jitter/overshoot
-        val resamplingVal = when {
-            curStableEnabled && curStablePercent >= 35 -> "0"
-            curAcceleration || curDragEnabled -> "1"
-            else -> "0"
-        }
-        execCommand(listOf("setprop", "debug.input.touch_resampling", resamplingVal))
-
-        // Deep-press suppression prevents micro pressure jitter while tracking/holding aim
-        if (curStableEnabled && curStablePercent > 0) {
-            execCommand(listOf("cmd", "device_config", "put", "input_native_boot", "deep_press_enabled", "false"))
-        } else {
-            execCommand(listOf("cmd", "device_config", "put", "input_native_boot", "deep_press_enabled", "true"))
-        }
-
-        // Coordinated touch_slop: Drag lowers initial swipe friction, Stable Aim dampens micro-tremors
-        val stableFrac = if (curStableEnabled) (curStablePercent.coerceIn(0, 100) / 100f) else 0f
-        val dragFrac = if (curDragEnabled) ((curDragIntensity - 1f).coerceIn(0f, 4f) / 4f) else 0f
         val coordinatedSlop = when {
-            curDragEnabled && curStableEnabled && stableFrac > 0f -> {
-                (3f + stableFrac * 3.5f - dragFrac * 1.5f).roundToInt().coerceIn(2, 6)
-            }
-            curDragEnabled -> {
-                (4f / (1f + dragFrac * 2.2f)).roundToInt().coerceIn(1, 4)
-            }
-            curStableEnabled && stableFrac > 0f -> {
-                (3f + stableFrac * 4f).roundToInt().coerceIn(3, 7)
-            }
-            weighted < 1.0f -> {
-                (8f + (1.0f - weighted) * 14f).roundToInt().coerceIn(8, 16)
-            }
-            else -> {
-                (6f / (1f + (weighted - 1.0f).coerceAtLeast(0f) * 0.45f)).roundToInt().coerceIn(1, 6)
-            }
+            curStableEnabled && stableFrac > 0f -> (5f + stableFrac * 4f).roundToInt().coerceIn(4, 9)
+            weighted < 1.0f -> (8f + (1.0f - weighted) * 8f).roundToInt().coerceIn(8, 14)
+            else -> (8f / (1f + (weighted - 1.0f).coerceAtLeast(0f) * 0.25f)).roundToInt().coerceIn(4, 8)
         }
         execCommand(listOf("settings", "put", "system", "touch_slop", coordinatedSlop.toString()))
         execCommand(listOf("setprop", "view.touch_slop", coordinatedSlop.toString()))
 
         if (weighted < 1.0f && !curDragEnabled && !curTouchBoost) {
-            val slowTap = (100f + (1.0f - weighted) * 80f).roundToInt().coerceIn(100, 145)
+            val slowTap = (100f + (1.0f - weighted) * 50f).roundToInt().coerceIn(100, 140)
             execCommand(listOf("settings", "put", "system", "tap_timeout", slowTap.toString()))
             execCommand(listOf("settings", "put", "secure", "touch_sensitivity_mode", "0"))
             execCommand(listOf("settings", "put", "system", "touch_sensitivity", "0"))
             execCommand(listOf("settings", "put", "system", "glove_mode", "0"))
-            execCommand(listOf("setprop", "windowsmgr.max_events_per_sec", "120"))
-            execCommand(listOf("setprop", "touch.pressure.scale", "0.75"))
-            execCommand(listOf("setprop", "touch.size.scale", "0.85"))
+            execCommand(listOf("setprop", "windowsmgr.max_events_per_sec", "180"))
         } else {
-            val factor = (1f + (weighted - 1.0f).coerceAtLeast(0f) * 0.55f + dragFrac * 0.85f)
-            val tapTimeoutMs = (64f / factor).roundToInt().coerceIn(8, 64)
-            val longPressMs = (220f / (1f + (baseX - 1.0f).coerceAtLeast(0f) * 0.25f))
-                .roundToInt().coerceIn(75, 240)
-            val multiPressMs = (160f / factor).roundToInt().coerceIn(75, 180)
-
+            val tapTimeoutMs = (80f / (1f + (weighted - 1.0f).coerceAtLeast(0f) * 0.20f))
+                .roundToInt().coerceIn(48, 80)
             execCommand(listOf("settings", "put", "system", "tap_timeout", tapTimeoutMs.toString()))
-            execCommand(listOf("settings", "put", "system", "long_press_timeout", longPressMs.toString()))
-            execCommand(listOf("settings", "put", "secure", "long_press_timeout", longPressMs.toString()))
-            execCommand(listOf("settings", "put", "secure", "multi_press_timeout", multiPressMs.toString()))
             execCommand(listOf("settings", "put", "system", "touch_exploration_enabled", "0"))
             execCommand(listOf("settings", "put", "secure", "touch_sensitivity_mode", "1"))
             execCommand(listOf("settings", "put", "system", "touch_sensitivity", "1"))
-            execCommand(listOf("settings", "put", "system", "glove_mode", "1"))
-
-            if (curDragEnabled) {
-                execCommand(listOf("setprop", "view.scroll_friction", "0"))
-                execCommand(listOf("cmd", "power", "set-fixed-performance-mode-enabled", "true"))
-            }
-
-            val eventsPerSec = if (weighted >= 3.0f || curDragEnabled) "300" else "240"
-            execCommand(listOf("setprop", "windowsmgr.max_events_per_sec", eventsPerSec))
-
-            val pressureScale = if (curStableEnabled && stableFrac > 0f) {
-                String.format(Locale.US, "%.2f", 0.50f + 0.15f * stableFrac)
-            } else if (weighted >= 3.0f || curDragEnabled) {
-                "0.25"
-            } else {
-                "0.40"
-            }
-            execCommand(listOf("setprop", "touch.pressure.scale", pressureScale))
-            execCommand(listOf("setprop", "touch.size.scale", if (weighted >= 3.0f || curDragEnabled) "1.50" else "1.20"))
+            execCommand(listOf("setprop", "windowsmgr.max_events_per_sec", "240"))
         }
 
         lastAppliedCalibrationKey = calKey

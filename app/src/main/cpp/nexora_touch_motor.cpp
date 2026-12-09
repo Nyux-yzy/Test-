@@ -576,29 +576,49 @@ inline float evaluate_sensitivity_curve(
     int curveMode,
     float uNorm,
     float midGain,
-    float peakGain
+    float peakGain,
+    bool accelEnabled
 ) {
     const float x = clampf_val(uNorm, 0.0f, 1.0f);
-    const float mid = clampf_val(midGain, 0.5f, 5.0f);
     const float peak = clampf_val(peakGain, 0.5f, 5.0f);
-    const float startGain = clampf_val(mid * 0.62f + peak * 0.14f + 0.24f, 0.5f, 5.0f);
+    if (!accelEnabled && curveMode == 0) {
+        return peak;
+    }
+
+    const float startFrac = (curveMode == 0) ? 0.68f : 0.48f;
+    float startGain;
+    float orderedMid;
+    if (peak >= 1.0f) {
+        startGain = clampf_val(1.0f + (peak - 1.0f) * startFrac, 1.0f, peak);
+        orderedMid = clampf_val(midGain, startGain, peak);
+    } else {
+        startGain = clampf_val(1.0f - (1.0f - peak) * startFrac, peak, 1.0f);
+        orderedMid = clampf_val(midGain, peak, startGain);
+    }
+
+    if (curveMode == 0) {
+        return clampf_val(startGain + (peak - startGain) * x, 0.5f, 5.0f);
+    }
 
     const bool first = (x <= 0.5f);
     const float t = first ? (x * 2.0f) : ((x - 0.5f) * 2.0f);
-    const float left = first ? startGain : mid;
-    const float right = first ? mid : peak;
+    const float left = first ? startGain : orderedMid;
+    const float right = first ? orderedMid : peak;
+    const float segMin = std::min(left, right);
+    const float segMax = std::max(left, right);
 
     float result = left + (right - left) * t;
     switch (curveMode) {
-        case 1: { // CATMULL_ROM
-            const float m0 = first ? ((mid - startGain) * 0.85f) : ((peak - startGain) * 0.50f);
-            const float m1 = first ? ((peak - startGain) * 0.50f) : ((peak - mid) * 0.85f);
+        case 1: { // CATMULL_ROM (clamped monotonic Hermite)
+            const float m0 = first ? ((orderedMid - startGain) * 0.85f) : ((peak - startGain) * 0.50f);
+            const float m1 = first ? ((peak - startGain) * 0.50f) : ((peak - orderedMid) * 0.85f);
             const float t2 = t * t;
             const float t3 = t2 * t;
             result = (2.0f * t3 - 3.0f * t2 + 1.0f) * left +
                 (t3 - 2.0f * t2 + t) * m0 +
                 (-2.0f * t3 + 3.0f * t2) * right +
                 (t3 - t2) * m1;
+            result = clampf_val(result, segMin, segMax);
             break;
         }
         case 2: { // EXPONENTIAL
@@ -611,7 +631,7 @@ inline float evaluate_sensitivity_curve(
             result = (t < 0.5f) ? left : right;
             break;
         default: // LINEAR
-            result = left + (right - left) * t;
+            result = clampf_val(startGain + (peak - startGain) * x, 0.5f, 5.0f);
             break;
     }
     return clampf_val(result, 0.5f, 5.0f);
@@ -720,8 +740,6 @@ void compute_slot_trajectory(
         const bool sensiNonNeutral = cfg.sensiEnabled && (
             fabsf(cfg.sensiX - 1.0f) > 0.02f ||
             fabsf(cfg.sensiY - 1.0f) > 0.02f ||
-            fabsf(cfg.curveMidX - 1.0f) > 0.02f ||
-            fabsf(cfg.curveMidY - 1.0f) > 0.02f ||
             cfg.curveMode != 0 ||
             cfg.sensiAccel
         );
@@ -780,10 +798,16 @@ void compute_slot_trajectory(
             const float microDeadband = 0.6f + stableFrac * 2.1f;
             float targetX = rawScrX;
             float targetY = rawScrY;
+            // Dampen unintended cross-axis oscillation inside target before EMA
+            const float totDx = fabsf(slot.emaScrX - slot.startScrX);
+            const float totDy = fabsf(slot.emaScrY - slot.startScrY);
+            if (totDy > totDx * 1.35f && fabsf(stepDx) > fabsf(stepDy) * 0.4f) {
+                targetX = slot.prevRawScrX + stepDx * (1.0f - 0.35f * stableFrac);
+            }
             if (stepDist < microDeadband && speedPxPerMs < 0.25f) {
                 const float suppress = 1.0f - stableFrac * 0.72f;
-                targetX = slot.emaScrX + (rawScrX - slot.emaScrX) * suppress;
-                targetY = slot.emaScrY + (rawScrY - slot.emaScrY) * suppress;
+                targetX = slot.emaScrX + (targetX - slot.emaScrX) * suppress;
+                targetY = slot.emaScrY + (targetY - slot.emaScrY) * suppress;
             }
             const float minAlpha = 1.0f - 0.76f * stableFrac;
             const float speedFactor = clampf_val((speedPxPerMs - 0.15f) / 1.65f, 0.0f, 1.0f);
@@ -791,13 +815,6 @@ void compute_slot_trajectory(
 
             slot.emaScrX += alpha * (targetX - slot.emaScrX);
             slot.emaScrY += alpha * (targetY - slot.emaScrY);
-
-            // Dampen unintended cross-axis oscillation when sweeping mainly in one axis
-            const float totDx = fabsf(slot.emaScrX - slot.startScrX);
-            const float totDy = fabsf(slot.emaScrY - slot.startScrY);
-            if (totDy > totDx * 1.35f && fabsf(stepDx) > fabsf(stepDy) * 0.4f) {
-                slot.emaScrX = slot.emaScrX - (stepDx * 0.32f * stableFrac);
-            }
         }
         workScrX = slot.emaScrX;
         workScrY = slot.emaScrY;
@@ -823,29 +840,33 @@ void compute_slot_trajectory(
 
     float scaleX = 1.0f;
     float scaleY = 1.0f;
-    const bool applySensi = cfg.sensiEnabled && (slot.inFocus || slot.inSensiZone || slot.inDrag);
+    const bool applySensi = cfg.sensiEnabled && (slot.inFocus || slot.inSensiZone);
     if (applySensi) {
-        const float uNorm = clampf_val(slot.smoothedSpeedPxPerMs / 2.6f, 0.0f, 1.0f);
-        scaleX = evaluate_sensitivity_curve(cfg.curveMode, uNorm, cfg.curveMidX, cfg.sensiX);
-        scaleY = evaluate_sensitivity_curve(cfg.curveMode, uNorm, cfg.curveMidY, cfg.sensiY);
+        const float uNorm = clampf_val(slot.smoothedSpeedPxPerMs / 1.75f, 0.0f, 1.0f);
+        scaleX = evaluate_sensitivity_curve(cfg.curveMode, uNorm, cfg.curveMidX, cfg.sensiX, cfg.sensiAccel);
+        scaleY = evaluate_sensitivity_curve(cfg.curveMode, uNorm, cfg.curveMidY, cfg.sensiY, cfg.sensiAccel);
     }
 
     float accelMult = 1.0f;
-    if (applySensi && cfg.sensiAccel && slot.smoothedSpeedPxPerMs > 0.38f) {
-        accelMult = 1.0f + clampf_val((slot.smoothedSpeedPxPerMs - 0.38f) / 2.4f, 0.0f, 1.0f) * 0.35f;
+    if (applySensi && cfg.sensiAccel && slot.smoothedSpeedPxPerMs > 0.45f) {
+        accelMult = 1.0f + clampf_val((slot.smoothedSpeedPxPerMs - 0.45f) / 2.2f, 0.0f, 1.0f) * 0.22f;
     }
 
+    float dragXGain = 1.0f;
+    float dragYGain = 1.0f;
     if (slot.inDrag) {
         const float dragFrac = clampf_val(static_cast<float>(cfg.dragPercent) / 100.0f, 0.0f, 1.0f);
         if (dStepY < 0.0f) {
-            // Upward swipe inside Drag circle ("subir capa"): boost upward curve + tame horizontal drift
-            const float upGain = 1.0f + dragFrac * 1.35f;
-            dStepY *= upGain;
-            dStepX *= (1.0f - dragFrac * 0.18f);
+            // Upward swipe inside Drag circle ("subir capa"): boost upward pull + tame horizontal drift
+            dragYGain = 1.0f + dragFrac * 1.15f;
+            dragXGain = 1.0f - dragFrac * 0.18f;
         } else {
-            dStepY *= (1.0f + dragFrac * 0.20f);
+            dragYGain = 1.0f + dragFrac * 0.15f;
         }
     }
+
+    const float totalScaleX = clampf_val(scaleX * accelMult * dragXGain, 0.5f, 5.5f);
+    const float totalScaleY = clampf_val(scaleY * accelMult * dragYGain, 0.5f, 6.2f);
 
     const float maxScrX = static_cast<float>(std::max(1, cfg.screenW - 1));
     const float maxScrY = static_cast<float>(std::max(1, cfg.screenH - 1));
@@ -854,8 +875,8 @@ void compute_slot_trajectory(
         slot.outScrY = clampf_val(slot.startScrY, 0.0f, maxScrY);
     } else {
         const float autoHoldDy = compute_auto_hold_dy(slot, cfg, packetTimeUs, dtMs, manualSpeedY);
-        slot.outScrX = clampf_val(slot.outScrX + dStepX * scaleX * accelMult, 0.0f, maxScrX);
-        slot.outScrY = clampf_val(slot.outScrY + dStepY * scaleY * accelMult + autoHoldDy, 0.0f, maxScrY);
+        slot.outScrX = clampf_val(slot.outScrX + dStepX * totalScaleX, 0.0f, maxScrX);
+        slot.outScrY = clampf_val(slot.outScrY + dStepY * totalScaleY + autoHoldDy, 0.0f, maxScrY);
     }
 
     screen_to_raw(slot.outScrX, slot.outScrY, caps, cfg, slot.outRawX, slot.outRawY);
@@ -1543,8 +1564,6 @@ Java_com_example_shizuku_NexoraTouchMotorBridge_nativeStartOrUpdateMotor(
     const bool sensiZoneActive = (sensiEnabled == JNI_TRUE) && (
         fabsf(sensiX - 1.0f) > 0.02f ||
         fabsf(sensiY - 1.0f) > 0.02f ||
-        fabsf(cfgSnapshot.curveMidX - 1.0f) > 0.02f ||
-        fabsf(cfgSnapshot.curveMidY - 1.0f) > 0.02f ||
         cfgSnapshot.curveMode != 0 ||
         sensiAccel == JNI_TRUE
     ) && (touchAreaMode != 3 || (focusEnabled == JNI_TRUE && focusRadiusPx > 1.0f));

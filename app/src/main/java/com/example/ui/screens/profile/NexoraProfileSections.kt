@@ -306,22 +306,18 @@ fun SavedProfilesManagerCard(
     }
 
     suspend fun applySavedProfile(profile: NexoraSavedProfile) {
-        val areaMode = runCatching { TouchAreaMode.valueOf(profile.touchAreaMode) }.getOrDefault(TouchAreaMode.FULL_SCREEN)
         val detail = TextureDetailLevel.fromScalePct((profile.reducedGraphicsScale * 100f).roundToInt())
         val audioPreset = AudioPresetType.entries.firstOrNull { it.label == profile.audioPresetLabel }
             ?: AudioPresetType.FOOTSTEPS
 
         FloatingOverlayBus.update { cur ->
             cur.copy(
-                sensiX = profile.sensiX,
-                sensiY = profile.sensiY,
                 touchBoostEnabled = profile.touchBoost,
                 dragBoostEnabled = profile.dragBoostEnabled,
                 dragPercent = profile.dragPercent,
                 dragBoostIntensity = 1.0f + (profile.dragPercent.coerceIn(0, 100) / 100f) * 2.0f,
                 dragCircleSizeDp = profile.dragCircleSizeDp,
                 dragCircleOpacity = profile.dragCircleOpacity,
-                touchAreaMode = areaMode,
                 performanceMode = profile.performanceMode,
                 reducedGraphicsScale = profile.reducedGraphicsScale,
                 texturaCrispPixels = profile.texturaCrispPixels,
@@ -331,14 +327,12 @@ fun SavedProfilesManagerCard(
                 audioPresetLabel = audioPreset.label
             )
         }
-        prefs.setSensiXY(profile.sensiX, profile.sensiY)
         prefs.setDragPanelConfig(
             enabled = profile.dragBoostEnabled,
             dragPercent = profile.dragPercent,
             circleSizeDp = profile.dragCircleSizeDp,
             circleOpacity = profile.dragCircleOpacity
         )
-        prefs.setTouchAreaMode(areaMode)
         prefs.setTexturaLeveConfig(
             TexturaLeveConfig(
                 enabled = detail != TextureDetailLevel.ORIGINAL || profile.texturaForceGpu,
@@ -451,7 +445,7 @@ fun SavedProfilesManagerCard(
 
             if (savedProfiles.isEmpty()) {
                 Text(
-                    text = "Nenhum perfil criado ainda. Toque em Criar para salvar suas configurações atuais de Sensi, Drag, GPU e Toque.",
+                    text = "Nenhum perfil criado ainda. Toque em Criar para salvar suas configurações atuais de Drag, GPU, Textura e Áudio.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -503,7 +497,7 @@ fun SavedProfilesManagerCard(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "Sensi X:${String.format("%.2f", prof.sensiX)} Y:${String.format("%.2f", prof.sensiY)} • Drag ${prof.dragPercent}% • ${prof.performanceMode}",
+                                        text = "Drag ${prof.dragPercent}% • ${prof.performanceMode} • ${(prof.reducedGraphicsScale * 100f).roundToInt()}% Render",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -592,7 +586,7 @@ fun SavedProfilesManagerCard(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Salva suas configurações atuais de Sensi X/Y, Drag, GPU, Textura e Áudio de forma individual.",
+                        text = "Salva suas configurações atuais de Drag, GPU, Textura e Áudio (a Sensi X/Y permanece exclusiva do menu flutuante).",
                         style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedTextField(

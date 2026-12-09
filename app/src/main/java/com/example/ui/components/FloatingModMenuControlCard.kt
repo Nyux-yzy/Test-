@@ -86,8 +86,6 @@ fun FloatingModMenuControlCard(
         val snap = prefs.readInitialOverlayPrefs()
         FloatingOverlayBus.update {
             it.copy(
-                sensiX = snap.sensiX.coerceIn(0.5f, 5.0f),
-                sensiY = snap.sensiY.coerceIn(0.5f, 5.0f),
                 dragBoostEnabled = snap.dragBoostEnabled,
                 dragBoostIntensity = snap.dragBoostIntensity,
                 dragPercent = snap.dragPercent,
@@ -369,63 +367,18 @@ fun FloatingModMenuControlCard(
             }
 
             if (showCrosshairQuickSetup) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    color = MaterialTheme.colorScheme.background,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Sensi X (Horizontal)",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = String.format("%.2fx", Math.max(0.5f, Math.min(5.0f, overlayState.sensiX))),
-                        style = NexoraMonoStyles.metricSmall,
-                        color = primaryColor
+                        text = "Sensi X / Y ajustada exclusivamente dentro do menu flutuante durante o jogo.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                     )
                 }
-                Slider(
-                    value = Math.max(0.5f, Math.min(5.0f, overlayState.sensiX)),
-                    onValueChange = { rawX ->
-                        val newX = Math.max(0.5f, Math.min(5.0f, rawX))
-                        FloatingOverlayBus.update { it.copy(sensiX = newX) }
-                        scope.launch {
-                            prefs.setSensiXY(newX, overlayState.sensiY)
-                        }
-                    },
-                    valueRange = 0.5f..5.0f,
-                    modifier = Modifier.testTag("card_sensi_x_slider")
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Sensi Y (Vertical)",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = String.format("%.2fx", Math.max(0.5f, Math.min(5.0f, overlayState.sensiY))),
-                        style = NexoraMonoStyles.metricSmall,
-                        color = secondaryColor
-                    )
-                }
-                Slider(
-                    value = Math.max(0.5f, Math.min(5.0f, overlayState.sensiY)),
-                    onValueChange = { rawY ->
-                        val newY = Math.max(0.5f, Math.min(5.0f, rawY))
-                        FloatingOverlayBus.update { it.copy(sensiY = newY) }
-                        scope.launch {
-                            prefs.setSensiXY(overlayState.sensiX, newY)
-                        }
-                    },
-                    valueRange = 0.5f..5.0f,
-                    modifier = Modifier.testTag("card_sensi_y_slider")
-                )
 
                 val safeDragPct = overlayState.dragPercent.coerceIn(0, 100)
                 Row(

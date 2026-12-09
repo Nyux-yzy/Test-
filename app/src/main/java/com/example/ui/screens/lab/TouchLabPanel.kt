@@ -22,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,8 +55,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.engine.NexoraTouchEngineApi
 import com.example.overlay.FloatingOverlayBus
-import com.example.overlay.SensiCurveMode
-import com.example.overlay.TouchAreaMode
 import com.example.shizuku.ShizukuBridge
 import com.example.ui.theme.NexoraMonoStyles
 import kotlinx.coroutines.delay
@@ -101,7 +98,7 @@ fun TouchLabPanel(
             TouchMode.DEAD_ZONES -> DeadZoneGridCard()
             TouchMode.GHOST_TOUCH -> GhostTouchCard()
             TouchMode.DRAG_STABLE -> DragStableAimCard()
-            TouchMode.SENSITIVITY_CURVE -> SensitivityGraphicsEnginePanel(viewModel = viewModel)
+            TouchMode.SENSITIVITY_CURVE -> SensitivityGraphicsEnginePanel()
         }
     }
 }
@@ -489,21 +486,19 @@ private fun MetricCol(label: String, value: String, color: Color) {
 
 
 @Composable
-private fun SensitivityGraphicsEnginePanel(
-    viewModel: GameLabViewModel
-) {
+private fun SensitivityGraphicsEnginePanel() {
     val overlayState by FloatingOverlayBus.state.collectAsStateWithLifecycle()
     val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
 
     val curveMode = overlayState.sensiCurveMode
     val sensiX = overlayState.sensiX.coerceIn(0.5f, 5.0f)
     val sensiY = overlayState.sensiY.coerceIn(0.5f, 5.0f)
-    val midX = overlayState.sensiCurveMidX.coerceIn(0.5f, 5.0f)
-    val midY = overlayState.sensiCurveMidY.coerceIn(0.5f, 5.0f)
+    val accelEnabled = overlayState.sensiAcceleration
+    val midX = NexoraTouchEngineApi.deriveCoherentMidGain(sensiX, curveMode)
+    val midY = NexoraTouchEngineApi.deriveCoherentMidGain(sensiY, curveMode)
     val smoothing = overlayState.sensiCurveSmoothing.coerceIn(0, 100)
     val deadzonePx = overlayState.sensiDeadzonePx.coerceIn(0f, 4f)
     val sensiEnabled = overlayState.sensiEnabled
-    val accelEnabled = overlayState.sensiAcceleration
     val touchArea = overlayState.touchAreaMode
 
     var liveVelocityNorm by remember { mutableFloatStateOf(0.5f) }
@@ -514,10 +509,10 @@ private fun SensitivityGraphicsEnginePanel(
     var mappedMarker by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
 
     val gainX = if (sensiEnabled) {
-        NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, liveVelocityNorm, midX, sensiX)
+        NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, liveVelocityNorm, midX, sensiX, accelEnabled)
     } else 1.0f
     val gainY = if (sensiEnabled) {
-        NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, liveVelocityNorm, midY, sensiY)
+        NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, liveVelocityNorm, midY, sensiY, accelEnabled)
     } else 1.0f
 
     val xColor = MaterialTheme.colorScheme.primary
@@ -537,58 +532,68 @@ private fun SensitivityGraphicsEnginePanel(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header & Engine activation status
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = "MOTOR GRÁFICO DE SENSIBILIDADE",
-                        style = NexoraMonoStyles.metricSmall,
-                        color = xColor,
-                        letterSpacing = 1.1.sp
-                    )
-                    Text(
-                        text = curveMode.label,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = if (sensiEnabled) {
-                            "Ativa apenas durante o jogo • Restaura ao sair"
-                        } else {
-                            "Desativada • Toque 1.00x padrão"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = sensiEnabled,
-                    onCheckedChange = viewModel::setSensiEnabled,
-                    modifier = Modifier.testTag("sensi_engine_enable_switch")
+            // Read-only Header & Engine status
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "MONITOR DA CURVA (SOMENTE LEITURA)",
+                    style = NexoraMonoStyles.metricSmall,
+                    color = xColor,
+                    letterSpacing = 1.1.sp
+                )
+                Text(
+                    text = "${curveMode.label} • ${touchArea.label}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "A sensibilidade (Ativar, Curva, Zona, Aceleração e X/Y) só pode ser alterada dentro do menu flutuante no jogo.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            // Curve algorithm selector pills
+            // Read-only configuration summary strip
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SensiCurveMode.entries.forEach { option ->
-                    FilterChip(
-                        selected = curveMode == option,
-                        onClick = { viewModel.updateSensitivityCurve(mode = option) },
-                        label = { Text(option.shortLabel) },
-                        modifier = Modifier.testTag("sensi_curve_mode_${option.name.lowercase()}")
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = graphBg,
+                    modifier = Modifier.border(1.dp, gridColor, RoundedCornerShape(10.dp))
+                ) {
+                    Text(
+                        text = if (sensiEnabled) "SENSI: ATIVA" else "SENSI: DESATIVADA",
+                        style = NexoraMonoStyles.metricSmall,
+                        color = if (sensiEnabled) xColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = graphBg,
+                    modifier = Modifier.border(1.dp, gridColor, RoundedCornerShape(10.dp))
+                ) {
+                    Text(
+                        text = String.format(Locale.US, "X %.2fx • Y %.2fx", sensiX, sensiY),
+                        style = NexoraMonoStyles.metricSmall,
+                        color = yColor,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = graphBg,
+                    modifier = Modifier.border(1.dp, gridColor, RoundedCornerShape(10.dp))
+                ) {
+                    Text(
+                        text = if (accelEnabled) "ACELERAÇÃO: ON" else "ACELERAÇÃO: OFF",
+                        style = NexoraMonoStyles.metricSmall,
+                        color = tertiaryColor,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
             }
@@ -601,7 +606,7 @@ private fun SensitivityGraphicsEnginePanel(
                     .clip(RoundedCornerShape(16.dp))
                     .background(graphBg)
                     .border(1.dp, xColor.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-                    .pointerInput(curveMode, sensiX, sensiY, midX, midY) {
+                    .pointerInput(curveMode, sensiX, sensiY, midX, midY, accelEnabled) {
                         awaitPointerEventScope {
                             while (true) {
                                 val event = awaitPointerEvent()
@@ -624,7 +629,6 @@ private fun SensitivityGraphicsEnginePanel(
                         return h - (norm * (h - 24f) + 12f)
                     }
 
-                    // Grid vertical & horizontal lines
                     for (step in 1..3) {
                         val x = w * (step / 4f)
                         drawLine(gridColor.copy(alpha = 0.45f), Offset(x, 0f), Offset(x, h), 1f)
@@ -640,7 +644,6 @@ private fun SensitivityGraphicsEnginePanel(
                         )
                     }
 
-                    // Shaded ribbons & curves for X and Y
                     val steps = 72
                     val yStrokePath = Path()
                     val yFillPath = Path()
@@ -650,8 +653,8 @@ private fun SensitivityGraphicsEnginePanel(
                     for (i in 0..steps) {
                         val u = i / steps.toFloat()
                         val px = u * w
-                        val gy = NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, u, midY, sensiY)
-                        val gx = NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, u, midX, sensiX)
+                        val gy = NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, u, midY, sensiY, accelEnabled)
+                        val gx = NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, u, midX, sensiX, accelEnabled)
                         val pyY = gainToY(gy)
                         val pyX = gainToY(gx)
                         if (i == 0) {
@@ -692,7 +695,6 @@ private fun SensitivityGraphicsEnginePanel(
                         style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
                     )
 
-                    // Vertical velocity cursor + live active nodes
                     val cursorX = liveVelocityNorm * w
                     drawLine(
                         color = tertiaryColor.copy(alpha = 0.6f),
@@ -701,11 +703,9 @@ private fun SensitivityGraphicsEnginePanel(
                         strokeWidth = 1.2.dp.toPx(),
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
                     )
-                    // Midpoint anchors at u = 0.5
                     drawCircle(yColor.copy(alpha = 0.35f), radius = 8.dp.toPx(), center = Offset(w * 0.5f, gainToY(midY)))
                     drawCircle(xColor.copy(alpha = 0.35f), radius = 8.dp.toPx(), center = Offset(w * 0.5f, gainToY(midX)))
 
-                    // Live readout circles
                     drawCircle(yColor, radius = 5.5.dp.toPx(), center = Offset(cursorX, gainToY(gainY)))
                     drawCircle(xColor, radius = 5.5.dp.toPx(), center = Offset(cursorX, gainToY(gainX)))
                 }
@@ -749,134 +749,9 @@ private fun SensitivityGraphicsEnginePanel(
                 )
             }
 
-            // Quick tactical presets & toggles
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = accelEnabled,
-                    onClick = { viewModel.setSensiAcceleration(!accelEnabled) },
-                    label = { Text(if (accelEnabled) "Aceleração ON" else "Aceleração OFF") },
-                    modifier = Modifier.testTag("sensi_curve_accel_chip")
-                )
-                OutlinedButton(
-                    onClick = { viewModel.applyCurvePreset("CAPA") },
-                    modifier = Modifier.testTag("sensi_preset_capa_button")
-                ) { Text("Subir Capa") }
-                OutlinedButton(
-                    onClick = { viewModel.applyCurvePreset("PRECISAO") },
-                    modifier = Modifier.testTag("sensi_preset_precisao_button")
-                ) { Text("Precisão") }
-                OutlinedButton(
-                    onClick = { viewModel.applyCurvePreset("EQUILIBRADO") },
-                    modifier = Modifier.testTag("sensi_preset_equilibrado_button")
-                ) { Text("Equilibrado") }
-            }
-
-            // Axis peak & midpoint shaping sliders (0.50x .. 5.00x)
-            Text(
-                text = String.format(Locale.US, "Pico X (arraste rápido) · %.2fx", sensiX),
-                style = MaterialTheme.typography.labelLarge,
-                color = xColor
-            )
-            Slider(
-                value = sensiX,
-                onValueChange = { viewModel.setSensiXY(it, sensiY) },
-                valueRange = 0.5f..5.0f,
-                modifier = Modifier.testTag("sensi_peak_x_slider")
-            )
-
-            Text(
-                text = String.format(Locale.US, "Ponto Médio X (50%% vel.) · %.2fx", midX),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Slider(
-                value = midX,
-                onValueChange = { viewModel.updateSensitivityCurve(midX = it) },
-                valueRange = 0.5f..5.0f,
-                modifier = Modifier.testTag("sensi_mid_x_slider")
-            )
-
-            Text(
-                text = String.format(Locale.US, "Pico Y (arraste vertical) · %.2fx", sensiY),
-                style = MaterialTheme.typography.labelLarge,
-                color = yColor
-            )
-            Slider(
-                value = sensiY,
-                onValueChange = { viewModel.setSensiXY(sensiX, it) },
-                valueRange = 0.5f..5.0f,
-                modifier = Modifier.testTag("sensi_peak_y_slider")
-            )
-
-            Text(
-                text = String.format(Locale.US, "Ponto Médio Y (50%% vel.) · %.2fx", midY),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Slider(
-                value = midY,
-                onValueChange = { viewModel.updateSensitivityCurve(midY = it) },
-                valueRange = 0.5f..5.0f,
-                modifier = Modifier.testTag("sensi_mid_y_slider")
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Suavização · $smoothing%",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Slider(
-                        value = smoothing.toFloat(),
-                        onValueChange = { viewModel.updateSensitivityCurve(smoothing = it.roundToInt()) },
-                        valueRange = 0f..100f,
-                        modifier = Modifier.testTag("sensi_smoothing_slider")
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = String.format(Locale.US, "Zona Morta · %.1f px", deadzonePx),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Slider(
-                        value = deadzonePx,
-                        onValueChange = { viewModel.updateSensitivityCurve(deadzonePx = it) },
-                        valueRange = 0f..4f,
-                        modifier = Modifier.testTag("sensi_deadzone_slider")
-                    )
-                }
-            }
-
-            // Touch Zone selector
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                TouchAreaMode.entries.forEach { area ->
-                    FilterChip(
-                        selected = touchArea == area,
-                        onClick = { viewModel.setTouchAreaMode(area) },
-                        label = { Text(area.label) },
-                        modifier = Modifier.testTag("sensi_zone_${area.name.lowercase()}")
-                    )
-                }
-            }
-
             // Live calibration touch pad measuring real velocity -> curve response
             Text(
-                text = "Área de Calibração Real: arraste abaixo para testar a curva aplicada no motor.",
+                text = "Área de Teste: arraste abaixo para testar a curva definida no menu flutuante.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -887,7 +762,7 @@ private fun SensitivityGraphicsEnginePanel(
                     .clip(RoundedCornerShape(16.dp))
                     .background(graphBg)
                     .border(1.dp, gridColor, RoundedCornerShape(16.dp))
-                    .pointerInput(curveMode, sensiX, sensiY, midX, midY, smoothing, deadzonePx, sensiEnabled) {
+                    .pointerInput(curveMode, sensiX, sensiY, midX, midY, smoothing, deadzonePx, sensiEnabled, accelEnabled) {
                         val previousPositions = mutableMapOf<Long, Pair<Offset, Long>>()
                         awaitPointerEventScope {
                             while (true) {
@@ -908,14 +783,14 @@ private fun SensitivityGraphicsEnginePanel(
                                             liveSpeedPxPerMs = if (liveSpeedPxPerMs <= 0.001f) rawSpeed else {
                                                 liveSpeedPxPerMs + speedAlpha * (rawSpeed - liveSpeedPxPerMs)
                                             }
-                                            val u = (liveSpeedPxPerMs / 2.6f).coerceIn(0f, 1f)
+                                            val u = (liveSpeedPxPerMs / 1.75f).coerceIn(0f, 1f)
                                             liveVelocityNorm = u
 
                                             val gx = if (sensiEnabled) {
-                                                NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, u, midX, sensiX)
+                                                NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, u, midX, sensiX, accelEnabled)
                                             } else 1.0f
                                             val gy = if (sensiEnabled) {
-                                                NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, u, midY, sensiY)
+                                                NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, u, midY, sensiY, accelEnabled)
                                             } else 1.0f
 
                                             val dzScale = if (sensiEnabled && deadzonePx > 0.05f && dist < deadzonePx) {
@@ -951,11 +826,9 @@ private fun SensitivityGraphicsEnginePanel(
                     drawLine(gridColor.copy(alpha = 0.55f), Offset(center.x, 0f), Offset(center.x, size.height))
                     drawLine(gridColor.copy(alpha = 0.55f), Offset(0f, center.y), Offset(size.width, center.y))
 
-                    // Raw reference ring
                     drawLine(gridColor, center, rawPt, strokeWidth = 1.2.dp.toPx())
                     drawCircle(gridColor, radius = 6.dp.toPx(), center = rawPt, style = Stroke(1.5.dp.toPx()))
 
-                    // Engine-mapped trajectory & reticle
                     drawLine(xColor.copy(alpha = 0.65f), center, mappedPt, strokeWidth = 2.2.dp.toPx())
                     drawCircle(yColor.copy(alpha = 0.22f), radius = 22.dp.toPx(), center = mappedPt)
                     drawCircle(xColor, radius = 7.dp.toPx(), center = mappedPt)
@@ -979,34 +852,20 @@ private fun SensitivityGraphicsEnginePanel(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            OutlinedButton(
+                onClick = {
+                    rawDelta = Offset.Zero
+                    mappedDelta = Offset.Zero
+                    liveSpeedPxPerMs = 0f
+                    rawMarker = Offset(0.5f, 0.5f)
+                    mappedMarker = Offset(0.5f, 0.5f)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("reset_calibration_canvas_button")
             ) {
-                OutlinedButton(
-                    onClick = {
-                        rawDelta = Offset.Zero
-                        mappedDelta = Offset.Zero
-                        liveSpeedPxPerMs = 0f
-                        rawMarker = Offset(0.5f, 0.5f)
-                        mappedMarker = Offset(0.5f, 0.5f)
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("reset_calibration_canvas_button")
-                ) {
-                    Text("Centralizar teste")
-                }
-                OutlinedButton(
-                    onClick = { viewModel.resetSensitivityEngine() },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("reset_sensi_engine_button")
-                ) {
-                    Text("Restaurar 1.00x")
-                }
+                Text("Centralizar teste")
             }
         }
     }

@@ -183,6 +183,28 @@ object NexoraTouchEngineApi {
         )
     }
 
+    fun deriveCoherentMidGain(
+        peakGain: Float,
+        mode: com.example.overlay.SensiCurveMode
+    ): Float {
+        val peak = peakGain.coerceIn(0.5f, 5.0f)
+        return when (mode) {
+            com.example.overlay.SensiCurveMode.LINEAR -> peak
+            com.example.overlay.SensiCurveMode.CATMULL_ROM -> {
+                if (peak >= 1.0f) (1.0f + (peak - 1.0f) * 0.72f).coerceIn(1.0f, peak)
+                else (1.0f - (1.0f - peak) * 0.72f).coerceIn(peak, 1.0f)
+            }
+            com.example.overlay.SensiCurveMode.EXPONENTIAL -> {
+                if (peak >= 1.0f) (1.0f + (peak - 1.0f) * 0.56f).coerceIn(1.0f, peak)
+                else (1.0f - (1.0f - peak) * 0.56f).coerceIn(peak, 1.0f)
+            }
+            com.example.overlay.SensiCurveMode.NEAREST -> {
+                if (peak >= 1.0f) (1.0f + (peak - 1.0f) * 0.68f).coerceIn(1.0f, peak)
+                else (1.0f - (1.0f - peak) * 0.68f).coerceIn(peak, 1.0f)
+            }
+        }
+    }
+
     /**
      * Evaluates an X or Y sensitivity multiplier along the active graphics curve [0.5x..5.0x]
      * from normalized swipe velocity uNorm in [0f..1f]. Mirrors nexora_touch_motor.cpp 1:1.
@@ -191,17 +213,36 @@ object NexoraTouchEngineApi {
         mode: com.example.overlay.SensiCurveMode,
         uNorm: Float,
         midGain: Float,
-        peakGain: Float
+        peakGain: Float,
+        accelerationEnabled: Boolean = true
     ): Float {
         val x = uNorm.coerceIn(0f, 1f)
-        val mid = midGain.coerceIn(0.5f, 5.0f)
         val peak = peakGain.coerceIn(0.5f, 5.0f)
-        val startGain = (mid * 0.62f + peak * 0.14f + 0.24f).coerceIn(0.5f, 5.0f)
+        if (!accelerationEnabled && mode == com.example.overlay.SensiCurveMode.LINEAR) {
+            return peak
+        }
+
+        val startFrac = if (mode == com.example.overlay.SensiCurveMode.LINEAR) 0.68f else 0.48f
+        val startGain: Float
+        val orderedMid: Float
+        if (peak >= 1.0f) {
+            startGain = (1.0f + (peak - 1.0f) * startFrac).coerceIn(1.0f, peak)
+            orderedMid = midGain.coerceIn(startGain, peak)
+        } else {
+            startGain = (1.0f - (1.0f - peak) * startFrac).coerceIn(peak, 1.0f)
+            orderedMid = midGain.coerceIn(peak, startGain)
+        }
+
+        if (mode == com.example.overlay.SensiCurveMode.LINEAR) {
+            return (startGain + (peak - startGain) * x).coerceIn(0.5f, 5.0f)
+        }
 
         val first = x <= 0.5f
         val t = if (first) x * 2f else (x - 0.5f) * 2f
-        val left = if (first) startGain else mid
-        val right = if (first) mid else peak
+        val left = if (first) startGain else orderedMid
+        val right = if (first) orderedMid else peak
+        val segMin = minOf(left, right)
+        val segMax = maxOf(left, right)
 
         val result = when (mode) {
             com.example.overlay.SensiCurveMode.LINEAR -> left + (right - left) * t
@@ -212,14 +253,15 @@ object NexoraTouchEngineApi {
                 left + (right - left) * eased
             }
             com.example.overlay.SensiCurveMode.CATMULL_ROM -> {
-                val m0 = if (first) (mid - startGain) * 0.85f else (peak - startGain) * 0.50f
-                val m1 = if (first) (peak - startGain) * 0.50f else (peak - mid) * 0.85f
+                val m0 = if (first) (orderedMid - startGain) * 0.85f else (peak - startGain) * 0.50f
+                val m1 = if (first) (peak - startGain) * 0.50f else (peak - orderedMid) * 0.85f
                 val t2 = t * t
                 val t3 = t2 * t
-                (2f * t3 - 3f * t2 + 1f) * left +
+                val hermite = (2f * t3 - 3f * t2 + 1f) * left +
                     (t3 - 2f * t2 + t) * m0 +
                     (-2f * t3 + 3f * t2) * right +
                     (t3 - t2) * m1
+                hermite.coerceIn(segMin, segMax)
             }
         }
         return result.coerceIn(0.5f, 5.0f)

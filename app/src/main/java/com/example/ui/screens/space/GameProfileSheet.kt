@@ -25,13 +25,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,14 +58,9 @@ fun GameProfileSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
-    val minSensi = 0.5f
-    val maxSensi = 5.0f
-
     var selectedMode by remember(profile) { mutableStateOf(profile.modeEnum) }
     var targetFps by remember(profile) { mutableIntStateOf(profile.targetFps) }
     var resScale by remember(profile) { mutableIntStateOf(profile.resolutionScale) }
-    var sensiX by remember(profile) { mutableFloatStateOf(Math.max(minSensi, Math.min(maxSensi, profile.sensiX))) }
-    var sensiY by remember(profile) { mutableFloatStateOf(Math.max(minSensi, Math.min(maxSensi, profile.sensiY))) }
     var aimStability by remember(profile) { mutableStateOf(profile.aimStability) }
     var focusMode by remember(profile) { mutableStateOf(profile.focusModeEnabled) }
     var audioPreset by remember(profile) { mutableStateOf(profile.audioPresetEnum) }
@@ -79,9 +73,6 @@ fun GameProfileSheet(
         performanceMode = selectedMode.name,
         targetFps = targetFps,
         resolutionScale = resScale,
-        touchSensitivity = ((sensiX + sensiY) / 2f),
-        sensiX = Math.max(minSensi, Math.min(maxSensi, sensiX)),
-        sensiY = Math.max(minSensi, Math.min(maxSensi, sensiY)),
         aimStability = aimStability,
         focusModeEnabled = focusMode,
         audioPreset = audioPreset.name
@@ -189,93 +180,18 @@ fun GameProfileSheet(
                 }
             }
 
-            // Sensi X & Sensi Y
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Sensibilidade (Sensi X / Y)",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Perfil salvo • aplicação experimental",
-                    style = NexoraMonoStyles.metricSmall,
-                    color = if (shizukuStatus.isReady) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary
+                    text = "Sensibilidade (Sensi X / Y): ajustada exclusivamente pelo menu flutuante dentro do jogo.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                 )
             }
-            Text(
-                text = "Os valores X/Y ficam salvos neste perfil. O Shizuku padrão não oferece, sozinho, amplificação global do toque dentro de todos os jogos; estes números não significam que o efeito foi aplicado.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    Triple("Padrão 1.0", 1.0f, 1.0f),
-                    Triple("Médio 2.0 / 2.5", 2.0f, 2.5f),
-                    Triple("Capa 3.0 / 4.0", 3.0f, 4.0f),
-                    Triple("Máx 5.0", 5.0f, 5.0f)
-                ).forEach { (label, px, py) ->
-                    val targetX = Math.max(minSensi, Math.min(maxSensi, px))
-                    val targetY = Math.max(minSensi, Math.min(maxSensi, py))
-                    FilterChip(
-                        selected = kotlin.math.abs(sensiX - targetX) < 0.05f && kotlin.math.abs(sensiY - targetY) < 0.05f,
-                        onClick = {
-                            sensiX = targetX
-                            sensiY = targetY
-                        },
-                        label = { Text(label) }
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Sensi X (Horizontal)",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = String.format("%.2fx", sensiX),
-                    style = NexoraMonoStyles.metricSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            Slider(
-                value = Math.max(minSensi, Math.min(maxSensi, sensiX)),
-                onValueChange = { sensiX = Math.max(minSensi, Math.min(maxSensi, it)) },
-                valueRange = minSensi..maxSensi,
-                modifier = Modifier.testTag("sensi_x_slider")
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Sensi Y (Vertical)",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = String.format("%.2fx", sensiY),
-                    style = NexoraMonoStyles.metricSmall,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-            }
-            Slider(
-                value = Math.max(minSensi, Math.min(maxSensi, sensiY)),
-                onValueChange = { sensiY = Math.max(minSensi, Math.min(maxSensi, it)) },
-                valueRange = minSensi..maxSensi,
-                modifier = Modifier.testTag("sensi_y_slider")
-            )
 
             // Switches
             Row(

@@ -973,8 +973,11 @@ class FloatingModMenuViewBuilder(
 
         val curveMini = NexoraSensiCurveMiniView(context, monoFont).apply {
             curveMode = draftSensiCurveMode
+            midGainX = com.example.engine.NexoraTouchEngineApi.deriveCoherentMidGain(draftSensiX, draftSensiCurveMode)
+            midGainY = com.example.engine.NexoraTouchEngineApi.deriveCoherentMidGain(draftSensiY, draftSensiCurveMode)
             peakGainX = draftSensiX
             peakGainY = draftSensiY
+            accelerationEnabled = draftSensiAccel
         }
         sensiCurveMiniView = curveMini
         leftCol.addView(curveMini, LinearLayout.LayoutParams(
@@ -1236,6 +1239,14 @@ class FloatingModMenuViewBuilder(
                 performHapticIfEnabled(this)
                 draftTouchAreaMode = TouchAreaMode.FOCUS_CIRCLE
                 updateDraftSensiUi()
+                onSaveSensiConfig(
+                    draftSensiEnabled,
+                    draftSensiAccel,
+                    draftTouchAreaMode,
+                    draftSensiX,
+                    draftSensiY,
+                    draftSensiCurveMode
+                )
                 onCloseScreen()
                 onOpenFocusAreaPanel()
             }
@@ -1311,10 +1322,11 @@ class FloatingModMenuViewBuilder(
 
         sensiCurveMiniView?.apply {
             curveMode = draftSensiCurveMode
-            midGainX = state.sensiCurveMidX
-            midGainY = state.sensiCurveMidY
+            midGainX = com.example.engine.NexoraTouchEngineApi.deriveCoherentMidGain(draftSensiX, draftSensiCurveMode)
+            midGainY = com.example.engine.NexoraTouchEngineApi.deriveCoherentMidGain(draftSensiY, draftSensiCurveMode)
             peakGainX = draftSensiX
             peakGainY = draftSensiY
+            accelerationEnabled = draftSensiAccel
             alpha = if (funcsEnabled) 1.0f else 0.40f
         }
         sensiCurveButtons.forEach { (mode, tv) ->

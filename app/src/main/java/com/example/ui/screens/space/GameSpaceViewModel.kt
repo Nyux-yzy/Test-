@@ -377,11 +377,8 @@ class GameSpaceViewModel(
     fun saveProfile(profile: GameProfile) {
         viewModelScope.launch {
             gameRepository.saveProfile(profile)
-            preferencesRepository.setSensiXY(profile.sensiX, profile.sensiY)
             FloatingOverlayBus.update {
                 it.copy(
-                    sensiX = profile.sensiX,
-                    sensiY = profile.sensiY,
                     performanceMode = profile.modeEnum.label,
                     focusModeEnabled = profile.focusModeEnabled
                 )
@@ -446,6 +443,12 @@ class GameSpaceViewModel(
                     sensiY = savedSensiY,
                     sensiEnabled = savedPrefs.sensiEnabled,
                     sensiAcceleration = savedPrefs.sensiAcceleration,
+                    sensiCurveMode = savedPrefs.sensiCurveMode,
+                    sensiCurveMidX = savedPrefs.sensiCurveMidX,
+                    sensiCurveMidY = savedPrefs.sensiCurveMidY,
+                    sensiCurveSmoothing = savedPrefs.sensiCurveSmoothing,
+                    sensiDeadzonePx = savedPrefs.sensiDeadzonePx,
+                    touchAreaMode = savedPrefs.touchAreaMode,
                     activeGamePackage = if (floatingStarted) it.activeGamePackage else profile.packageName,
                     activeGameName = if (floatingStarted) it.activeGameName else profile.appName,
                     reducedGraphicsScale = effectiveScale,
@@ -460,7 +463,7 @@ class GameSpaceViewModel(
             }
             _launchFeedback.value = run {
                 val shizukuSuffix = if (shizukuReady) " • Shizuku-Next ON" else ""
-                "Perfil ${profile.modeEnum.label} (${profile.targetFps} FPS • X:${String.format("%.2f", savedSensiX)} Y:${String.format("%.2f", savedSensiY)}$shizukuSuffix) aplicado."
+                "Perfil ${profile.modeEnum.label} (${profile.targetFps} FPS$shizukuSuffix) aplicado."
             }
         }
     }

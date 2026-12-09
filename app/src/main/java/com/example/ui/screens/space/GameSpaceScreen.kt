@@ -455,7 +455,7 @@ private fun GameProfileCard(
                     accent = MaterialTheme.colorScheme.primary
                 )
                 ProfileTagBadge(
-                    text = "X ${String.format("%.2f", profile.sensiX)} • Y ${String.format("%.2f", profile.sensiY)}",
+                    text = "${profile.resolutionScale}% Render",
                     accent = MaterialTheme.colorScheme.secondary
                 )
             }

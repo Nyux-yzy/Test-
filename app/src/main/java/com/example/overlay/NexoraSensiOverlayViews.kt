@@ -442,6 +442,11 @@ class NexoraSensiCurveMiniView(
             field = value.coerceIn(0.5f, 5.0f)
             invalidate()
         }
+    var accelerationEnabled: Boolean = true
+        set(value) {
+            field = value
+            invalidate()
+        }
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFF101322.toInt()
@@ -523,8 +528,8 @@ class NexoraSensiCurveMiniView(
         for (i in 0..samples) {
             val u = i / samples.toFloat()
             val px = padL + gw * u
-            val gx = com.example.engine.NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, u, midGainX, peakGainX)
-            val gy = com.example.engine.NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, u, midGainY, peakGainY)
+            val gx = com.example.engine.NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, u, midGainX, peakGainX, accelerationEnabled)
+            val gy = com.example.engine.NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, u, midGainY, peakGainY, accelerationEnabled)
             val yx = gainToY(gx)
             val yy = gainToY(gy)
             if (i == 0) {

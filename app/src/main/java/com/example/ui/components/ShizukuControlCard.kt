@@ -152,12 +152,12 @@ fun ShizukuControlCard(
                         )
                     }
                     Text(
-                        text = "Modo Shizuku-Next (Sensi 5x & Gráficos)",
+                        text = "Modo Shizuku-Next (Motor & Gráficos)",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Libera Sensi X/Y até 5.00x e Textura Leve preservando a sensibilidade — sem alterar DPI nem resolução da tela.",
+                        text = "Ativa o motor nativo e Textura Leve. A sensibilidade é configurada apenas dentro do menu flutuante.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -301,54 +301,25 @@ fun ShizukuControlCard(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            ShizukuBridge.resetReducedGraphics(pkg)
+                            FloatingOverlayBus.update {
+                                it.copy(reducedGraphicsScale = 1.0f)
+                            }
+                            prefs.setReducedGraphicsScale(1.0f)
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("reset_shizuku_button")
                 ) {
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                ShizukuBridge.applyHighSensitivity(
-                                    overlayState.sensiX,
-                                    overlayState.sensiY,
-                                    overlayState.touchBoostEnabled
-                                )
-                            }
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1.2f)
-                            .height(48.dp)
-                            .testTag("apply_shizuku_sensi_button")
-                    ) {
-                        Text("Aplicar Sensi X/Y")
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            scope.launch {
-                                ShizukuBridge.resetSensitivity()
-                                ShizukuBridge.resetReducedGraphics(pkg)
-                                FloatingOverlayBus.update {
-                                    it.copy(
-                                        sensiX = 1.0f,
-                                        sensiY = 1.0f,
-                                        reducedGraphicsScale = 1.0f
-                                    )
-                                }
-                                prefs.setSensiXY(1.0f, 1.0f)
-                                prefs.setReducedGraphicsScale(1.0f)
-                            }
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("reset_shizuku_button")
-                    ) {
-                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Restaurar")
-                    }
+                    Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Restaurar Gráficos")
                 }
 
                 OutlinedButton(

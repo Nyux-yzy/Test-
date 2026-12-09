@@ -292,13 +292,13 @@ fun NexoraHomeScreen(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = "MOTOR GRÁFICO DE SENSI",
+                                text = "SENSI NO FLUTUANTE",
                                 style = NexoraMonoStyles.metricSmall,
                                 color = MaterialTheme.colorScheme.secondary,
                                 letterSpacing = 1.0.sp
                             )
                             Text(
-                                text = "${overlayState.sensiCurveMode.label} • ${overlayState.touchAreaMode.label}",
+                                text = "${overlayState.sensiCurveMode.label} • Ajuste apenas no floating",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -322,7 +322,7 @@ fun NexoraHomeScreen(
                             )
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                contentDescription = "Abrir Motor Gráfico de Sensibilidade",
+                                contentDescription = "Ver Monitor de Sensibilidade",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -538,7 +538,7 @@ private fun LastPlayedHeroCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${profile.targetFps} FPS • Sensi X ${String.format("%.2f", profile.sensiX)} / Y ${String.format("%.2f", profile.sensiY)}",
+                    text = "${profile.targetFps} FPS • ${profile.modeEnum.label} • ${profile.resolutionScale}%",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

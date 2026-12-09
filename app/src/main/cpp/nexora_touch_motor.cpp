@@ -598,17 +598,7 @@ float compute_auto_hold_dy(
         return -(upPxPerSec * (safeDtMs / 1000.0f));
     }
 
-    // Stable Aim: holding inside Stable circle stabilizes tremor & generates controlled downward recoil counter (+Y)
-    if (slot.inStable && cfg.stableEnabled && cfg.stablePercent > 0) {
-        const int64_t delayGateMs = std::max<int64_t>(20LL, static_cast<int64_t>(cfg.stableDelayMs));
-        if (elapsedMs < delayGateMs) return 0.0f;
-        // Let intentional fast upward flick override downward hold
-        if (manualSpeedY < -0.35f) return 0.0f;
-
-        const float stableFrac = clampf_val(static_cast<float>(cfg.stablePercent) / 100.0f, 0.0f, 1.0f);
-        const float downPxPerSec = h * (0.06f + 0.34f * stableFrac);
-        return downPxPerSec * (safeDtMs / 1000.0f);
-    }
+    // Stabilization filters physical movement; a stationary finger adds no delta.
 
     return 0.0f;
 }

@@ -135,7 +135,7 @@ data class GraphicsConsoleConfig(
                 graphicsPreset = "ULTRA_BAIXO",
                 // Use GameManager downscaling at the game's render surface while keeping
                 // the phone's display resolution unchanged.
-                gameScalePct = 60,
+                gameScalePct = 30,
                 textureLodBias = 4.0f,
                 colorMode = "NATURAL",
                 colorSaturation = 1.0f,

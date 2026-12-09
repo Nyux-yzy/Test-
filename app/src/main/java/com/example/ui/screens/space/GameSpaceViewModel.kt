@@ -439,28 +439,8 @@ class GameSpaceViewModel(
             val floatingStarted = runCatching { startFloating() }.getOrDefault(false)
             gameRepository.recordLaunch(profile.packageName)
             if (shizukuReady && !floatingStarted) {
-                ShizukuBridge.applyTouchProfile(
-                    sensiX = savedSensiX,
-                    sensiY = savedSensiY,
-                    sensiEnabled = savedPrefs.sensiEnabled,
-                    acceleration = savedPrefs.sensiAcceleration,
-                    dragEnabled = savedPrefs.dragBoostEnabled,
-                    dragIntensity = savedPrefs.dragBoostIntensity,
-                    touchBoost = FloatingOverlayBus.state.value.touchBoostEnabled
-                )
-                if (gfx.refreshRateHz > 0) {
-                    ShizukuBridge.setRefreshRateHz(gfx.refreshRateHz)
-                }
-                if (gfx.systemAnimScale != "NORMAL") {
-                    val anim = if (gfx.systemAnimScale == "OFF") 0.0f else 0.5f
-                    ShizukuBridge.setSystemAnimationScale(anim)
-                }
-                if (gfx.fixedPerfMode) {
-                    ShizukuBridge.setFixedPerformanceMode(true)
-                }
-                if (gfx.batterySaver) {
-                    ShizukuBridge.setBatterySaverMode(true)
-                }
+                // No session owner can detect exit and restore device settings.
+                ShizukuBridge.stopNativeGraphicsMotor(true)
             }
             FloatingOverlayBus.update {
                 it.copy(

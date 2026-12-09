@@ -564,14 +564,20 @@ class NexoraFloatingService : Service() {
 
                 val fgPkg = (if (ShizukuBridge.status.value.isReady) ShizukuBridge.getForegroundPackage() else null)
                     ?: UsageAccessHelper.queryRecentForegroundPackage(applicationContext)
-                if (fgPkg.isNullOrBlank()) continue
+                if (fgPkg.isNullOrBlank()) {
+                    if (sessionGamePackage.isNotBlank() &&
+                        (sessionGameSeenInForeground || System.currentTimeMillis() - sessionLaunchTimestampMs > 4500L)) {
+                        exitSessionAndStopService()
+                    }
+                    continue
+                }
 
                 val isTransientDialog = fgPkg == "com.android.permissioncontroller" ||
                     fgPkg == "com.google.android.permissioncontroller" ||
                     fgPkg == "com.android.packageinstaller" ||
                     fgPkg.contains("inputmethod")
 
-                if (isTransientDialog) continue
+                if (isTransientDialog && !sessionGameSeenInForeground && System.currentTimeMillis() - sessionLaunchTimestampMs < 4500L) continue
 
                 if (sessionGamePackage.isNotBlank()) {
                     if (fgPkg == sessionGamePackage) {

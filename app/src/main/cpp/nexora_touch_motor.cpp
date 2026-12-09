@@ -651,18 +651,6 @@ float compute_auto_hold_dy(
         return -(upPxPerSec * (safeDtMs / 1000.0f));
     }
 
-    // Stable Aim: holding inside Stable circle stabilizes tremor & generates controlled downward recoil counter (+Y)
-    if (slot.inStable && cfg.stableEnabled && cfg.stablePercent > 0) {
-        const int64_t delayGateMs = std::max<int64_t>(20LL, static_cast<int64_t>(cfg.stableDelayMs));
-        if (elapsedMs < delayGateMs) return 0.0f;
-        // Let intentional fast upward flick override downward hold
-        if (manualSpeedY < -0.35f) return 0.0f;
-
-        const float stableFrac = clampf_val(static_cast<float>(cfg.stablePercent) / 100.0f, 0.0f, 1.0f);
-        const float downPxPerSec = h * (0.06f + 0.34f * stableFrac);
-        return downPxPerSec * (safeDtMs / 1000.0f);
-    }
-
     return 0.0f;
 }
 
@@ -673,7 +661,7 @@ void advance_auto_hold_slot(
     int64_t nowUs
 ) {
     if (!slot.active || !slot.hasSentOut) return;
-    if (!slot.inDrag && !slot.inStable) return;
+    if (!slot.inDrag) return;
 
     const float dtMs = clampf_val(static_cast<float>(nowUs - slot.lastTimeUs) / 1000.0f, 0.0f, 50.0f);
     slot.lastTimeUs = nowUs;
@@ -1008,7 +996,7 @@ void process_packet(
         if (!slots[i].active) continue;
         if (slots[i].touchedInPacket || slots[i].justStarted) {
             compute_slot_trajectory(slots[i], caps, cfgSnapshot, packetTimeUs);
-        } else if (slots[i].inDrag || slots[i].inStable) {
+        } else if (slots[i].inDrag) {
             advance_auto_hold_slot(slots[i], caps, cfgSnapshot, packetTimeUs);
         }
     }
@@ -1188,7 +1176,7 @@ void emit_auto_hold_tick(
 
     for (int s = 0; s < kMaxSlots; ++s) {
         if (!slots[s].active || !slots[s].hasSentOut) continue;
-        if (!slots[s].inDrag && !slots[s].inStable) continue;
+        if (!slots[s].inDrag) continue;
 
         advance_auto_hold_slot(slots[s], caps, cfgSnapshot, nowUs);
         if (!slots[s].pendingAutoEmit) continue;
@@ -1287,7 +1275,7 @@ void* touch_worker_main(void* arg) {
     while (g_running.load(std::memory_order_acquire)) {
         bool anyAutoHoldActive = false;
         for (int i = 0; i < kMaxSlots; ++i) {
-            if (slots[i].active && slots[i].hasSentOut && (slots[i].inDrag || slots[i].inStable)) {
+            if (slots[i].active && slots[i].hasSentOut && slots[i].inDrag) {
                 anyAutoHoldActive = true;
                 break;
             }

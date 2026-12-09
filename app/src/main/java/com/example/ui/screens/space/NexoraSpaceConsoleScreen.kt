@@ -297,7 +297,7 @@ fun NexoraSpaceConsoleScreen(
                             isCompact = isCompactPortrait,
                             isShortLandscape = isShortLandscape,
                             onSelectGame = { selectedPackage = it.packageName },
-                            onEditGame = viewModel::openProfileEditor,
+                            onEditGame = ::launchWithFloating,
                             onAddGame = viewModel::openAddAppSheet,
                             onOpenTexturaLeve = { onOpenTexturaLeve(selectedGame?.packageName.orEmpty()) },
                             onLaunchGame = {
@@ -354,19 +354,6 @@ fun NexoraSpaceConsoleScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(16.dp)
-        )
-    }
-
-    state.selectedProfileForEdit?.let { profile ->
-        GameProfileSheet(
-            profile = profile,
-            supportedRates = state.telemetry.supportedRefreshRatesHz,
-            onDismiss = viewModel::closeProfileEditor,
-            onSave = viewModel::saveProfile,
-            onLaunch = {
-                viewModel.saveProfile(it)
-                launchWithFloating(it)
-            }
         )
     }
 

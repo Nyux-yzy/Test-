@@ -67,7 +67,6 @@ import com.example.ui.components.WhiteCircleArrowButton
 import com.example.ui.components.NexoraHeroBlueSurface
 import com.example.ui.components.NexoraOrbEmblem
 import com.example.ui.screens.space.AddAppSheet
-import com.example.ui.screens.space.GameProfileSheet
 import com.example.ui.screens.space.GameSpaceViewModel
 import com.example.ui.theme.NexoraEmerald
 import com.example.ui.theme.NexoraMonoStyles
@@ -354,7 +353,7 @@ fun NexoraHomeScreen(
                 item(key = "last_played_${lastPlayedGame.packageName}") {
                     LastPlayedHeroCard(
                         profile = lastPlayedGame,
-                        onEdit = { viewModel.openProfileEditor(lastPlayedGame) },
+                        onEdit = { launchWithFloating(lastPlayedGame) },
                         onPlay = { launchWithFloating(lastPlayedGame) }
                     )
                 }
@@ -414,7 +413,7 @@ fun NexoraHomeScreen(
                 items(otherGames, key = { it.packageName }) { game ->
                     OtherLibraryGameRow(
                         profile = game,
-                        onClick = { viewModel.openProfileEditor(game) },
+                        onClick = { launchWithFloating(game) },
                         onLaunch = { launchWithFloating(game) }
                     )
                 }
@@ -426,19 +425,6 @@ fun NexoraHomeScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 96.dp, start = 16.dp, end = 16.dp)
-        )
-    }
-
-    state.selectedProfileForEdit?.let { profile ->
-        GameProfileSheet(
-            profile = profile,
-            supportedRates = state.telemetry.supportedRefreshRatesHz,
-            onDismiss = viewModel::closeProfileEditor,
-            onSave = viewModel::saveProfile,
-            onLaunch = {
-                viewModel.saveProfile(it)
-                launchWithFloating(it)
-            }
         )
     }
 

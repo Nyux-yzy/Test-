@@ -204,7 +204,7 @@ fun GameSpaceScreen(
                         autoFloatingEnabled = overlayState.autoGameSpaceMode,
                         isBoosting = state.isBoosting,
                         onSelectQuickMode = viewModel::quickSetMode,
-                        onEditProfile = viewModel::openProfileEditor,
+                        onEditProfile = ::launchWithFloating,
                         onLaunchGame = ::launchWithFloating,
                         onBoostNow = viewModel::runBoost
                     )
@@ -324,7 +324,7 @@ fun GameSpaceScreen(
                             pair.forEach { profile ->
                                 GameProfileCard(
                                     profile = profile,
-                                    onEditProfile = { viewModel.openProfileEditor(profile) },
+                                    onEditProfile = { launchWithFloating(profile) },
                                     onLaunch = { launchWithFloating(profile) },
                                     onUnpin = { viewModel.unpinGame(profile.packageName) },
                                     modifier = Modifier.weight(1f)
@@ -339,7 +339,7 @@ fun GameSpaceScreen(
                     items(state.pinnedGames, key = { it.packageName }) { profile ->
                         GameProfileCard(
                             profile = profile,
-                            onEditProfile = { viewModel.openProfileEditor(profile) },
+                            onEditProfile = { launchWithFloating(profile) },
                             onLaunch = { launchWithFloating(profile) },
                             onUnpin = { viewModel.unpinGame(profile.packageName) }
                         )
@@ -355,19 +355,6 @@ fun GameSpaceScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(16.dp)
-        )
-    }
-
-    state.selectedProfileForEdit?.let { profile ->
-        GameProfileSheet(
-            profile = profile,
-            supportedRates = state.telemetry.supportedRefreshRatesHz,
-            onDismiss = viewModel::closeProfileEditor,
-            onSave = viewModel::saveProfile,
-            onLaunch = {
-                viewModel.saveProfile(it)
-                launchWithFloating(it)
-            }
         )
     }
 

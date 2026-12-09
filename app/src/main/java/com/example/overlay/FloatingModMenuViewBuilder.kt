@@ -48,7 +48,6 @@ enum class BubbleDockEdge {
 }
 
 private enum class HudDrawerSection(val title: String) {
-    CATALOG("Catálogo de Recursos"),
     SENSI("Sensibilidade X / Y"),
     GRAFICOS("Gráficos Reduzidos (Shizuku)"),
     CROSSHAIR("Mira Tática na Tela"),
@@ -146,7 +145,6 @@ class FloatingModMenuViewBuilder(
     private lateinit var cpuBarView: NexoraSegmentedBarView
     private lateinit var brightnessSlider: NexoraSciFiSlider
     private lateinit var volumeSlider: NexoraSciFiSlider
-    private lateinit var catalogBarTv: TextView
 
     // Hex buttons
     private val hexButtons = mutableMapOf<NexoraHexIcon, NexoraHexButtonView>()
@@ -433,28 +431,6 @@ class FloatingModMenuViewBuilder(
             LinearLayout.LayoutParams.WRAP_CONTENT
         ))
 
-        // Bottom Expandable Drawer Handle ("CATÁLOGO DE RECURSOS")
-        catalogBarTv = TextView(context).apply {
-            text = "▾  CATÁLOGO DE RECURSOS"
-            gravity = Gravity.CENTER
-            maxLines = 1
-            setSingleLine(true)
-            setTextColor(COL_TEXT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
-            typeface = spaceFont ?: Typeface.DEFAULT_BOLD
-            setTypeface(typeface, Typeface.BOLD)
-            letterSpacing = 0.06f
-            setPadding(dp(10), dp(2), dp(10), dp(2))
-            background = roundedRect(COL_BG, COL_BORDER, radiusDp = 12, strokeDp = 1f)
-            setOnClickListener {
-                performHapticIfEnabled(this)
-                toggleDrawer(HudDrawerSection.CATALOG)
-            }
-        }
-        mainCol.addView(catalogBarTv, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(3) })
 
         // Expandable Sub-Drawer
         drawerContainer = buildSubDrawer(isLandscape)
@@ -778,7 +754,7 @@ class FloatingModMenuViewBuilder(
             setPadding(0, 0, 0, if (isLandscape) dp(4) else dp(6))
         }
         drawerTitleTv = TextView(context).apply {
-            text = "Catálogo de Recursos"
+            text = ""
             setTextColor(COL_VIOLET_GLOW)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isLandscape) 11f else 13.5f)
             typeface = spaceFont ?: Typeface.DEFAULT_BOLD
@@ -812,7 +788,6 @@ class FloatingModMenuViewBuilder(
         }
         val holder = FrameLayout(context)
 
-        val catalogSec = buildCatalogSection(isLandscape)
         val sensiSec = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(TextView(context).apply {
@@ -837,7 +812,6 @@ class FloatingModMenuViewBuilder(
         val audioSec = buildAudioSection()
 
         mapOf(
-            HudDrawerSection.CATALOG to catalogSec,
             HudDrawerSection.SENSI to sensiSec,
             HudDrawerSection.GRAFICOS to graficosSec,
             HudDrawerSection.CROSSHAIR to crosshairSec,
@@ -856,73 +830,6 @@ class FloatingModMenuViewBuilder(
             LinearLayout.LayoutParams.WRAP_CONTENT
         ))
         return box
-    }
-
-    private fun buildCatalogSection(isLandscape: Boolean): LinearLayout {
-        val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        if (!isLandscape) {
-            col.addView(TextView(context).apply {
-                text = "Atalhos para as ferramentas do overlay"
-                setTextColor(COL_TEXT_DIM)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-                typeface = bodyFont ?: Typeface.DEFAULT
-                setPadding(0, 0, 0, dp(6))
-            })
-        }
-
-        val actions = listOf(
-            "🎚  Sensibilidade" to { showSensiScreen() },
-            "🎯  Drag Aim" to { onOpenDragAdjustPanel() },
-            "🛡  Stable Aim" to { onOpenStableAimPanel() },
-            "🧩  Macros" to { onOpenMacroPanel() },
-            "🖼  Gráficos" to { toggleDrawer(HudDrawerSection.GRAFICOS) },
-            "✦  Mira" to { toggleDrawer(HudDrawerSection.CROSSHAIR) },
-            "📶  Rede / Ping" to { toggleDrawer(HudDrawerSection.MONITOR) },
-            "🔊  Áudio" to { onOpenAudioPanel() },
-            "⚙  Ajustes do overlay" to { onOpenOverlayAjustesPanel() },
-            "⚡  Desempenho" to { toggleDrawer(HudDrawerSection.AJUSTES) },
-            "🏠  Voltar ao Nexora" to { onOpenAppRequested() }
-        )
-
-        val columns = if (isLandscape) 3 else 2
-        actions.chunked(columns).forEachIndexed { rowIndex, rowActions ->
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                if (rowIndex < (actions.size + columns - 1) / columns - 1) {
-                    setPadding(0, 0, 0, dp(if (isLandscape) 4 else 5))
-                }
-            }
-            rowActions.forEachIndexed { index, (label, action) ->
-                val tile = TextView(context).apply {
-                    text = label
-                    gravity = Gravity.CENTER
-                    maxLines = 1
-                    setSingleLine(true)
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    setTextColor(COL_TEXT)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isLandscape) 9.6f else 10.5f)
-                    typeface = bodyFont ?: Typeface.DEFAULT_BOLD
-                    setTypeface(typeface, Typeface.BOLD)
-                    setPadding(dp(5), dp(if (isLandscape) 7 else 9), dp(5), dp(if (isLandscape) 7 else 9))
-                    background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 10, strokeDp = 1f)
-                    setOnClickListener {
-                        performHapticIfEnabled(this)
-                        action()
-                    }
-                }
-                row.addView(tile, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (index < rowActions.lastIndex) marginEnd = dp(if (isLandscape) 4 else 5)
-                })
-            }
-            if (rowActions.size < columns) {
-                repeat(columns - rowActions.size) {
-                    row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-                    if (it < columns - rowActions.size - 1) row.addView(View(context), LinearLayout.LayoutParams(dp(5), 1))
-                }
-            }
-            col.addView(row)
-        }
-        return col
     }
 
     private fun buildSensiSection(
@@ -1826,18 +1733,12 @@ class FloatingModMenuViewBuilder(
         activeDrawer = next
         if (next == null) {
             drawerContainer.visibility = View.GONE
-            if (::catalogBarTv.isInitialized) {
-                catalogBarTv.text = "▾  CATÁLOGO DE RECURSOS"
-            }
         } else {
             drawerTitleTv.text = next.title
             drawerSections.forEach { (sec, view) ->
                 view.visibility = if (sec == next) View.VISIBLE else View.GONE
             }
             drawerContainer.visibility = View.VISIBLE
-            if (::catalogBarTv.isInitialized) {
-                catalogBarTv.text = "▴  CATÁLOGO DE RECURSOS"
-            }
         }
         refreshHexActiveStates(FloatingOverlayBus.state.value)
     }

@@ -103,7 +103,6 @@ private enum class ConsoleRailTab(val icon: ImageVector, val label: String) {
     GAMES(Icons.Rounded.SportsEsports, "Jogos"),
     PERFORMANCE(Icons.Rounded.Speed, "Desempenho"),
     BATTERY(Icons.Rounded.BatteryChargingFull, "Bateria"),
-    GRAPHICS(Icons.Rounded.Tune, "Gráficos")
 }
 
 private val CONSOLE_CYAN = Color(0xFF5EEAD4)
@@ -283,9 +282,6 @@ fun NexoraSpaceConsoleScreen(
                     clockText = clockText,
                     shizukuReady = shizukuStatus.isReady,
                     isCompact = isCompactPortrait,
-                    onResetGraphics = {
-                        viewModel.resetGraphicsConfig(selectedGame?.packageName.orEmpty())
-                    },
                     onOpenAdd = viewModel::openAddAppSheet
                 )
 
@@ -331,20 +327,6 @@ fun NexoraSpaceConsoleScreen(
                         )
                     }
 
-                    ConsoleRailTab.GRAPHICS -> {
-                        GraficosConsoleTab(
-                            telemetry = state.telemetry,
-                            config = state.graphicsConfig,
-                            nativeGpuHardware = state.nativeGpuHardware,
-                            onApplyPreset = { presetKey ->
-                                viewModel.applyGraphicsPreset(presetKey, selectedGame?.packageName.orEmpty())
-                            },
-                            onUpdateConfig = { next ->
-                                viewModel.updateGraphicsConfig(next, selectedGame?.packageName.orEmpty())
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
                 }
             }
         }
@@ -378,7 +360,6 @@ private fun ConsoleHeaderBar(
     clockText: String,
     shizukuReady: Boolean,
     isCompact: Boolean,
-    onResetGraphics: () -> Unit,
     onOpenAdd: () -> Unit
 ) {
     Row(
@@ -391,7 +372,6 @@ private fun ConsoleHeaderBar(
                 ConsoleRailTab.GAMES -> "Escolher jogo"
                 ConsoleRailTab.PERFORMANCE -> "Desempenho"
                 ConsoleRailTab.BATTERY -> "Bateria"
-                ConsoleRailTab.GRAPHICS -> "Gráficos"
             },
             style = if (isCompact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
@@ -454,41 +434,6 @@ private fun ConsoleHeaderBar(
                             color = statusCol,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
-                    }
-                }
-                ConsoleRailTab.GRAPHICS -> {
-                    if (selectedGame != null) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = CONSOLE_PANEL,
-                            modifier = Modifier.border(1.dp, CONSOLE_BORDER, RoundedCornerShape(18.dp))
-                        ) {
-                            Text(
-                                text = "${selectedGame.appName} · Ajustes por jogo",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFFB6C2D2),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                    Surface(
-                        onClick = onResetGraphics,
-                        shape = RoundedCornerShape(18.dp),
-                        color = CONSOLE_PANEL,
-                        modifier = Modifier
-                            .border(1.dp, CONSOLE_BORDER, RoundedCornerShape(18.dp))
-                            .testTag("console_reset_graphics_btn")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Icon(Icons.Rounded.RestartAlt, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                            Text("Restaurar padrão", style = MaterialTheme.typography.labelMedium, color = Color.White)
-                        }
                     }
                 }
             }
@@ -1149,362 +1094,6 @@ private fun RollingTempChart(
             if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         drawPath(path = path, color = CONSOLE_AMBER, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun GraficosConsoleTab(
-    telemetry: DeviceTelemetry,
-    config: GraphicsConsoleConfig,
-    nativeGpuHardware: String,
-    onApplyPreset: (String) -> Unit,
-    onUpdateConfig: (GraphicsConsoleConfig) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val rates = telemetry.supportedRefreshRatesHz.ifEmpty { listOf(60, 90, 120) }
-    val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
-    val gpuSummary = remember(nativeGpuHardware) {
-        parseNativeGpuHardwareSummary(nativeGpuHardware)
-    }
-    var showAdvanced by remember { mutableStateOf(false) }
-
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // Left Card: GRÁFICOS
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = CONSOLE_PANEL,
-            modifier = Modifier
-                .weight(if (showAdvanced) 1.1f else 1f)
-                .fillMaxHeight()
-                .border(1.dp, CONSOLE_BORDER, RoundedCornerShape(18.dp))
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("GRÁFICOS", style = NexoraMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
-
-                Text("Escolha o visual", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                Text(
-                    "O Nexora aplica escala e textura automaticamente.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF8C9BB0)
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(
-                        "EQUILIBRADO" to "Padrão",
-                        "BAIXO" to "Leve",
-                        "ULTRA_BAIXO" to "Massinha"
-                    ).forEach { (presetKey, label) ->
-                        ConsolePillOption(
-                            label = label,
-                            selected = config.graphicsPreset == presetKey,
-                            onClick = { onApplyPreset(presetKey) },
-                            modifier = Modifier.testTag("console_gfx_preset_${presetKey.lowercase()}")
-                        )
-                    }
-                }
-                OutlinedButton(
-                    onClick = { showAdvanced = !showAdvanced },
-                    modifier = Modifier.fillMaxWidth().testTag("console_gfx_advanced_toggle")
-                ) {
-                    Text(if (showAdvanced) "Ocultar ajustes avançados" else "Mais ajustes")
-                }
-
-                if (showAdvanced) {
-                HorizontalDivider(color = CONSOLE_BORDER)
-
-                Text("Taxa de atualização", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    (listOf(0) + rates).forEach { hz ->
-                        val active = config.refreshRateHz == hz
-                        ConsolePillOption(
-                            label = if (hz == 0) "Padrão" else "$hz",
-                            selected = active,
-                            onClick = { onUpdateConfig(config.copy(refreshRateHz = hz)) }
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Saturação de cor", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                    Text(String.format("%.1fx", config.colorSaturation), style = NexoraMonoStyles.metricSmall, color = CONSOLE_CYAN)
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(10.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color(0xFF475569), CONSOLE_CYAN, CONSOLE_GREEN, Color(0xFFFBBF24), Color(0xFFF43F5E))
-                            )
-                        )
-                )
-                Slider(
-                    value = config.colorSaturation,
-                    onValueChange = { onUpdateConfig(config.copy(colorSaturation = (it * 10f).roundToInt() / 10f)) },
-                    valueRange = 0.8f..2.0f,
-                    colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = CONSOLE_CYAN)
-                )
-
-                Text("Modo de cor", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("NATURAL" to "Natural", "VIVID" to "Vívido", "HIGH_CONTRAST" to "Alto contraste").forEach { (key, label) ->
-                        ConsolePillOption(
-                            label = label,
-                            selected = config.colorMode == key,
-                            onClick = { onUpdateConfig(config.copy(colorMode = key)) }
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Resolução do jogo (Android 12+)", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                    Text("${config.gameScalePct}%", style = NexoraMonoStyles.metricSmall, color = CONSOLE_CYAN)
-                }
-                Slider(
-                    value = config.gameScalePct.toFloat().coerceIn(30f, 100f),
-                    onValueChange = { raw ->
-                        val stepped = ((raw / 5f).roundToInt() * 5).coerceIn(30, 100)
-                        onUpdateConfig(config.copy(gameScalePct = stepped))
-                    },
-                    valueRange = 30f..100f,
-                    modifier = Modifier.testTag("console_gfx_scale_slider")
-                )
-
-                Text("Textura / LOD Bias", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(
-                        4.0f to "+4.0 Massinha",
-                        2.0f to "+2.0 Baixo",
-                        0.0f to "0.0 Padrão",
-                        -1.0f to "-1.0 Nítido",
-                        -2.0f to "-2.0 Ultra"
-                    ).forEach { (lodVal, label) ->
-                        ConsolePillOption(
-                            label = label,
-                            selected = abs(config.textureLodBias - lodVal) < 0.25f,
-                            onClick = { onUpdateConfig(config.copy(textureLodBias = lodVal)) },
-                            modifier = Modifier.testTag("console_gfx_lod_${lodVal.toInt()}")
-                        )
-                    }
-                }
-
-                Text("Limite de FPS", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(30 to "30", 60 to "60", 90 to "90", 120 to "120", 0 to "Máx").forEach { (fps, label) ->
-                        ConsolePillOption(
-                            label = label,
-                            selected = config.fpsLimit == fps,
-                            onClick = { onUpdateConfig(config.copy(fpsLimit = fps)) }
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Anti-aliasing 4x MSAA", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                        Text("Bordas mais suaves em 3D (usa mais GPU)", style = MaterialTheme.typography.bodySmall, color = Color(0xFF8C9BB0))
-                    }
-                    Switch(
-                        checked = config.msaa4x,
-                        onCheckedChange = { onUpdateConfig(config.copy(msaa4x = it)) },
-                        modifier = Modifier.testTag("console_gfx_msaa_switch")
-                    )
-                }
-                }
-            }
-        }
-
-        if (showAdvanced) {
-        // Right Card: DESEMPENHO & DRIVER GPU
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = CONSOLE_PANEL,
-            modifier = Modifier
-                .weight(0.9f)
-                .fillMaxHeight()
-                .border(1.dp, CONSOLE_BORDER, RoundedCornerShape(18.dp))
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Text("DESEMPENHO & GPU", style = NexoraMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
-
-                Text("Modo de jogo", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("STANDARD" to "Padrão", "PERFORMANCE" to "Desempenho", "BATTERY" to "Economia").forEach { (key, label) ->
-                        ConsolePillOption(
-                            label = label,
-                            selected = config.gameMode == key,
-                            onClick = { onUpdateConfig(config.copy(gameMode = key)) }
-                        )
-                    }
-                }
-
-                HorizontalDivider(color = CONSOLE_BORDER)
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Desativar VSync (Menor Input Lag)", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                        Text("Libera quadros e reduz atraso entre toque e tela", style = MaterialTheme.typography.bodySmall, color = Color(0xFF8C9BB0))
-                    }
-                    Switch(
-                        checked = config.disableVsync,
-                        onCheckedChange = { onUpdateConfig(config.copy(disableVsync = it)) },
-                        modifier = Modifier.testTag("console_gfx_vsync_switch")
-                    )
-                }
-
-                HorizontalDivider(color = CONSOLE_BORDER)
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Modo de desempenho fixo", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                        Text("Trava o clock para manter FPS estável", style = MaterialTheme.typography.bodySmall, color = Color(0xFF8C9BB0))
-                    }
-                    Switch(
-                        checked = config.fixedPerfMode,
-                        onCheckedChange = { onUpdateConfig(config.copy(fixedPerfMode = it)) }
-                    )
-                }
-
-                HorizontalDivider(color = CONSOLE_BORDER)
-
-                Text("Animação do sistema", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("NORMAL" to "Normal", "FAST" to "Rápida", "OFF" to "Desligada").forEach { (key, label) ->
-                        ConsolePillOption(
-                            label = label,
-                            selected = config.systemAnimScale == key,
-                            onClick = { onUpdateConfig(config.copy(systemAnimScale = key)) }
-                        )
-                    }
-                }
-
-                HorizontalDivider(color = CONSOLE_BORDER)
-
-                // Motor Gráfico Nativo (C++) Status Card
-                val engineActive = shizukuStatus.isReady && shizukuStatus.isGraphicsMotorActive
-                val accentColor = when {
-                    !shizukuStatus.isReady -> CONSOLE_AMBER
-                    engineActive -> CONSOLE_GREEN
-                    else -> CONSOLE_CYAN
-                }
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = accentColor.copy(alpha = 0.08f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                        .testTag("console_native_gfx_motor_card")
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "MOTOR GRÁFICO NATIVO (C++)",
-                                style = NexoraMonoStyles.metricSmall,
-                                color = accentColor
-                            )
-                            Text(
-                                text = when {
-                                    !shizukuStatus.isReady -> "SHIZUKU OFF"
-                                    engineActive -> "ATIVO"
-                                    else -> "ESPERA"
-                                },
-                                style = NexoraMonoStyles.metricSmall,
-                                color = accentColor
-                            )
-                        }
-                        if (gpuSummary.isNotBlank()) {
-                            Text(
-                                text = gpuSummary,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Text(
-                            text = if (shizukuStatus.isReady) shizukuStatus.nativeGraphicsMotorStatus
-                            else "Autorize o Shizuku-Next para travar driver GPU e pipeline Vulkan/EGL.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF9FB0C4),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Spacer(Modifier.weight(1f))
-
-                Text(
-                    text = "Todos os ajustes voltam ao normal quando você sai do jogo.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF8C9BB0)
-                )
-            }
-        }
-        }
-    }
-}
-
-private fun parseNativeGpuHardwareSummary(raw: String): String {
-    if (raw.isBlank()) return ""
-    val parts = raw.split("|").mapNotNull { entry ->
-        val idx = entry.indexOf(':')
-        if (idx > 0) entry.substring(0, idx) to entry.substring(idx + 1) else null
-    }.toMap()
-    val gpu = parts["GPU"]?.takeIf { it.isNotBlank() && it != "Indisponível" } ?: return ""
-    val vk = parts["VK"]?.takeIf { it != "0.0" && it.isNotBlank() }
-    val clk = parts["CLK"]?.toIntOrNull()?.takeIf { it > 0 }
-    return buildString {
-        append(gpu)
-        if (vk != null) append(" · Vulkan ").append(vk)
-        if (clk != null) append(" · ").append(clk).append(" MHz")
     }
 }
 

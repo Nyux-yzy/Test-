@@ -400,11 +400,9 @@ class GameSpaceViewModel(
             val gfx = savedPrefs.graphicsConsoleConfig
             val tex = savedPrefs.texturaLeveConfig
             val effectiveScale = when {
-                gfx.graphicsPreset == "ULTRA_BAIXO" -> gfx.gameScalePct / 100f
                 modoLeveOn -> levePct / 100f
-                gfx.gameScalePct < 100 -> gfx.gameScalePct / 100f
-                savedPrefs.reducedGraphicsScale < 0.99f -> savedPrefs.reducedGraphicsScale
-                else -> profile.resolutionScale / 100f
+                tex.enabled -> tex.detailLevel.scalePct / 100f
+                else -> 1.0f
             }
             val shizukuReady = ShizukuBridge.status.value.isReady
             if (shizukuReady) {
@@ -428,7 +426,7 @@ class GameSpaceViewModel(
                     crispPixels = tex.crispPixels,
                     steppedDistance = tex.steppedDistance,
                     forceGpu = tex.forceGpuDriver,
-                    preserveSensiAndHud = tex.preserveSensiAndHud && !modoLeveOn && gfx.gameScalePct >= 100
+                    preserveSensiAndHud = tex.preserveSensiAndHud && effectiveScale >= 1f
                 )
             }
             if (!appsScanner.launchPackage(profile.packageName)) {

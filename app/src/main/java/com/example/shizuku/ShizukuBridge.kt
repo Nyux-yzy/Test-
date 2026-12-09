@@ -814,6 +814,6 @@ object ShizukuBridge {
     suspend fun inspectNativeGpuHardware(): String = withContext(Dispatchers.IO) {
         val service = privilegedService
         val remote = if (service != null) runCatching { service.inspectNativeGpuHardware() }.getOrNull() else null
-        remote ?: NexoraGraphicsMotorBridge.inspectGpuHardware()
+        remote ?: "GPU:Indisponível"
     }
 }

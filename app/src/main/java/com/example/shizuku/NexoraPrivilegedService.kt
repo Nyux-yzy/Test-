@@ -32,7 +32,6 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
 
     override fun destroy() {
         runCatching { NexoraTouchMotorBridge.stopMotor() }
-        runCatching { NexoraGraphicsMotorBridge.stopGraphicsMotor(true) }
         stopRecordingInternal()
         exitProcess(0)
     }
@@ -403,54 +402,17 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         packageName: String?,
         downscaleFactor: Float,
         performanceMode: Boolean
-    ): String {
-        val safeScale = downscaleFactor.coerceIn(0.30f, 1.0f)
-        val pkg = resolveTargetPackage(packageName)
-            ?: return "Abra um jogo ou selecione-o no Espaço (resolução da tela intacta)."
-
-        val modeArg = if (performanceMode) "performance" else "standard"
-        val modeCode = if (performanceMode) 2 else 1
-        val scaleArg = if (safeScale >= 0.99f) "disable" else String.format(Locale.US, "%.2f", safeScale)
-
-        val modeRes = execCommand(listOf("cmd", "game", "mode", modeArg, pkg))
-        val downRes = execCommand(listOf("cmd", "game", "downscale", scaleArg, pkg))
-
-        if (safeScale >= 0.99f) {
-            execCommand(listOf("cmd", "device_config", "delete", "game_overlay", pkg))
-        } else {
-            execCommand(
-                listOf(
-                    "cmd",
-                    "device_config",
-                    "put",
-                    "game_overlay",
-                    pkg,
-                    "mode=$modeCode,downscaleFactor=$scaleArg,useAngle=true,fps=120,loadingBoost=5000"
-                )
-            )
-            applyUnifiedTouchCalibration(downscaleCompensation = 2)
-        }
-
-        val pct = (safeScale * 100f).roundToInt()
-        val label = if (safeScale >= 0.99f) "100% Nativo" else "${pct}% Leve"
-        return "Gráfico $label em $pkg ($modeRes / $downRes)"
-    }
+    ): String = "DESATIVADO: gráficos padrão"
 
     override fun resetReducedGraphics(packageName: String?): String {
         val pkg = resolveTargetPackage(packageName)
             ?: return "Nenhum jogo ativo selecionado (tela global não foi alterada)."
-        val nativeStop = NexoraGraphicsMotorBridge.stopGraphicsMotor(restoreSystem = true)
         val r1 = execCommand(listOf("cmd", "game", "downscale", "disable", pkg))
         val r2 = execCommand(listOf("cmd", "game", "mode", "standard", pkg))
-        return "Motor Gráfico restaurado em $pkg ($nativeStop / $r1 / $r2)"
+        return "Motor Gráfico restaurado em $pkg ($r1 / $r2)"
     }
 
-    override fun getGameGraphicsStatus(packageName: String?): String {
-        val pkg = resolveTargetPackage(packageName) ?: return "Nenhum jogo ativo"
-        val nativeSt = NexoraGraphicsMotorBridge.getStatus()
-        val overlaySt = execCommand(listOf("cmd", "device_config", "get", "game_overlay", pkg))
-        return "$nativeSt | $overlaySt"
-    }
+    override fun getGameGraphicsStatus(packageName: String?): String = "DESATIVADO: gráficos padrão"
 
     override fun getForegroundPackage(): String {
         return detectRawForegroundPackage().orEmpty()
@@ -467,84 +429,14 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         touchBoost: Boolean,
         preserveSensiAndHud: Boolean,
         forceGpu: Boolean
-    ): String {
-        val requestedScale = downscaleFactor.coerceIn(0.30f, 1.0f)
-        val pkg = resolveTargetPackage(packageName)
-            ?: return "Selecione um jogo no Espaço ou abra o jogo antes de aplicar."
-
-        if (requestedScale >= 0.99f && !forceGpu) {
-            NexoraGraphicsMotorBridge.stopGraphicsMotor(restoreSystem = true)
-            execCommand(listOf("cmd", "game", "downscale", "disable", pkg))
-            execCommand(listOf("cmd", "device_config", "delete", "game_overlay", pkg))
-            return "Escala gráfica original solicitada em $pkg. Sensibilidade X/Y do perfil preservada."
-        }
-
-        val effectiveScale = if (preserveSensiAndHud) 1.0f else requestedScale
-        val lodBias = when {
-            requestedScale <= 0.45f -> 4.0f
-            requestedScale <= 0.60f -> 3.0f
-            requestedScale <= 0.75f -> 2.0f
-            requestedScale <= 0.88f -> 1.0f
-            else -> 0.5f
-        }
-        val nativeRes = NexoraGraphicsMotorBridge.applyOrUpdateGraphicsMotor(
-            packageName = pkg,
-            presetKey = if (requestedScale <= 0.50f) "ULTRA_BAIXO" else if (requestedScale <= 0.75f) "BAIXO" else "CUSTOM",
-            fpsLimit = 120,
-            downscaleFactor = effectiveScale,
-            gameModeCode = if (performanceMode) 2 else 1,
-            msaa4x = false,
-            colorSaturation = 1.0f,
-            colorMode = "NATURAL",
-            textureLodBias = lodBias,
-            driverMode = if (forceGpu) "ANGLE_VULKAN" else "DEFAULT",
-            disableVsync = forceGpu,
-            crispPixels = crispPixels,
-            steppedDistance = steppedDistance,
-            forceGpu = forceGpu,
-            preserveSensiAndHud = preserveSensiAndHud
-        )
-        val crispTag = if (crispPixels) "Pixels Nítidos" else "Suave"
-        val stepTag = if (steppedDistance) " • Degraus" else ""
-        return "Motor Gráfico ($crispTag$stepTag) em $pkg -> $nativeRes"
-    }
+    ): String = "DESATIVADO: gráficos padrão"
 
     override fun forceGpuGraphics(
         packageName: String?,
         lodScale: Float,
         forceAngleVulkan: Boolean,
         performanceMode: Boolean
-    ): String {
-        val pkg = resolveTargetPackage(packageName)
-            ?: return "Selecione um jogo no Espaço ou abra o jogo para forçar a GPU."
-
-        val safeScale = lodScale.coerceIn(0.30f, 1.0f)
-        val lodBias = when {
-            safeScale <= 0.45f -> 4.0f
-            safeScale <= 0.60f -> 3.0f
-            safeScale <= 0.75f -> 2.0f
-            safeScale <= 0.88f -> 1.0f
-            else -> 0.5f
-        }
-        val nativeRes = NexoraGraphicsMotorBridge.applyOrUpdateGraphicsMotor(
-            packageName = pkg,
-            presetKey = "GPU_FORCE",
-            fpsLimit = 120,
-            downscaleFactor = safeScale,
-            gameModeCode = if (performanceMode) 2 else 1,
-            msaa4x = false,
-            colorSaturation = 1.0f,
-            colorMode = "NATURAL",
-            textureLodBias = lodBias,
-            driverMode = if (forceAngleVulkan) "ANGLE_VULKAN" else "GAME_DRIVER",
-            disableVsync = true,
-            crispPixels = true,
-            steppedDistance = false,
-            forceGpu = true,
-            preserveSensiAndHud = false
-        )
-        return "Motor Gráfico GPU (${if (forceAngleVulkan) "ANGLE/Vulkan" else "Game Driver"}) em $pkg -> $nativeRes"
-    }
+    ): String = "DESATIVADO: gráficos padrão"
 
     
 
@@ -857,28 +749,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         textureLodBias: Float,
         driverMode: String?,
         disableVsync: Boolean
-    ): String {
-        val pkg = resolveTargetPackage(packageName) ?: return "Selecione um jogo"
-        val normalizedDriver = (driverMode ?: "DEFAULT").uppercase(Locale.US)
-        val nativeRes = NexoraGraphicsMotorBridge.applyOrUpdateGraphicsMotor(
-            packageName = pkg,
-            presetKey = "PROFILE",
-            fpsLimit = fpsLimit,
-            downscaleFactor = downscaleFactor.coerceIn(0.30f, 1.0f),
-            gameModeCode = gameModeCode,
-            msaa4x = msaa4x,
-            colorSaturation = colorSaturation,
-            colorMode = colorMode ?: "NATURAL",
-            textureLodBias = textureLodBias.coerceIn(-2.0f, 4.0f),
-            driverMode = normalizedDriver,
-            disableVsync = disableVsync,
-            crispPixels = true,
-            steppedDistance = false,
-            forceGpu = normalizedDriver == "ANGLE_VULKAN",
-            preserveSensiAndHud = false
-        )
-        return "Motor Gráfico ($pkg) -> $nativeRes"
-    }
+    ): String = "DESATIVADO: gráficos padrão"
 
     override fun updateNativeGraphicsMotor(
         packageName: String?,
@@ -896,38 +767,13 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         steppedDistance: Boolean,
         forceGpu: Boolean,
         preserveSensiAndHud: Boolean
-    ): String {
-        val pkg = resolveTargetPackage(packageName).orEmpty()
-        return NexoraGraphicsMotorBridge.applyOrUpdateGraphicsMotor(
-            packageName = pkg,
-            presetKey = presetKey ?: "EQUILIBRADO",
-            fpsLimit = fpsLimit,
-            downscaleFactor = downscaleFactor.coerceIn(0.30f, 1.0f),
-            gameModeCode = gameModeCode,
-            msaa4x = msaa4x,
-            colorSaturation = colorSaturation.coerceIn(0.5f, 2.0f),
-            colorMode = colorMode ?: "NATURAL",
-            textureLodBias = textureLodBias.coerceIn(-2.0f, 4.0f),
-            driverMode = driverMode ?: "DEFAULT",
-            disableVsync = disableVsync,
-            crispPixels = crispPixels,
-            steppedDistance = steppedDistance,
-            forceGpu = forceGpu,
-            preserveSensiAndHud = preserveSensiAndHud
-        )
-    }
+    ): String = "DESATIVADO: gráficos padrão"
 
-    override fun stopNativeGraphicsMotor(restoreSystem: Boolean): String {
-        return NexoraGraphicsMotorBridge.stopGraphicsMotor(restoreSystem)
-    }
+    override fun stopNativeGraphicsMotor(restoreSystem: Boolean): String = "DESATIVADO: gráficos padrão"
 
-    override fun getNativeGraphicsMotorStatus(): String {
-        return NexoraGraphicsMotorBridge.getStatus()
-    }
+    override fun getNativeGraphicsMotorStatus(): String = "DESATIVADO: gráficos padrão"
 
-    override fun inspectNativeGpuHardware(): String {
-        return NexoraGraphicsMotorBridge.inspectGpuHardware()
-    }
+    override fun inspectNativeGpuHardware(): String = "GPU:Indisponível"
 
     private fun resolveTargetPackage(packageName: String?): String? {
         val requested = packageName?.trim().orEmpty()

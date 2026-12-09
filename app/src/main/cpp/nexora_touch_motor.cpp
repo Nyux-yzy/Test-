@@ -951,9 +951,10 @@ void process_packet(
     outEvents.clear();
     bool emittedCapturedXY[kMaxSlots]{};
     int curSlot = emitSlot;
+    bool visitedCurrentSlot = false;
 
     auto flushCapturedSlotXYIfNeeded = [&](int s, const struct timeval& tv) {
-        if (s >= 0 && s < kMaxSlots && slots[s].active && slots[s].isCaptured() &&
+        if (s >= 0 && s < kMaxSlots && slots[s].active && (hasMtSlot || slots[s].isCaptured()) &&
             slots[s].touchedInPacket && !emittedCapturedXY[s]) {
             if (hasMtSlot || caps.hasAbs[ABS_MT_POSITION_X]) {
                 struct input_event ex{};
@@ -1031,13 +1032,15 @@ void process_packet(
     for (const auto& ev : packet) {
         if (ev.type == EV_ABS) {
             if (ev.code == ABS_MT_SLOT) {
-                flushCapturedSlotXYIfNeeded(curSlot, ev.time);
+                if (visitedCurrentSlot) flushCapturedSlotXYIfNeeded(curSlot, ev.time);
+                visitedCurrentSlot = true;
                 curSlot = clamp_i32(ev.value, 0, kMaxSlots - 1);
                 outEvents.push_back(ev);
                 continue;
             }
+            visitedCurrentSlot = true;
             if (ev.code == ABS_MT_POSITION_X || ev.code == ABS_MT_POSITION_Y) {
-                if (slots[curSlot].active && slots[curSlot].isCaptured()) {
+                if (slots[curSlot].active && (hasMtSlot || slots[curSlot].isCaptured())) {
                     if (!emittedCapturedXY[curSlot]) {
                         flushCapturedSlotXYIfNeeded(curSlot, ev.time);
                     }
@@ -1045,7 +1048,7 @@ void process_packet(
                 }
             }
             if ((ev.code == ABS_X || ev.code == ABS_Y) &&
-                slots[0].active && slots[0].isCaptured()) {
+                !hasMtSlot && slots[0].active && slots[0].isCaptured()) {
                 struct input_event modified = ev;
                 modified.value = (ev.code == ABS_X) ? slots[0].outRawX : slots[0].outRawY;
                 outEvents.push_back(modified);

@@ -78,6 +78,7 @@ fun NexoraHomeScreen(
     onEnterGameSpace: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenGameLab: () -> Unit = {},
+    onOpenSensitivityEngine: () -> Unit = onOpenGameLab,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -268,29 +269,64 @@ fun NexoraHomeScreen(
 
             item(key = "sensi_status_strip") {
                 Surface(
+                    onClick = onOpenSensitivityEngine,
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                        .border(
+                            1.dp,
+                            if (overlayState.sensiEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                            else MaterialTheme.colorScheme.outlineVariant,
+                            RoundedCornerShape(16.dp)
+                        )
+                        .testTag("home_sensi_graphics_engine_card")
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = "TOQUE  /  SENSI X·Y",
-                            style = NexoraMonoStyles.metricSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            letterSpacing = 1.1.sp
-                        )
-                        Text(
-                            text = String.format("%.2fx   •   %.2fx", clampedX, clampedY),
-                            style = NexoraMonoStyles.metricSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "MOTOR GRÁFICO DE SENSI",
+                                style = NexoraMonoStyles.metricSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                letterSpacing = 1.0.sp
+                            )
+                            Text(
+                                text = "${overlayState.sensiCurveMode.label} • ${overlayState.touchAreaMode.label}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = if (overlayState.sensiEnabled) {
+                                    String.format("%.2fx • %.2fx", clampedX, clampedY)
+                                } else {
+                                    "STANDBY"
+                                },
+                                style = NexoraMonoStyles.metricSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (overlayState.sensiEnabled) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = "Abrir Motor Gráfico de Sensibilidade",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }

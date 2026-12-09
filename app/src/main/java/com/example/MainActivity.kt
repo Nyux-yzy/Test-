@@ -109,6 +109,11 @@ class MainActivity : ComponentActivity() {
                     sensiAcceleration = snap.sensiAcceleration,
                     sensiX = snap.sensiX.coerceIn(0.5f, 5.0f),
                     sensiY = snap.sensiY.coerceIn(0.5f, 5.0f),
+                    sensiCurveMode = snap.sensiCurveMode,
+                    sensiCurveMidX = snap.sensiCurveMidX.coerceIn(0.5f, 5.0f),
+                    sensiCurveMidY = snap.sensiCurveMidY.coerceIn(0.5f, 5.0f),
+                    sensiCurveSmoothing = snap.sensiCurveSmoothing,
+                    sensiDeadzonePx = snap.sensiDeadzonePx,
                     focusCircleSizeDp = snap.focusCircleSizeDp,
                     focusCircleOpacity = snap.focusCircleOpacity,
                     focusCircleXPercent = snap.focusCircleXPercent,
@@ -272,7 +277,8 @@ private fun NexoraAppShell(
                         pingEngine = container.pingEngine
                     ) as T
                     modelClass.isAssignableFrom(GameLabViewModel::class.java) -> GameLabViewModel(
-                        pingEngine = container.pingEngine
+                        pingEngine = container.pingEngine,
+                        preferencesRepository = container.preferencesRepository
                     ) as T
                     modelClass.isAssignableFrom(AudioHudViewModel::class.java) -> AudioHudViewModel(
                         preferencesRepository = container.preferencesRepository,
@@ -360,6 +366,10 @@ private fun NexoraAppShell(
                             onOpenGameLab = {
                                 navController.navigate(NexoraDestination.GameLab)
                             },
+                            onOpenSensitivityEngine = {
+                                gameLabVm.openSensitivityEngine()
+                                navController.navigate(NexoraDestination.GameLab)
+                            }
                         )
                     }
                     composable<NexoraDestination.Profile> {

@@ -405,6 +405,166 @@ class NexoraSensiZonePreviewView(
 }
 
 /**
+ * Compact X/Y sensitivity curve preview rendered inside the floating "SENSIBILIDADE" HUD.
+ */
+class NexoraSensiCurveMiniView(
+    context: Context,
+    private val monoFont: Typeface?
+) : View(context) {
+    private val density = context.resources.displayMetrics.density
+    private val clipPath = Path()
+    private val curvePathX = Path()
+    private val curvePathY = Path()
+    private val fillPathX = Path()
+
+    var curveMode: SensiCurveMode = SensiCurveMode.CATMULL_ROM
+        set(value) {
+            field = value
+            invalidate()
+        }
+    var midGainX: Float = 1.85f
+        set(value) {
+            field = value.coerceIn(0.5f, 5.0f)
+            invalidate()
+        }
+    var midGainY: Float = 2.25f
+        set(value) {
+            field = value.coerceIn(0.5f, 5.0f)
+            invalidate()
+        }
+    var peakGainX: Float = 2.61f
+        set(value) {
+            field = value.coerceIn(0.5f, 5.0f)
+            invalidate()
+        }
+    var peakGainY: Float = 2.30f
+        set(value) {
+            field = value.coerceIn(0.5f, 5.0f)
+            invalidate()
+        }
+
+    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF101322.toInt()
+        style = Paint.Style.FILL
+    }
+    private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x266D5CC4
+        strokeWidth = 0.8f * density
+        style = Paint.Style.STROKE
+    }
+    private val fillPaintX = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x26B49AFF
+        style = Paint.Style.FILL
+    }
+    private val strokePaintX = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = SENSI_VIOLET
+        strokeWidth = 1.8f * density
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val strokePaintY = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF5EEAD4.toInt()
+        strokeWidth = 1.6f * density
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val tagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = SENSI_VIOLET
+        textSize = 7.8f * density
+        typeface = monoFont ?: Typeface.MONOSPACE
+        isFakeBoldText = true
+    }
+    private val axisLegendPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 7.5f * density
+        typeface = monoFont ?: Typeface.MONOSPACE
+        isFakeBoldText = true
+    }
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF302A46.toInt()
+        strokeWidth = 1f * density
+        style = Paint.Style.STROKE
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+
+        val r = 8f * density
+        clipPath.reset()
+        clipPath.addRoundRect(RectF(1f, 1f, w - 1f, h - 1f), r, r, Path.Direction.CW)
+        canvas.save()
+        canvas.clipPath(clipPath)
+
+        canvas.drawRect(0f, 0f, w, h, bgPaint)
+
+        val padL = 6f * density
+        val padR = 6f * density
+        val padT = 13f * density
+        val padB = 5f * density
+        val gw = (w - padL - padR).coerceAtLeast(10f)
+        val gh = (h - padT - padB).coerceAtLeast(10f)
+
+        canvas.drawLine(padL, padT + gh * 0.5f, padL + gw, padT + gh * 0.5f, gridPaint)
+        canvas.drawLine(padL + gw * 0.5f, padT, padL + gw * 0.5f, padT + gh, gridPaint)
+
+        fun gainToY(gain: Float): Float {
+            val norm = ((gain.coerceIn(0.5f, 5.0f) - 0.5f) / 4.5f).coerceIn(0f, 1f)
+            return padT + gh * (1f - norm)
+        }
+
+        curvePathX.reset()
+        curvePathY.reset()
+        fillPathX.reset()
+        val samples = 24
+        for (i in 0..samples) {
+            val u = i / samples.toFloat()
+            val px = padL + gw * u
+            val gx = com.example.engine.NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, u, midGainX, peakGainX)
+            val gy = com.example.engine.NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, u, midGainY, peakGainY)
+            val yx = gainToY(gx)
+            val yy = gainToY(gy)
+            if (i == 0) {
+                curvePathX.moveTo(px, yx)
+                curvePathY.moveTo(px, yy)
+                fillPathX.moveTo(px, padT + gh)
+                fillPathX.lineTo(px, yx)
+            } else {
+                curvePathX.lineTo(px, yx)
+                curvePathY.lineTo(px, yy)
+                fillPathX.lineTo(px, yx)
+            }
+            if (i == samples) {
+                fillPathX.lineTo(px, padT + gh)
+                fillPathX.close()
+            }
+        }
+        canvas.drawPath(fillPathX, fillPaintX)
+        canvas.drawPath(curvePathY, strokePaintY)
+        canvas.drawPath(curvePathX, strokePaintX)
+
+        val modeShort = when (curveMode) {
+            SensiCurveMode.LINEAR -> "LINEAR"
+            SensiCurveMode.CATMULL_ROM -> "CURVA-S"
+            SensiCurveMode.EXPONENTIAL -> "PROG"
+            SensiCurveMode.NEAREST -> "DEGRAU"
+        }
+        canvas.drawText("CURVA • $modeShort", padL, 9.5f * density, tagPaint)
+
+        axisLegendPaint.color = SENSI_VIOLET
+        canvas.drawText("X", w - 21f * density, 9.5f * density, axisLegendPaint)
+        axisLegendPaint.color = 0xFF5EEAD4.toInt()
+        canvas.drawText("Y", w - 12f * density, 9.5f * density, axisLegendPaint)
+
+        canvas.restore()
+        canvas.drawRoundRect(RectF(1f, 1f, w - 1f, h - 1f), r, r, borderPaint)
+    }
+}
+
+/**
  * Floating "Área de foco" circle overlay.
  * - In edit mode: draggable anywhere on screen to position the focus area.
  * - In gameplay: strictly pass-through (`FLAG_NOT_TOUCHABLE` + false) so all touches

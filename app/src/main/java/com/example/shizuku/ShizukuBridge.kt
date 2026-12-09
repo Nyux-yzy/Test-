@@ -734,6 +734,19 @@ object ShizukuBridge {
         runCatching { service.nativeTouchMotorStatus }.getOrElse { "ERRO:${it.message}" }
     }
 
+    suspend fun updateSensitivityCurve(
+        curveMode: Int,
+        midX: Float,
+        midY: Float,
+        smoothing: Int,
+        deadzonePx: Float
+    ): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound() ?: return@withContext "SHIZUKU_OFF"
+        runCatching {
+            service.updateSensitivityCurve(curveMode, midX, midY, smoothing, deadzonePx)
+        }.getOrElse { "ERRO:${it.message}" }
+    }
+
     suspend fun updateNativeGraphicsMotor(
         packageName: String,
         presetKey: String,

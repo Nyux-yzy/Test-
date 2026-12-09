@@ -20,6 +20,7 @@ import com.example.data.model.TexturaLeveConfig
 import com.example.data.model.TextureDetailLevel
 import com.example.data.model.TouchMappingProfile
 import com.example.data.model.NexoraSavedProfile
+import com.example.overlay.SensiCurveMode
 import com.example.overlay.TouchAreaMode
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -38,6 +39,11 @@ data class InitialOverlayPrefsSnapshot(
     val sensiAcceleration: Boolean,
     val sensiX: Float,
     val sensiY: Float,
+    val sensiCurveMode: SensiCurveMode,
+    val sensiCurveMidX: Float,
+    val sensiCurveMidY: Float,
+    val sensiCurveSmoothing: Int,
+    val sensiDeadzonePx: Float,
     val dragBoostEnabled: Boolean,
     val dragBoostIntensity: Float,
     val dragPercent: Int,
@@ -159,6 +165,11 @@ class PreferencesRepository(private val context: Context) {
         val GAME_LEVE_SCALE_PCT = intPreferencesKey("game_leve_scale_pct")
         val SENSI_ENABLED = booleanPreferencesKey("sensi_enabled")
         val SENSI_ACCELERATION = booleanPreferencesKey("sensi_acceleration")
+        val SENSI_CURVE_MODE = intPreferencesKey("sensi_curve_mode")
+        val SENSI_CURVE_MID_X = floatPreferencesKey("sensi_curve_mid_x")
+        val SENSI_CURVE_MID_Y = floatPreferencesKey("sensi_curve_mid_y")
+        val SENSI_CURVE_SMOOTHING = intPreferencesKey("sensi_curve_smoothing")
+        val SENSI_DEADZONE_PX = floatPreferencesKey("sensi_deadzone_px")
         val FOCUS_CIRCLE_SIZE_DP = intPreferencesKey("focus_circle_size_dp")
         val FOCUS_CIRCLE_OPACITY = intPreferencesKey("focus_circle_opacity")
         val FOCUS_CIRCLE_X_PCT = floatPreferencesKey("focus_circle_x_pct")
@@ -745,6 +756,26 @@ class PreferencesRepository(private val context: Context) {
         prefs[Keys.SENSI_ACCELERATION] ?: true
     }
 
+    val sensiCurveMode: Flow<SensiCurveMode> = context.nexoraDataStore.data.map { prefs ->
+        SensiCurveMode.fromCode(prefs[Keys.SENSI_CURVE_MODE] ?: SensiCurveMode.LINEAR.code)
+    }
+
+    val sensiCurveMidX: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
+        (prefs[Keys.SENSI_CURVE_MID_X] ?: 1.25f).coerceIn(0.5f, 5.0f)
+    }
+
+    val sensiCurveMidY: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
+        (prefs[Keys.SENSI_CURVE_MID_Y] ?: 1.45f).coerceIn(0.5f, 5.0f)
+    }
+
+    val sensiCurveSmoothing: Flow<Int> = context.nexoraDataStore.data.map { prefs ->
+        (prefs[Keys.SENSI_CURVE_SMOOTHING] ?: 15).coerceIn(0, 100)
+    }
+
+    val sensiDeadzonePx: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
+        (prefs[Keys.SENSI_DEADZONE_PX] ?: 0.0f).coerceIn(0.0f, 4.0f)
+    }
+
     val focusCircleSizeDp: Flow<Int> = context.nexoraDataStore.data.map { prefs ->
         (prefs[Keys.FOCUS_CIRCLE_SIZE_DP] ?: 130).coerceIn(60, 240)
     }
@@ -765,6 +796,22 @@ class PreferencesRepository(private val context: Context) {
         context.nexoraDataStore.edit {
             it[Keys.SENSI_ENABLED] = enabled
             it[Keys.SENSI_ACCELERATION] = acceleration
+        }
+    }
+
+    suspend fun setSensiCurveConfig(
+        mode: SensiCurveMode,
+        midX: Float,
+        midY: Float,
+        smoothing: Int,
+        deadzonePx: Float
+    ) {
+        context.nexoraDataStore.edit {
+            it[Keys.SENSI_CURVE_MODE] = mode.code
+            it[Keys.SENSI_CURVE_MID_X] = midX.coerceIn(0.5f, 5.0f)
+            it[Keys.SENSI_CURVE_MID_Y] = midY.coerceIn(0.5f, 5.0f)
+            it[Keys.SENSI_CURVE_SMOOTHING] = smoothing.coerceIn(0, 100)
+            it[Keys.SENSI_DEADZONE_PX] = deadzonePx.coerceIn(0.0f, 4.0f)
         }
     }
 
@@ -813,6 +860,11 @@ class PreferencesRepository(private val context: Context) {
             sensiAcceleration = prefs[Keys.SENSI_ACCELERATION] ?: true,
             sensiX = (prefs[Keys.SENSI_X] ?: 1.25f).coerceIn(0.5f, 5.0f),
             sensiY = (prefs[Keys.SENSI_Y] ?: 1.45f).coerceIn(0.5f, 5.0f),
+            sensiCurveMode = SensiCurveMode.fromCode(prefs[Keys.SENSI_CURVE_MODE] ?: SensiCurveMode.LINEAR.code),
+            sensiCurveMidX = (prefs[Keys.SENSI_CURVE_MID_X] ?: (prefs[Keys.SENSI_X] ?: 1.25f)).coerceIn(0.5f, 5.0f),
+            sensiCurveMidY = (prefs[Keys.SENSI_CURVE_MID_Y] ?: (prefs[Keys.SENSI_Y] ?: 1.45f)).coerceIn(0.5f, 5.0f),
+            sensiCurveSmoothing = (prefs[Keys.SENSI_CURVE_SMOOTHING] ?: 15).coerceIn(0, 100),
+            sensiDeadzonePx = (prefs[Keys.SENSI_DEADZONE_PX] ?: 0.0f).coerceIn(0.0f, 4.0f),
             dragBoostEnabled = prefs[Keys.DRAG_BOOST_ENABLED] ?: true,
             dragBoostIntensity = prefs[Keys.DRAG_BOOST_INTENSITY] ?: 2.0f,
             dragPercent = (prefs[Keys.DRAG_PERCENT] ?: 50).coerceIn(0, 100),

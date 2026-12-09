@@ -111,7 +111,7 @@ class FloatingModMenuViewBuilder(
     private val onOpenHzPanel: () -> Unit = {},
     private val onToggleScreenRecord: () -> Unit = {},
     private val onCaptureScreenshot: () -> Unit = {},
-    private val onSaveSensiConfig: (enabled: Boolean, accel: Boolean, areaMode: TouchAreaMode, sensiX: Float, sensiY: Float) -> Unit = { _, _, _, _, _ -> },
+    private val onSaveSensiConfig: (enabled: Boolean, accel: Boolean, areaMode: TouchAreaMode, sensiX: Float, sensiY: Float, curveMode: SensiCurveMode) -> Unit = { _, _, _, _, _, _ -> },
     private val onOpenFocusAreaPanel: () -> Unit = {},
     private val onSelectGraphicsPreset: (String) -> Unit = {},
     private val onSelectGpuDriver: (String) -> Unit = {},
@@ -186,9 +186,12 @@ class FloatingModMenuViewBuilder(
     private var draftTouchAreaMode: TouchAreaMode = TouchAreaMode.RIGHT_SIDE
     private var draftSensiX: Float = 2.61f
     private var draftSensiY: Float = 2.30f
+    private var draftSensiCurveMode: SensiCurveMode = SensiCurveMode.CATMULL_ROM
     private var sensiEnableSwitch: NexoraVioletDiamondSwitch? = null
     private var sensiAccelSwitch: NexoraVioletDiamondSwitch? = null
     private var sensiAccelCardView: LinearLayout? = null
+    private var sensiCurveMiniView: NexoraSensiCurveMiniView? = null
+    private val sensiCurveButtons = mutableMapOf<SensiCurveMode, TextView>()
     private var sensiZonePreviewView: NexoraSensiZonePreviewView? = null
     private var sensiReadoutTv: TextView? = null
     private var sensiYReadoutTv: TextView? = null
@@ -970,6 +973,56 @@ class FloatingModMenuViewBuilder(
         sensiAccelCardView = accelCard
         sensiAccelSwitch = accelSwitch
 
+        val curveMini = NexoraSensiCurveMiniView(context, monoFont).apply {
+            curveMode = draftSensiCurveMode
+            peakGainX = draftSensiX
+            peakGainY = draftSensiY
+        }
+        sensiCurveMiniView = curveMini
+        leftCol.addView(curveMini, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(42)
+        ).apply { bottomMargin = dp(4) })
+
+        val curveRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        sensiCurveButtons.clear()
+        val curvePills = listOf(
+            SensiCurveMode.LINEAR to "Lin",
+            SensiCurveMode.CATMULL_ROM to "S-Curv",
+            SensiCurveMode.EXPONENTIAL to "Prog",
+            SensiCurveMode.NEAREST to "Degrau"
+        )
+        curvePills.forEachIndexed { idx, (mode, label) ->
+            val btn = TextView(context).apply {
+                text = label
+                gravity = Gravity.CENTER
+                maxLines = 1
+                setSingleLine(true)
+                setTextColor(COL_TEXT_DIM)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.2f)
+                typeface = spaceFont ?: Typeface.DEFAULT_BOLD
+                setTypeface(typeface, Typeface.BOLD)
+                setPadding(dp(2), dp(4), dp(2), dp(4))
+                setOnClickListener {
+                    if (!draftSensiEnabled || !it.isEnabled) return@setOnClickListener
+                    performHapticIfEnabled(this)
+                    draftSensiCurveMode = mode
+                    updateDraftSensiUi()
+                }
+            }
+            sensiCurveButtons[mode] = btn
+            curveRow.addView(btn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (idx < curvePills.lastIndex) marginEnd = dp(3)
+            })
+        }
+        leftCol.addView(curveRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+
         // ── CENTER COLUMN: Tactical Zone Preview + 4 Pills + Readout + CANCELAR/SALVAR ──
         val centerCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -992,7 +1045,7 @@ class FloatingModMenuViewBuilder(
         touchAreaButtons.clear()
         val areaPills = listOf(
             TouchAreaMode.LEFT_SIDE to "Esq.",
-            TouchAreaMode.FULL_SCREEN to "Tela inteira",
+            TouchAreaMode.FULL_SCREEN to "Tudo",
             TouchAreaMode.RIGHT_SIDE to "Dir.",
             TouchAreaMode.FOCUS_CIRCLE to "Foco"
         )
@@ -1003,7 +1056,7 @@ class FloatingModMenuViewBuilder(
                 maxLines = 1
                 setSingleLine(true)
                 setTextColor(COL_TEXT_DIM)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
                 typeface = spaceFont ?: Typeface.DEFAULT_BOLD
                 setTypeface(typeface, Typeface.BOLD)
                 setPadding(dp(2), dp(5), dp(2), dp(5))
@@ -1078,7 +1131,8 @@ class FloatingModMenuViewBuilder(
                     draftSensiAccel,
                     draftTouchAreaMode,
                     draftSensiX,
-                    draftSensiY
+                    draftSensiY,
+                    draftSensiCurveMode
                 )
                 onCloseScreen()
             }
@@ -1257,6 +1311,29 @@ class FloatingModMenuViewBuilder(
             isClickable = funcsEnabled
         }
 
+        sensiCurveMiniView?.apply {
+            curveMode = draftSensiCurveMode
+            midGainX = state.sensiCurveMidX
+            midGainY = state.sensiCurveMidY
+            peakGainX = draftSensiX
+            peakGainY = draftSensiY
+            alpha = if (funcsEnabled) 1.0f else 0.40f
+        }
+        sensiCurveButtons.forEach { (mode, tv) ->
+            val selected = funcsEnabled && mode == draftSensiCurveMode
+            tv.isEnabled = funcsEnabled
+            tv.isClickable = funcsEnabled
+            tv.alpha = if (funcsEnabled) 1.0f else 0.40f
+            applyPillStyleIfChanged(
+                tv = tv,
+                stateKey = "curve_${funcsEnabled}:$selected",
+                fillColor = if (selected) COL_VIOLET else 0xFF171A2B.toInt(),
+                strokeColor = if (selected) COL_VIOLET else 0xFF283548.toInt(),
+                textColor = if (selected) 0xFF130F22.toInt() else COL_TEXT_DIM,
+                radiusDp = 6
+            )
+        }
+
         sensiZonePreviewView?.apply {
             areaMode = draftTouchAreaMode
             focusXPercent = state.focusCircleXPercent
@@ -1282,7 +1359,7 @@ class FloatingModMenuViewBuilder(
 
         val zoneLabel = when (draftTouchAreaMode) {
             TouchAreaMode.LEFT_SIDE -> "ESQ."
-            TouchAreaMode.FULL_SCREEN -> "TELA INTEIRA"
+            TouchAreaMode.FULL_SCREEN -> "TUDO"
             TouchAreaMode.RIGHT_SIDE -> "DIR."
             TouchAreaMode.FOCUS_CIRCLE -> "FOCO"
         }
@@ -1721,6 +1798,7 @@ class FloatingModMenuViewBuilder(
         draftTouchAreaMode = cur.touchAreaMode
         draftSensiX = cur.sensiX.coerceIn(0.5f, 5.0f)
         draftSensiY = cur.sensiY.coerceIn(0.5f, 5.0f)
+        draftSensiCurveMode = cur.sensiCurveMode
         updateDraftSensiUi()
         mainMenuRoot?.visibility = View.GONE
         sensiScreenRoot?.visibility = View.VISIBLE

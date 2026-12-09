@@ -128,7 +128,7 @@ fun GameLabScreen(
 
         item(key = "lab_content_${state.selectedTab.name}") {
             when (state.selectedTab) {
-                LabTab.TOUCH -> TouchLabPanel()
+                LabTab.TOUCH -> TouchLabPanel(viewModel = viewModel)
                 LabTab.FPS -> FpsMonitorPanel(
                     stressLevel = state.stressLevel,
                     onSelectStress = viewModel::selectStressLevel

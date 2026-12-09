@@ -14,13 +14,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,25 +39,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.engine.NexoraTouchEngineApi
+import com.example.overlay.FloatingOverlayBus
+import com.example.overlay.SensiCurveMode
+import com.example.overlay.TouchAreaMode
+import com.example.shizuku.ShizukuBridge
 import com.example.ui.theme.NexoraMonoStyles
 import kotlinx.coroutines.delay
+import java.util.Locale
+import kotlin.math.hypot
 import kotlin.math.roundToInt
-
-private enum class TouchMode(val label: String) {
-    MULTITOUCH("Multitoque & Hz"),
-    DEAD_ZONES("Zonas Mortas"),
-    GHOST_TOUCH("Toque Fantasma"),
-    DRAG_STABLE("Drag & Stable"),
-    SENSITIVITY_CURVE("Curva de sensibilidade")
-}
 
 private data class ActivePointerSample(
     val id: Long,
@@ -63,8 +71,12 @@ private data class ActivePointerSample(
 )
 
 @Composable
-fun TouchLabPanel(modifier: Modifier = Modifier) {
-    var mode by remember { mutableStateOf(TouchMode.MULTITOUCH) }
+fun TouchLabPanel(
+    viewModel: GameLabViewModel,
+    modifier: Modifier = Modifier
+) {
+    val labState by viewModel.uiState.collectAsStateWithLifecycle()
+    val mode = labState.selectedTouchMode
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -77,9 +89,9 @@ fun TouchLabPanel(modifier: Modifier = Modifier) {
             TouchMode.entries.forEach { m ->
                 FilterChip(
                     selected = mode == m,
-                    onClick = { mode = m },
+                    onClick = { viewModel.selectTouchMode(m) },
                     label = { Text(m.label) },
-                    modifier = Modifier.testTag("touch_mode_${m.name}")
+                    modifier = Modifier.testTag("touch_mode_${m.name.lowercase()}")
                 )
             }
         }
@@ -89,7 +101,7 @@ fun TouchLabPanel(modifier: Modifier = Modifier) {
             TouchMode.DEAD_ZONES -> DeadZoneGridCard()
             TouchMode.GHOST_TOUCH -> GhostTouchCard()
             TouchMode.DRAG_STABLE -> DragStableAimCard()
-            TouchMode.SENSITIVITY_CURVE -> SensitivityCurveCard()
+            TouchMode.SENSITIVITY_CURVE -> SensitivityGraphicsEnginePanel(viewModel = viewModel)
         }
     }
 }
@@ -476,160 +488,526 @@ private fun MetricCol(label: String, value: String, color: Color) {
 }
 
 
-private enum class CurveFilter(val label: String) {
-    LINEAR("Linear"), NEAREST("Nearest"), CATMULL_ROM("Catmull–Rom");
-
-    fun evaluate(input: Float, midpoint: Float): Float {
-        val x = input.coerceIn(0f, 1f)
-        val first = x <= 0.5f
-        val t = if (first) x * 2f else (x - 0.5f) * 2f
-        val left = if (first) 0f else midpoint
-        val right = if (first) midpoint else 5f
-        return when (this) {
-            LINEAR -> left + (right - left) * t
-            NEAREST -> if (t < 0.5f) left else right
-            CATMULL_ROM -> {
-                val tangentStart = if (first) midpoint else 2.5f
-                val tangentEnd = if (first) 2.5f else 5f - midpoint
-                val t2 = t * t
-                val t3 = t2 * t
-                (2f * t3 - 3f * t2 + 1f) * left +
-                    (t3 - 2f * t2 + t) * tangentStart +
-                    (-2f * t3 + 3f * t2) * right +
-                    (t3 - t2) * tangentEnd
-            }
-        }.coerceIn(0f, 5f)
-    }
-}
-
 @Composable
-private fun SensitivityCurveCard() {
-    var filter by remember { mutableStateOf(CurveFilter.LINEAR) }
-    var midpointX by remember { mutableFloatStateOf(2.5f) }
-    var midpointY by remember { mutableFloatStateOf(2.5f) }
-    var inputX by remember { mutableFloatStateOf(0.5f) }
-    var inputY by remember { mutableFloatStateOf(0.5f) }
-    var rawDelta by remember { mutableStateOf(Offset.Zero) }
-    var simulatedDelta by remember { mutableStateOf(Offset.Zero) }
-    var marker by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
+private fun SensitivityGraphicsEnginePanel(
+    viewModel: GameLabViewModel
+) {
+    val overlayState by FloatingOverlayBus.state.collectAsStateWithLifecycle()
+    val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
 
-    val gainX = filter.evaluate(inputX, midpointX)
-    val gainY = filter.evaluate(inputY, midpointY)
+    val curveMode = overlayState.sensiCurveMode
+    val sensiX = overlayState.sensiX.coerceIn(0.5f, 5.0f)
+    val sensiY = overlayState.sensiY.coerceIn(0.5f, 5.0f)
+    val midX = overlayState.sensiCurveMidX.coerceIn(0.5f, 5.0f)
+    val midY = overlayState.sensiCurveMidY.coerceIn(0.5f, 5.0f)
+    val smoothing = overlayState.sensiCurveSmoothing.coerceIn(0, 100)
+    val deadzonePx = overlayState.sensiDeadzonePx.coerceIn(0f, 4f)
+    val sensiEnabled = overlayState.sensiEnabled
+    val accelEnabled = overlayState.sensiAcceleration
+    val touchArea = overlayState.touchAreaMode
+
+    var liveVelocityNorm by remember { mutableFloatStateOf(0.5f) }
+    var liveSpeedPxPerMs by remember { mutableFloatStateOf(0f) }
+    var rawDelta by remember { mutableStateOf(Offset.Zero) }
+    var mappedDelta by remember { mutableStateOf(Offset.Zero) }
+    var rawMarker by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
+    var mappedMarker by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
+
+    val gainX = if (sensiEnabled) {
+        NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, liveVelocityNorm, midX, sensiX)
+    } else 1.0f
+    val gainY = if (sensiEnabled) {
+        NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, liveVelocityNorm, midY, sensiY)
+    } else 1.0f
+
     val xColor = MaterialTheme.colorScheme.primary
     val yColor = MaterialTheme.colorScheme.secondary
+    val tertiaryColor = MaterialTheme.colorScheme.tertiary
     val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val graphBg = MaterialTheme.colorScheme.background
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Curvas independentes para os eixos X e Y")
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            CurveFilter.entries.forEach { option ->
-                FilterChip(filter == option, { filter = option }, { Text(option.label) })
+            // Header & Engine activation status
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "MOTOR GRÁFICO DE SENSIBILIDADE",
+                        style = NexoraMonoStyles.metricSmall,
+                        color = xColor,
+                        letterSpacing = 1.1.sp
+                    )
+                    Text(
+                        text = curveMode.label,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (sensiEnabled) {
+                            "Ativa apenas durante o jogo • Restaura ao sair"
+                        } else {
+                            "Desativada • Toque 1.00x padrão"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = sensiEnabled,
+                    onCheckedChange = viewModel::setSensiEnabled,
+                    modifier = Modifier.testTag("sensi_engine_enable_switch")
+                )
             }
-        }
 
-        Canvas(Modifier.fillMaxWidth().height(150.dp)) {
-            for (step in 0..5) {
-                val y = size.height * step / 5f
-                drawLine(gridColor, Offset(0f, y), Offset(size.width, y))
+            // Curve algorithm selector pills
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SensiCurveMode.entries.forEach { option ->
+                    FilterChip(
+                        selected = curveMode == option,
+                        onClick = { viewModel.updateSensitivityCurve(mode = option) },
+                        label = { Text(option.shortLabel) },
+                        modifier = Modifier.testTag("sensi_curve_mode_${option.name.lowercase()}")
+                    )
+                }
             }
-            for (step in 1..100) {
-                val from = (step - 1) / 100f
-                val to = step / 100f
-                val xFrom = Offset(from * size.width, size.height * (1f - filter.evaluate(from, midpointX) / 5f))
-                val xTo = Offset(to * size.width, size.height * (1f - filter.evaluate(to, midpointX) / 5f))
-                val yFrom = Offset(from * size.width, size.height * (1f - filter.evaluate(from, midpointY) / 5f))
-                val yTo = Offset(to * size.width, size.height * (1f - filter.evaluate(to, midpointY) / 5f))
-                drawLine(xColor, xFrom, xTo, strokeWidth = 2.dp.toPx())
-                drawLine(yColor, yFrom, yTo, strokeWidth = 2.dp.toPx())
-            }
-            drawCircle(xColor, radius = 4.dp.toPx(), center = Offset(inputX * size.width, size.height * (1f - gainX / 5f)))
-            drawCircle(yColor, radius = 4.dp.toPx(), center = Offset(inputY * size.width, size.height * (1f - gainY / 5f)))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("X: ${"%.2f".format(gainX)}×", color = xColor)
-            Text("Y: ${"%.2f".format(gainY)}×", color = yColor)
-        }
 
-        Text("Ponto intermediário de X · ${"%.2f".format(midpointX)}×")
-        Slider(value = midpointX, onValueChange = { midpointX = it }, valueRange = 0f..5f)
-        Text("Ponto intermediário de Y · ${"%.2f".format(midpointY)}×")
-        Slider(value = midpointY, onValueChange = { midpointY = it }, valueRange = 0f..5f)
-
-        Text("Sensibilidade X · entrada ${(inputX * 100).roundToInt()}% → ${"%.2f".format(gainX)}×")
-        Slider(value = inputX, onValueChange = { inputX = it })
-        Text("Sensibilidade Y · entrada ${(inputY * 100).roundToInt()}% → ${"%.2f".format(gainY)}×")
-        Slider(value = inputY, onValueChange = { inputY = it })
-
-        Text(
-            "Calibração local: arraste abaixo para comparar o delta real com a resposta simulada.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(210.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .border(1.dp, gridColor, RoundedCornerShape(16.dp))
-                .pointerInput(filter, inputX, inputY, midpointX, midpointY) {
-                    val previousPositions = mutableMapOf<Long, Offset>()
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            event.changes.forEach { change ->
-                                val pointerId = change.id.value
-                                if (change.pressed) {
-                                    val previous = previousPositions[pointerId]
-                                    if (previous != null && event.type == PointerEventType.Move) {
-                                        val delta = change.position - previous
-                                        val scaled = Offset(delta.x * gainX, delta.y * gainY)
-                                        rawDelta = delta
-                                        simulatedDelta = scaled
-                                        marker = Offset(
-                                            (marker.x + scaled.x / size.width).coerceIn(0f, 1f),
-                                            (marker.y + scaled.y / size.height).coerceIn(0f, 1f)
-                                        )
+            // Interactive graphical curve viewport (0.5x..5.0x across velocity 0%..100%)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(176.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(graphBg)
+                    .border(1.dp, xColor.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                    .pointerInput(curveMode, sensiX, sensiY, midX, midY) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                event.changes.forEach { change ->
+                                    if (change.pressed && size.width > 0) {
+                                        liveVelocityNorm = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
                                     }
-                                    previousPositions[pointerId] = change.position
-                                } else {
-                                    previousPositions.remove(pointerId)
+                                    change.consume()
                                 }
-                                change.consume()
                             }
                         }
                     }
-                }
-                .testTag("sensitivity_xy_calibration")
-        ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val center = Offset(size.width / 2f, size.height / 2f)
-                val point = Offset(marker.x * size.width, marker.y * size.height)
-                drawLine(gridColor, Offset(center.x, 0f), Offset(center.x, size.height))
-                drawLine(gridColor, Offset(0f, center.y), Offset(size.width, center.y))
-                drawLine(xColor.copy(alpha = 0.55f), center, point, strokeWidth = 2.dp.toPx())
-                drawCircle(xColor.copy(alpha = 0.2f), radius = 22.dp.toPx(), center = point)
-                drawCircle(xColor, radius = 7.dp.toPx(), center = point)
-            }
-            Column(
-                modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                    .testTag("sensi_curve_graph_canvas")
             ) {
-                Text("Bruto  X ${rawDelta.x.roundToInt()} · Y ${rawDelta.y.roundToInt()}", style = MaterialTheme.typography.labelSmall)
-                Text("Simulado  X ${simulatedDelta.x.roundToInt()} · Y ${simulatedDelta.y.roundToInt()}", style = MaterialTheme.typography.labelSmall)
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    fun gainToY(gain: Float): Float {
+                        val norm = ((gain - 0.5f) / 4.5f).coerceIn(0f, 1f)
+                        return h - (norm * (h - 24f) + 12f)
+                    }
+
+                    // Grid vertical & horizontal lines
+                    for (step in 1..3) {
+                        val x = w * (step / 4f)
+                        drawLine(gridColor.copy(alpha = 0.45f), Offset(x, 0f), Offset(x, h), 1f)
+                    }
+                    for (g in listOf(1.0f, 2.0f, 3.0f, 4.0f, 5.0f)) {
+                        val y = gainToY(g)
+                        drawLine(
+                            color = if (g == 1.0f) gridColor.copy(alpha = 0.85f) else gridColor.copy(alpha = 0.45f),
+                            start = Offset(0f, y),
+                            end = Offset(w, y),
+                            strokeWidth = if (g == 1.0f) 1.5f else 1f,
+                            pathEffect = if (g == 1.0f) PathEffect.dashPathEffect(floatArrayOf(8f, 6f)) else null
+                        )
+                    }
+
+                    // Shaded ribbons & curves for X and Y
+                    val steps = 72
+                    val yStrokePath = Path()
+                    val yFillPath = Path()
+                    val xStrokePath = Path()
+                    val xFillPath = Path()
+
+                    for (i in 0..steps) {
+                        val u = i / steps.toFloat()
+                        val px = u * w
+                        val gy = NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, u, midY, sensiY)
+                        val gx = NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, u, midX, sensiX)
+                        val pyY = gainToY(gy)
+                        val pyX = gainToY(gx)
+                        if (i == 0) {
+                            yStrokePath.moveTo(px, pyY)
+                            yFillPath.moveTo(px, h)
+                            yFillPath.lineTo(px, pyY)
+                            xStrokePath.moveTo(px, pyX)
+                            xFillPath.moveTo(px, h)
+                            xFillPath.lineTo(px, pyX)
+                        } else {
+                            yStrokePath.lineTo(px, pyY)
+                            yFillPath.lineTo(px, pyY)
+                            xStrokePath.lineTo(px, pyX)
+                            xFillPath.lineTo(px, pyX)
+                        }
+                    }
+                    yFillPath.lineTo(w, h)
+                    yFillPath.close()
+                    xFillPath.lineTo(w, h)
+                    xFillPath.close()
+
+                    drawPath(
+                        path = yFillPath,
+                        brush = Brush.verticalGradient(listOf(yColor.copy(alpha = 0.24f), Color.Transparent))
+                    )
+                    drawPath(
+                        path = xFillPath,
+                        brush = Brush.verticalGradient(listOf(xColor.copy(alpha = 0.24f), Color.Transparent))
+                    )
+                    drawPath(
+                        path = yStrokePath,
+                        color = yColor.copy(alpha = if (sensiEnabled) 1f else 0.4f),
+                        style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                    drawPath(
+                        path = xStrokePath,
+                        color = xColor.copy(alpha = if (sensiEnabled) 1f else 0.4f),
+                        style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                    )
+
+                    // Vertical velocity cursor + live active nodes
+                    val cursorX = liveVelocityNorm * w
+                    drawLine(
+                        color = tertiaryColor.copy(alpha = 0.6f),
+                        start = Offset(cursorX, 0f),
+                        end = Offset(cursorX, h),
+                        strokeWidth = 1.2.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
+                    )
+                    // Midpoint anchors at u = 0.5
+                    drawCircle(yColor.copy(alpha = 0.35f), radius = 8.dp.toPx(), center = Offset(w * 0.5f, gainToY(midY)))
+                    drawCircle(xColor.copy(alpha = 0.35f), radius = 8.dp.toPx(), center = Offset(w * 0.5f, gainToY(midX)))
+
+                    // Live readout circles
+                    drawCircle(yColor, radius = 5.5.dp.toPx(), center = Offset(cursorX, gainToY(gainY)))
+                    drawCircle(xColor, radius = 5.5.dp.toPx(), center = Offset(cursorX, gainToY(gainX)))
+                }
+
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = String.format(Locale.US, "X %.2fx", gainX),
+                        style = NexoraMonoStyles.metricSmall,
+                        color = xColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = String.format(Locale.US, "Y %.2fx", gainY),
+                        style = NexoraMonoStyles.metricSmall,
+                        color = yColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Vel ${(liveVelocityNorm * 100f).roundToInt()}%",
+                        style = NexoraMonoStyles.metricSmall,
+                        color = tertiaryColor
+                    )
+                }
+
+                Text(
+                    text = if (shizukuStatus.isReady) {
+                        if (shizukuStatus.isNativeMotorActive) "EVDEV ATIVO" else "SHIZUKU PRONTO"
+                    } else {
+                        "SIMULAÇÃO LOCAL"
+                    },
+                    style = NexoraMonoStyles.metricSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                )
             }
-        }
-        OutlinedButton(
-            onClick = {
-                rawDelta = Offset.Zero
-                simulatedDelta = Offset.Zero
-                marker = Offset(0.5f, 0.5f)
+
+            // Quick tactical presets & toggles
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = accelEnabled,
+                    onClick = { viewModel.setSensiAcceleration(!accelEnabled) },
+                    label = { Text(if (accelEnabled) "Aceleração ON" else "Aceleração OFF") },
+                    modifier = Modifier.testTag("sensi_curve_accel_chip")
+                )
+                OutlinedButton(
+                    onClick = { viewModel.applyCurvePreset("CAPA") },
+                    modifier = Modifier.testTag("sensi_preset_capa_button")
+                ) { Text("Subir Capa") }
+                OutlinedButton(
+                    onClick = { viewModel.applyCurvePreset("PRECISAO") },
+                    modifier = Modifier.testTag("sensi_preset_precisao_button")
+                ) { Text("Precisão") }
+                OutlinedButton(
+                    onClick = { viewModel.applyCurvePreset("EQUILIBRADO") },
+                    modifier = Modifier.testTag("sensi_preset_equilibrado_button")
+                ) { Text("Equilibrado") }
             }
-        ) {
-            Text("Reiniciar calibração")
+
+            // Axis peak & midpoint shaping sliders (0.50x .. 5.00x)
+            Text(
+                text = String.format(Locale.US, "Pico X (arraste rápido) · %.2fx", sensiX),
+                style = MaterialTheme.typography.labelLarge,
+                color = xColor
+            )
+            Slider(
+                value = sensiX,
+                onValueChange = { viewModel.setSensiXY(it, sensiY) },
+                valueRange = 0.5f..5.0f,
+                modifier = Modifier.testTag("sensi_peak_x_slider")
+            )
+
+            Text(
+                text = String.format(Locale.US, "Ponto Médio X (50%% vel.) · %.2fx", midX),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Slider(
+                value = midX,
+                onValueChange = { viewModel.updateSensitivityCurve(midX = it) },
+                valueRange = 0.5f..5.0f,
+                modifier = Modifier.testTag("sensi_mid_x_slider")
+            )
+
+            Text(
+                text = String.format(Locale.US, "Pico Y (arraste vertical) · %.2fx", sensiY),
+                style = MaterialTheme.typography.labelLarge,
+                color = yColor
+            )
+            Slider(
+                value = sensiY,
+                onValueChange = { viewModel.setSensiXY(sensiX, it) },
+                valueRange = 0.5f..5.0f,
+                modifier = Modifier.testTag("sensi_peak_y_slider")
+            )
+
+            Text(
+                text = String.format(Locale.US, "Ponto Médio Y (50%% vel.) · %.2fx", midY),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Slider(
+                value = midY,
+                onValueChange = { viewModel.updateSensitivityCurve(midY = it) },
+                valueRange = 0.5f..5.0f,
+                modifier = Modifier.testTag("sensi_mid_y_slider")
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Suavização · $smoothing%",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Slider(
+                        value = smoothing.toFloat(),
+                        onValueChange = { viewModel.updateSensitivityCurve(smoothing = it.roundToInt()) },
+                        valueRange = 0f..100f,
+                        modifier = Modifier.testTag("sensi_smoothing_slider")
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = String.format(Locale.US, "Zona Morta · %.1f px", deadzonePx),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Slider(
+                        value = deadzonePx,
+                        onValueChange = { viewModel.updateSensitivityCurve(deadzonePx = it) },
+                        valueRange = 0f..4f,
+                        modifier = Modifier.testTag("sensi_deadzone_slider")
+                    )
+                }
+            }
+
+            // Touch Zone selector
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TouchAreaMode.entries.forEach { area ->
+                    FilterChip(
+                        selected = touchArea == area,
+                        onClick = { viewModel.setTouchAreaMode(area) },
+                        label = { Text(area.label) },
+                        modifier = Modifier.testTag("sensi_zone_${area.name.lowercase()}")
+                    )
+                }
+            }
+
+            // Live calibration touch pad measuring real velocity -> curve response
+            Text(
+                text = "Área de Calibração Real: arraste abaixo para testar a curva aplicada no motor.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(190.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(graphBg)
+                    .border(1.dp, gridColor, RoundedCornerShape(16.dp))
+                    .pointerInput(curveMode, sensiX, sensiY, midX, midY, smoothing, deadzonePx, sensiEnabled) {
+                        val previousPositions = mutableMapOf<Long, Pair<Offset, Long>>()
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val nowNs = System.nanoTime()
+                                event.changes.forEach { change ->
+                                    val pointerId = change.id.value
+                                    if (change.pressed) {
+                                        val previous = previousPositions[pointerId]
+                                        if (previous != null && event.type == PointerEventType.Move) {
+                                            val (prevPos, prevTimeNs) = previous
+                                            val dtMs = ((nowNs - prevTimeNs) / 1_000_000f).coerceIn(1f, 80f)
+                                            val delta = change.position - prevPos
+                                            val dist = hypot(delta.x, delta.y)
+                                            val rawSpeed = dist / dtMs
+                                            val smoothFrac = (smoothing / 100f).coerceIn(0f, 0.92f)
+                                            val speedAlpha = 1f - smoothFrac * 0.78f
+                                            liveSpeedPxPerMs = if (liveSpeedPxPerMs <= 0.001f) rawSpeed else {
+                                                liveSpeedPxPerMs + speedAlpha * (rawSpeed - liveSpeedPxPerMs)
+                                            }
+                                            val u = (liveSpeedPxPerMs / 2.6f).coerceIn(0f, 1f)
+                                            liveVelocityNorm = u
+
+                                            val gx = if (sensiEnabled) {
+                                                NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, u, midX, sensiX)
+                                            } else 1.0f
+                                            val gy = if (sensiEnabled) {
+                                                NexoraTouchEngineApi.evaluateSensitivityCurve(curveMode, u, midY, sensiY)
+                                            } else 1.0f
+
+                                            val dzScale = if (sensiEnabled && deadzonePx > 0.05f && dist < deadzonePx) {
+                                                (dist / deadzonePx).coerceIn(0f, 1f) * 0.45f
+                                            } else 1f
+                                            val scaled = Offset(delta.x * gx * dzScale, delta.y * gy * dzScale)
+                                            rawDelta = delta
+                                            mappedDelta = scaled
+                                            rawMarker = Offset(
+                                                (rawMarker.x + delta.x / size.width).coerceIn(0.04f, 0.96f),
+                                                (rawMarker.y + delta.y / size.height).coerceIn(0.04f, 0.96f)
+                                            )
+                                            mappedMarker = Offset(
+                                                (mappedMarker.x + scaled.x / size.width).coerceIn(0.04f, 0.96f),
+                                                (mappedMarker.y + scaled.y / size.height).coerceIn(0.04f, 0.96f)
+                                            )
+                                        }
+                                        previousPositions[pointerId] = change.position to nowNs
+                                    } else {
+                                        previousPositions.remove(pointerId)
+                                    }
+                                    change.consume()
+                                }
+                            }
+                        }
+                    }
+                    .testTag("sensitivity_xy_calibration")
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val rawPt = Offset(rawMarker.x * size.width, rawMarker.y * size.height)
+                    val mappedPt = Offset(mappedMarker.x * size.width, mappedMarker.y * size.height)
+                    drawLine(gridColor.copy(alpha = 0.55f), Offset(center.x, 0f), Offset(center.x, size.height))
+                    drawLine(gridColor.copy(alpha = 0.55f), Offset(0f, center.y), Offset(size.width, center.y))
+
+                    // Raw reference ring
+                    drawLine(gridColor, center, rawPt, strokeWidth = 1.2.dp.toPx())
+                    drawCircle(gridColor, radius = 6.dp.toPx(), center = rawPt, style = Stroke(1.5.dp.toPx()))
+
+                    // Engine-mapped trajectory & reticle
+                    drawLine(xColor.copy(alpha = 0.65f), center, mappedPt, strokeWidth = 2.2.dp.toPx())
+                    drawCircle(yColor.copy(alpha = 0.22f), radius = 22.dp.toPx(), center = mappedPt)
+                    drawCircle(xColor, radius = 7.dp.toPx(), center = mappedPt)
+                }
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = String.format(Locale.US, "Vel %.2f px/ms · Bruto (%d,%d)", liveSpeedPxPerMs, rawDelta.x.roundToInt(), rawDelta.y.roundToInt()),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = String.format(Locale.US, "Motor  X %d · Y %d", mappedDelta.x.roundToInt(), mappedDelta.y.roundToInt()),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = xColor
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        rawDelta = Offset.Zero
+                        mappedDelta = Offset.Zero
+                        liveSpeedPxPerMs = 0f
+                        rawMarker = Offset(0.5f, 0.5f)
+                        mappedMarker = Offset(0.5f, 0.5f)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("reset_calibration_canvas_button")
+                ) {
+                    Text("Centralizar teste")
+                }
+                OutlinedButton(
+                    onClick = { viewModel.resetSensitivityEngine() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("reset_sensi_engine_button")
+                ) {
+                    Text("Restaurar 1.00x")
+                }
+            }
         }
     }
 }

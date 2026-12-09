@@ -28,6 +28,11 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
     @Volatile private var curTouchBoost: Boolean = true
     @Volatile private var curStableEnabled: Boolean = false
     @Volatile private var curStablePercent: Int = 0
+    @Volatile private var curCurveMode: Int = 0
+    @Volatile private var curCurveMidX: Float = 1.25f
+    @Volatile private var curCurveMidY: Float = 1.45f
+    @Volatile private var curCurveSmoothing: Int = 15
+    @Volatile private var curCurveDeadzonePx: Float = 0.0f
     @Volatile private var cachedTouchDeviceId: Int = -1
 
     override fun destroy() {
@@ -224,14 +229,75 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         sensiAccel: Boolean,
         sensiX: Float,
         sensiY: Float
-    ): String = "STANDBY: motor removido"
+    ): String {
+        curSensiX = sensiX.coerceIn(0.5f, 5.0f)
+        curSensiY = sensiY.coerceIn(0.5f, 5.0f)
+        curSensiEnabled = sensiEnabled
+        curAcceleration = sensiAccel
+        curDragEnabled = dragEnabled
+        curDragIntensity = 1.0f + (dragPercent.coerceIn(0, 100) / 100f) * 2.0f
+        curStableEnabled = stableEnabled
+        curStablePercent = stablePercent.coerceIn(0, 100)
+
+        return NexoraTouchMotorBridge.startOrUpdateMotor(
+            screenW = screenW,
+            screenH = screenH,
+            rotation = rotation,
+            dragEnabled = dragEnabled,
+            dragPercent = dragPercent,
+            dragCxPx = dragCxPx,
+            dragCyPx = dragCyPx,
+            dragRadiusPx = dragRadiusPx,
+            stableEnabled = stableEnabled,
+            stablePercent = stablePercent,
+            stableDelayMs = stableDelayMs,
+            stableCxPx = stableCxPx,
+            stableCyPx = stableCyPx,
+            stableRadiusPx = stableRadiusPx,
+            focusEnabled = focusEnabled,
+            focusCxPx = focusCxPx,
+            focusCyPx = focusCyPx,
+            focusRadiusPx = focusRadiusPx,
+            touchAreaMode = touchAreaMode,
+            sensiEnabled = sensiEnabled,
+            sensiAccel = sensiAccel,
+            sensiX = curSensiX,
+            sensiY = curSensiY
+        )
+    }
+
+    override fun updateSensitivityCurve(
+        curveMode: Int,
+        midX: Float,
+        midY: Float,
+        smoothing: Int,
+        deadzonePx: Float
+    ): String {
+        curCurveMode = curveMode.coerceIn(0, 3)
+        curCurveMidX = midX.coerceIn(0.5f, 5.0f)
+        curCurveMidY = midY.coerceIn(0.5f, 5.0f)
+        curCurveSmoothing = smoothing.coerceIn(0, 100)
+        curCurveDeadzonePx = deadzonePx.coerceIn(0f, 4f)
+
+        val nativeRes = NexoraTouchMotorBridge.updateSensitivityCurve(
+            curveMode = curCurveMode,
+            midX = curCurveMidX,
+            midY = curCurveMidY,
+            smoothing = curCurveSmoothing,
+            deadzonePx = curCurveDeadzonePx
+        )
+        if (curSensiEnabled || curDragEnabled || curStableEnabled) {
+            applyUnifiedTouchCalibration()
+        }
+        return nativeRes
+    }
 
     override fun stopNativeTouchMotor(): String {
-        return "PARADO"
+        return NexoraTouchMotorBridge.stopMotor()
     }
 
     override fun getNativeTouchMotorStatus(): String {
-        return "PARADO"
+        return NexoraTouchMotorBridge.getStatus()
     }
 
     private fun findTouchscreenDeviceId(): Int {
@@ -401,6 +467,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
     ): Pair<Int, String> {
         val baseX = if (curSensiEnabled) curSensiX.coerceIn(0.5f, 5.0f) else 1.0f
         val baseY = if (curSensiEnabled) curSensiY.coerceIn(0.5f, 5.0f) else 1.0f
+        val midAvg = ((curCurveMidX + curCurveMidY) * 0.5f).coerceIn(0.5f, 5.0f)
         val dragMult = if (curDragEnabled) {
             1.0f + ((curDragIntensity - 1.0f).coerceIn(0f, 4f) * 0.45f)
         } else {
@@ -410,7 +477,8 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
 
         val peak = maxOf(baseX, effectiveY)
         val avg = (baseX + effectiveY) / 2f
-        val weighted = avg * 0.45f + peak * 0.55f
+        val curveBlend = if (curSensiEnabled) midAvg * 0.25f + avg * 0.35f + peak * 0.40f else avg * 0.45f + peak * 0.55f
+        val weighted = curveBlend.coerceIn(0.5f, 5.0f)
 
         val basePointerSpeed = when {
             weighted < 1.0f -> ((weighted - 1.0f) * 14f).roundToInt().coerceIn(-7, -1)

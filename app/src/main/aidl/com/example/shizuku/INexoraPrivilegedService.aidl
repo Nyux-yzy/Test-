@@ -38,4 +38,5 @@ interface INexoraPrivilegedService {
     String stopNativeGraphicsMotor(boolean restoreSystem) = 33;
     String getNativeGraphicsMotorStatus() = 34;
     String inspectNativeGpuHardware() = 35;
+    String updateSensitivityCurve(int curveMode, float midX, float midY, int smoothing, float deadzonePx) = 37;
 }

@@ -283,6 +283,11 @@ class NexoraFloatingService : Service() {
                 sensiAcceleration = snap.sensiAcceleration,
                 sensiX = snap.sensiX.coerceIn(0.5f, 5.0f),
                 sensiY = snap.sensiY.coerceIn(0.5f, 5.0f),
+                sensiCurveMode = snap.sensiCurveMode,
+                sensiCurveMidX = snap.sensiCurveMidX.coerceIn(0.5f, 5.0f),
+                sensiCurveMidY = snap.sensiCurveMidY.coerceIn(0.5f, 5.0f),
+                sensiCurveSmoothing = snap.sensiCurveSmoothing,
+                sensiDeadzonePx = snap.sensiDeadzonePx,
                 focusCircleSizeDp = snap.focusCircleSizeDp,
                 focusCircleOpacity = snap.focusCircleOpacity,
                 focusCircleXPercent = snap.focusCircleXPercent,
@@ -432,6 +437,13 @@ class NexoraFloatingService : Service() {
                     ShizukuBridge.setBatterySaverMode(true)
                     sessionAppliedSystemAnimOrPerf = true
                 }
+                ShizukuBridge.updateSensitivityCurve(
+                    curveMode = cur.sensiCurveMode.code,
+                    midX = cur.sensiCurveMidX.coerceIn(0.5f, 5.0f),
+                    midY = cur.sensiCurveMidY.coerceIn(0.5f, 5.0f),
+                    smoothing = cur.sensiCurveSmoothing,
+                    deadzonePx = cur.sensiDeadzonePx
+                )
                 ShizukuBridge.applyTouchProfile(
                     sensiX = cur.sensiX.coerceIn(0.5f, 5.0f),
                     sensiY = cur.sensiY.coerceIn(0.5f, 5.0f),
@@ -871,12 +883,20 @@ class NexoraFloatingService : Service() {
             "$dragActive:${cur.dragPercent}:${dragCx.roundToInt()}:${dragCy.roundToInt()}:${dragR.roundToInt()}|" +
             "$stableActive:${cur.stableAimPercent}:${cur.stableAimDelayMs}:${stableCx.roundToInt()}:${stableCy.roundToInt()}:${stableR.roundToInt()}|" +
             "$focusActive:$areaOrdinal:${focusCx.roundToInt()}:${focusCy.roundToInt()}:${focusR.roundToInt()}|" +
-            "$sensiActive:${cur.sensiAcceleration}:${cur.sensiX}:${cur.sensiY}"
+            "$sensiActive:${cur.sensiAcceleration}:${cur.sensiX}:${cur.sensiY}|" +
+            "${cur.sensiCurveMode.code}:${cur.sensiCurveMidX}:${cur.sensiCurveMidY}:${cur.sensiCurveSmoothing}:${cur.sensiDeadzonePx}"
 
         if (sig == lastNativeMotorSignature && ShizukuBridge.status.value.isServiceBound) {
             return
         }
         lastNativeMotorSignature = ""
+        ShizukuBridge.updateSensitivityCurve(
+            curveMode = cur.sensiCurveMode.code,
+            midX = cur.sensiCurveMidX.coerceIn(0.5f, 5.0f),
+            midY = cur.sensiCurveMidY.coerceIn(0.5f, 5.0f),
+            smoothing = cur.sensiCurveSmoothing,
+            deadzonePx = cur.sensiDeadzonePx
+        )
         val result = ShizukuBridge.updateNativeTouchMotor(
             screenW = screenW,
             screenH = screenH,
@@ -1181,6 +1201,11 @@ class NexoraFloatingService : Service() {
                         it.copy(
                             sensiX = 1.0f,
                             sensiY = 1.0f,
+                            sensiCurveMode = SensiCurveMode.LINEAR,
+                            sensiCurveMidX = 1.0f,
+                            sensiCurveMidY = 1.0f,
+                            sensiCurveSmoothing = 0,
+                            sensiDeadzonePx = 0f,
                             dragBoostEnabled = false,
                             dragPercent = 0,
                             dragBoostIntensity = 1.0f,
@@ -1188,7 +1213,12 @@ class NexoraFloatingService : Service() {
                         )
                     }
                     preferencesRepository.setSensiXY(1.0f, 1.0f)
+                    preferencesRepository.setSensiCurveConfig(SensiCurveMode.LINEAR, 1.0f, 1.0f, 0, 0f)
                     preferencesRepository.setDragBoostConfig(false, 1.0f)
+                    if (isGameSessionActive() && ShizukuBridge.status.value.isReady) {
+                        ShizukuBridge.updateSensitivityCurve(SensiCurveMode.LINEAR.code, 1.0f, 1.0f, 0, 0f)
+                        scheduleNativeTouchMotorSync(0L)
+                    }
                     showBottomToastPill("Sensibilidade restaurada para 1.00x")
                 }
             },
@@ -1437,7 +1467,7 @@ class NexoraFloatingService : Service() {
             },
             onToggleScreenRecord = { toggleScreenRecording() },
             onCaptureScreenshot = { captureGameScreenshot() },
-            onSaveSensiConfig = { enabled, accel, areaMode, sx, sy ->
+            onSaveSensiConfig = { enabled, accel, areaMode, sx, sy, curveMode ->
                 val clampedX = sx.coerceIn(0.5f, 5.0f)
                 val clampedY = sy.coerceIn(0.5f, 5.0f)
                 FloatingOverlayBus.update {
@@ -1447,6 +1477,7 @@ class NexoraFloatingService : Service() {
                         touchAreaMode = areaMode,
                         sensiX = clampedX,
                         sensiY = clampedY,
+                        sensiCurveMode = curveMode,
                         touchZoneApiEnabled = enabled,
                         isMenuExpanded = false
                     )
@@ -1454,15 +1485,29 @@ class NexoraFloatingService : Service() {
                 val xTxt = String.format(Locale.US, "%.2f", clampedX)
                 val yTxt = String.format(Locale.US, "%.2f", clampedY)
                 showBottomToastPill(
-                    if (enabled) "Sensi salva · X $xTxt · Y $yTxt (${areaMode.label})" else "Sensi desativada"
+                    if (enabled) "Sensi salva · X $xTxt · Y $yTxt (${curveMode.label})" else "Sensi desativada"
                 )
                 serviceScope.launch {
+                    val cur = FloatingOverlayBus.state.value
                     preferencesRepository.setSensiFlags(enabled, accel)
                     preferencesRepository.setTouchAreaMode(areaMode)
                     preferencesRepository.setSensiXY(clampedX, clampedY)
+                    preferencesRepository.setSensiCurveConfig(
+                        curveMode,
+                        cur.sensiCurveMidX,
+                        cur.sensiCurveMidY,
+                        cur.sensiCurveSmoothing,
+                        cur.sensiDeadzonePx
+                    )
                     preferencesRepository.setTouchZoneApiEnabled(enabled)
                     if (isGameSessionActive() && ShizukuBridge.status.value.isReady) {
-                        val cur = FloatingOverlayBus.state.value
+                        ShizukuBridge.updateSensitivityCurve(
+                            curveMode.code,
+                            cur.sensiCurveMidX,
+                            cur.sensiCurveMidY,
+                            cur.sensiCurveSmoothing,
+                            cur.sensiDeadzonePx
+                        )
                         lastBoostBanner = ShizukuBridge.applyTouchProfile(
                             sensiX = clampedX,
                             sensiY = clampedY,
@@ -1472,6 +1517,7 @@ class NexoraFloatingService : Service() {
                             dragIntensity = cur.dragBoostIntensity,
                             touchBoost = cur.touchBoostEnabled
                         )
+                        scheduleNativeTouchMotorSync(0L)
                     }
                 }
             },

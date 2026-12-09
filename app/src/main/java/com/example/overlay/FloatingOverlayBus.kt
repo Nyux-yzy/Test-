@@ -12,6 +12,22 @@ enum class TouchAreaMode(val label: String) {
     FOCUS_CIRCLE("Área de foco")
 }
 
+enum class SensiCurveMode(
+    val code: Int,
+    val label: String,
+    val shortLabel: String,
+    val description: String
+) {
+    LINEAR(0, "Linear 1:1", "Linear", "Resposta proporcional direta em todo o arraste"),
+    CATMULL_ROM(1, "Curva-S Suave", "Curva-S", "Spline Catmull-Rom: precisão fina + aceleração média"),
+    EXPONENTIAL(2, "Capa Progressivo", "Progressivo", "Controle suave no início com subida rápida de mira"),
+    NEAREST(3, "Degrau Tático", "Degrau", "Transição rápida em dois estágios de precisão e velocidade");
+
+    companion object {
+        fun fromCode(code: Int): SensiCurveMode = entries.firstOrNull { it.code == code } ?: LINEAR
+    }
+}
+
 data class FloatingOverlayState(
     val isServiceRunning: Boolean = false,
     val isBubbleVisible: Boolean = false,
@@ -47,6 +63,11 @@ data class FloatingOverlayState(
     val sensiAcceleration: Boolean = true,
     val sensiX: Float = 1.25f,
     val sensiY: Float = 1.45f,
+    val sensiCurveMode: SensiCurveMode = SensiCurveMode.LINEAR,
+    val sensiCurveMidX: Float = 1.25f,
+    val sensiCurveMidY: Float = 1.45f,
+    val sensiCurveSmoothing: Int = 15,
+    val sensiDeadzonePx: Float = 0.0f,
     val focusCircleSizeDp: Int = 130,
     val focusCircleOpacity: Int = 45,
     val focusCircleXPercent: Float = 0.72f,

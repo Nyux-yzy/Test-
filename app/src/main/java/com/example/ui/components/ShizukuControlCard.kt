@@ -164,6 +164,25 @@ fun ShizukuControlCard(
                 }
             }
 
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+                        }.onFailure {
+                            android.widget.Toast.makeText(context, "Abra as Opções do desenvolvedor nos ajustes do Android.", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Depuração por Wi-Fi") }
+                if (!shizukuStatus.isReady) {
+                    Text(
+                        "Conecte-se ao Wi-Fi e ative a depuração sem fio nas Opções do desenvolvedor. No Shizuku, faça o pareamento com o código do Android e toque em Iniciar. Volte aqui para autorizar o Nexora.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
             if (!shizukuStatus.isReady) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

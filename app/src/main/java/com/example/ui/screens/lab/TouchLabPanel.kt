@@ -505,13 +505,22 @@ private enum class CurveFilter(val label: String) {
 @Composable
 private fun SensitivityCurveCard() {
     var filter by remember { mutableStateOf(CurveFilter.LINEAR) }
-    var midpoint by remember { mutableFloatStateOf(2.5f) }
-    var input by remember { mutableFloatStateOf(0.5f) }
-    val lineColor = MaterialTheme.colorScheme.primary
+    var midpointX by remember { mutableFloatStateOf(2.5f) }
+    var midpointY by remember { mutableFloatStateOf(2.5f) }
+    var inputX by remember { mutableFloatStateOf(0.5f) }
+    var inputY by remember { mutableFloatStateOf(0.5f) }
+    var rawDelta by remember { mutableStateOf(Offset.Zero) }
+    var simulatedDelta by remember { mutableStateOf(Offset.Zero) }
+    var marker by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
+
+    val gainX = filter.evaluate(inputX, midpointX)
+    val gainY = filter.evaluate(inputY, midpointY)
+    val xColor = MaterialTheme.colorScheme.primary
+    val yColor = MaterialTheme.colorScheme.secondary
     val gridColor = MaterialTheme.colorScheme.outlineVariant
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Simulação local da curva (0–5×)")
+        Text("Curvas independentes para os eixos X e Y")
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -520,20 +529,108 @@ private fun SensitivityCurveCard() {
                 FilterChip(filter == option, { filter = option }, { Text(option.label) })
             }
         }
-        Canvas(Modifier.fillMaxWidth().height(140.dp)) {
-            fun point(x: Float) = Offset(x * size.width, size.height * (1f - filter.evaluate(x, midpoint) / 5f))
+
+        Canvas(Modifier.fillMaxWidth().height(150.dp)) {
             for (step in 0..5) {
                 val y = size.height * step / 5f
                 drawLine(gridColor, Offset(0f, y), Offset(size.width, y))
             }
             for (step in 1..100) {
-                drawLine(lineColor, point((step - 1) / 100f), point(step / 100f), strokeWidth = 2.dp.toPx())
+                val from = (step - 1) / 100f
+                val to = step / 100f
+                val xFrom = Offset(from * size.width, size.height * (1f - filter.evaluate(from, midpointX) / 5f))
+                val xTo = Offset(to * size.width, size.height * (1f - filter.evaluate(to, midpointX) / 5f))
+                val yFrom = Offset(from * size.width, size.height * (1f - filter.evaluate(from, midpointY) / 5f))
+                val yTo = Offset(to * size.width, size.height * (1f - filter.evaluate(to, midpointY) / 5f))
+                drawLine(xColor, xFrom, xTo, strokeWidth = 2.dp.toPx())
+                drawLine(yColor, yFrom, yTo, strokeWidth = 2.dp.toPx())
             }
-            drawCircle(lineColor, radius = 4.dp.toPx(), center = point(input))
+            drawCircle(xColor, radius = 4.dp.toPx(), center = Offset(inputX * size.width, size.height * (1f - gainX / 5f)))
+            drawCircle(yColor, radius = 4.dp.toPx(), center = Offset(inputY * size.width, size.height * (1f - gainY / 5f)))
         }
-        Text("Multiplicador no meio da curva")
-        Slider(value = midpoint, onValueChange = { midpoint = it }, valueRange = 0f..5f)
-        Text("Entrada: ${(input * 100).roundToInt()}% · Saída: ${"%.2f".format(filter.evaluate(input, midpoint))}×")
-        Slider(value = input, onValueChange = { input = it })
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("X: ${"%.2f".format(gainX)}×", color = xColor)
+            Text("Y: ${"%.2f".format(gainY)}×", color = yColor)
+        }
+
+        Text("Ponto intermediário de X · ${"%.2f".format(midpointX)}×")
+        Slider(value = midpointX, onValueChange = { midpointX = it }, valueRange = 0f..5f)
+        Text("Ponto intermediário de Y · ${"%.2f".format(midpointY)}×")
+        Slider(value = midpointY, onValueChange = { midpointY = it }, valueRange = 0f..5f)
+
+        Text("Sensibilidade X · entrada ${(inputX * 100).roundToInt()}% → ${"%.2f".format(gainX)}×")
+        Slider(value = inputX, onValueChange = { inputX = it })
+        Text("Sensibilidade Y · entrada ${(inputY * 100).roundToInt()}% → ${"%.2f".format(gainY)}×")
+        Slider(value = inputY, onValueChange = { inputY = it })
+
+        Text(
+            "Calibração local: arraste abaixo para comparar o delta real com a resposta simulada.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(210.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .border(1.dp, gridColor, RoundedCornerShape(16.dp))
+                .pointerInput(filter, inputX, inputY, midpointX, midpointY) {
+                    val previousPositions = mutableMapOf<Long, Offset>()
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { change ->
+                                val pointerId = change.id.value
+                                if (change.pressed) {
+                                    val previous = previousPositions[pointerId]
+                                    if (previous != null && event.type == PointerEventType.Move) {
+                                        val delta = change.position - previous
+                                        val scaled = Offset(delta.x * gainX, delta.y * gainY)
+                                        rawDelta = delta
+                                        simulatedDelta = scaled
+                                        marker = Offset(
+                                            (marker.x + scaled.x / size.width).coerceIn(0f, 1f),
+                                            (marker.y + scaled.y / size.height).coerceIn(0f, 1f)
+                                        )
+                                    }
+                                    previousPositions[pointerId] = change.position
+                                } else {
+                                    previousPositions.remove(pointerId)
+                                }
+                                change.consume()
+                            }
+                        }
+                    }
+                }
+                .testTag("sensitivity_xy_calibration")
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val point = Offset(marker.x * size.width, marker.y * size.height)
+                drawLine(gridColor, Offset(center.x, 0f), Offset(center.x, size.height))
+                drawLine(gridColor, Offset(0f, center.y), Offset(size.width, center.y))
+                drawLine(xColor.copy(alpha = 0.55f), center, point, strokeWidth = 2.dp.toPx())
+                drawCircle(xColor.copy(alpha = 0.2f), radius = 22.dp.toPx(), center = point)
+                drawCircle(xColor, radius = 7.dp.toPx(), center = point)
+            }
+            Column(
+                modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text("Bruto  X ${rawDelta.x.roundToInt()} · Y ${rawDelta.y.roundToInt()}", style = MaterialTheme.typography.labelSmall)
+                Text("Simulado  X ${simulatedDelta.x.roundToInt()} · Y ${simulatedDelta.y.roundToInt()}", style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        OutlinedButton(
+            onClick = {
+                rawDelta = Offset.Zero
+                simulatedDelta = Offset.Zero
+                marker = Offset(0.5f, 0.5f)
+            }
+        ) {
+            Text("Reiniciar calibração")
+        }
     }
 }
+

@@ -490,14 +490,15 @@ private fun TextureComparisonPreviewCard(
     modifier: Modifier = Modifier
 ) {
     val baseBitmap = remember { createProceduralSceneBitmap(280, 190) }
-    val afterBitmap = remember(config.detailLevel, config.steppedDistance, config.enabled) {
+    val afterBitmap = remember(config.detailLevel, config.steppedDistance, config.crispPixels, config.enabled) {
         if (!config.enabled || config.detailLevel == TextureDetailLevel.ORIGINAL) {
             baseBitmap
         } else {
             createDownsampledSceneBitmap(
                 source = baseBitmap,
                 detailLevel = config.detailLevel,
-                steppedDistance = config.steppedDistance
+                steppedDistance = config.steppedDistance,
+                smooth = !config.crispPixels
             )
         }
     }
@@ -542,7 +543,7 @@ private fun TextureComparisonPreviewCard(
                         filterQuality = if (config.crispPixels && config.enabled) {
                             FilterQuality.None
                         } else {
-                            FilterQuality.Medium
+                            FilterQuality.Low
                         }
                     )
                 }
@@ -1064,8 +1065,8 @@ private fun TexturaControlsPanel(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         ToggleFeatureBox(
-            title = "Pixels Nítidos",
-            subtitle = "Bordas das texturas em blocos. Desative para um desfoque suave.",
+            title = "Filtro da prévia",
+            subtitle = if (config.crispPixels) "Nearest · em blocos" else "Bilinear · suave",
             checked = config.crispPixels,
             onCheckedChange = { onChangeConfig(config.copy(enabled = true, crispPixels = it)) },
             testTag = "textura_crisp_pixels_switch",
@@ -1434,7 +1435,8 @@ private fun createHudSceneBitmap(width: Int, height: Int): ImageBitmap {
 private fun createDownsampledSceneBitmap(
     source: ImageBitmap,
     detailLevel: TextureDetailLevel,
-    steppedDistance: Boolean
+    steppedDistance: Boolean,
+    smooth: Boolean
 ): ImageBitmap {
     val srcAndroid = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
     val buffer = IntArray(source.width * source.height)
@@ -1443,18 +1445,18 @@ private fun createDownsampledSceneBitmap(
 
     val cols = detailLevel.previewGridCount.coerceAtLeast(6)
     val rows = ((cols.toFloat() * source.height) / source.width).roundToInt().coerceAtLeast(5)
-    val tiny = Bitmap.createScaledBitmap(srcAndroid, cols, rows, false)
+    val tiny = Bitmap.createScaledBitmap(srcAndroid, cols, rows, smooth)
 
     if (!steppedDistance) {
         return tiny.asImageBitmap()
     }
 
-    val out = Bitmap.createScaledBitmap(tiny, source.width, source.height, false)
+    val out = Bitmap.createScaledBitmap(tiny, source.width, source.height, smooth)
     val canvas = AndroidCanvas(out)
     val farCols = (cols * 0.55f).roundToInt().coerceAtLeast(4)
     val farRows = (rows * 0.55f).roundToInt().coerceAtLeast(4)
     val farTiny = Bitmap.createScaledBitmap(srcAndroid, farCols, farRows, true)
-    val farFull = Bitmap.createScaledBitmap(farTiny, source.width, source.height, false)
+    val farFull = Bitmap.createScaledBitmap(farTiny, source.width, source.height, smooth)
 
     val bandTop = (source.height * 0.42f).roundToInt()
     val bandMid = (source.height * 0.68f).roundToInt()

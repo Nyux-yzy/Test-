@@ -766,11 +766,7 @@ void compute_slot_trajectory(
         const float sx = clampf_val(cfg.sensiX, 0.5f, 5.0f);
         const float sy = clampf_val(cfg.sensiY, 0.5f, 5.0f);
         scaleX = sx;
-        // Keep minute vertical sensor noise at physical gain during a horizontal swipe.
-        // Preserve normal Y gain on deliberate vertical and diagonal movements.
-        const bool horizontalJitter = !slot.inStable && !slot.inDrag &&
-            fabsf(dStepY) <= 1.0f && fabsf(dStepX) > 4.0f * fabsf(dStepY);
-        scaleY = horizontalJitter ? std::min(1.0f, sy) : sy;
+        scaleY = sy;
     }
 
     float accelMult = 1.0f;
@@ -795,6 +791,17 @@ void compute_slot_trajectory(
     if (!slot.hasSentOut) {
         slot.outScrX = clampf_val(slot.startScrX, 0.0f, maxScrX);
         slot.outScrY = clampf_val(slot.startScrY, 0.0f, maxScrY);
+    } else if (applySensi && !slot.inStable && !slot.inDrag) {
+        // Use physical displacement from finger-down so a return to the same
+        // coordinate always produces the same output, even after clipping.
+        const auto axisOffset = [&](float displacement, float gain) {
+            const float boost = cfg.sensiAccel
+                ? 1.0f + 0.45f * clampf_val(fabsf(displacement) / 80.0f, 0.0f, 1.0f)
+                : 1.0f;
+            return displacement * gain * boost;
+        };
+        slot.outScrX = clampf_val(slot.startScrX + axisOffset(rawScrX - slot.startScrX, scaleX), 0.0f, maxScrX);
+        slot.outScrY = clampf_val(slot.startScrY + axisOffset(rawScrY - slot.startScrY, scaleY), 0.0f, maxScrY);
     } else {
         const float autoHoldDy = compute_auto_hold_dy(slot, cfg, packetTimeUs, dtMs, manualSpeedY);
         slot.outScrX = clampf_val(slot.outScrX + dStepX * scaleX * accelMult, 0.0f, maxScrX);

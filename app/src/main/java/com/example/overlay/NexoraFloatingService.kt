@@ -202,6 +202,7 @@ class NexoraFloatingService : Service() {
     private var nativeGraphicsSyncJob: Job? = null
     private var lastNativeMotorSignature: String = ""
     private var lastNativeGraphicsSignature: String = ""
+    private var lastObservedGraphicsBusSignature: String = ""
     private var lastShizukuBoundForMotor: Boolean = false
     private var prefsLoaded = false
     private val circleBoundsLoc = IntArray(2)
@@ -926,8 +927,6 @@ class NexoraFloatingService : Service() {
         if (sig == lastNativeGraphicsSignature && ShizukuBridge.status.value.isServiceBound) {
             return
         }
-        lastNativeGraphicsSignature = sig
-
         val res = ShizukuBridge.updateNativeGraphicsMotor(
             packageName = pkg,
             presetKey = cur.graphicsPreset,
@@ -945,8 +944,16 @@ class NexoraFloatingService : Service() {
             forceGpu = cur.texturaForceGpu,
             preserveSensiAndHud = cur.texturaPreserveSensiAndHud
         )
-        if (res.startsWith("ATIVO:")) {
-            lastBoostBanner = res.removePrefix("ATIVO:").trim()
+        if (res.startsWith("ATIVO:") || res.startsWith("STANDBY:")) {
+            lastNativeGraphicsSignature = sig
+            if (res.startsWith("ATIVO:")) {
+                lastBoostBanner = res.removePrefix("ATIVO:").trim()
+            }
+        } else {
+            // A transient Shizuku command failure must not be cached as a successful
+            // graphics profile, or the next state sync would keep the game unchanged.
+            lastNativeGraphicsSignature = ""
+            if (isGameSessionActive()) scheduleNativeGraphicsMotorSync(1_500L)
         }
     }
 
@@ -2559,6 +2566,20 @@ class NexoraFloatingService : Service() {
         serviceScope.launch {
             FloatingOverlayBus.state.collect { state ->
                 val overlayVisible = state.isServiceRunning && (state.isBubbleVisible || state.alwaysShowBubble)
+                val graphicsBusSignature = if (state.isServiceRunning && state.activeGamePackage.isNotBlank()) {
+                    "${state.activeGamePackage}|${state.graphicsPreset}|${state.reducedGraphicsScale}|" +
+                        "${state.textureLodBias}|${state.gpuDriverMode}|${state.disableVsync}|" +
+                        "${state.texturaCrispPixels}|${state.texturaSteppedDistance}|" +
+                        "${state.texturaForceGpu}|${state.texturaPreserveSensiAndHud}"
+                } else {
+                    ""
+                }
+                if (graphicsBusSignature != lastObservedGraphicsBusSignature) {
+                    lastObservedGraphicsBusSignature = graphicsBusSignature
+                    if (graphicsBusSignature.isNotEmpty() && isGameSessionActive()) {
+                        scheduleNativeGraphicsMotorSync(100L)
+                    }
+                }
                 val anyModalOpen = state.isMenuExpanded || state.isDragAdjustOpen || state.isResolutionPanelOpen ||
                     state.isOverlayAjustesOpen || state.isMacroPanelOpen || state.isHzPanelOpen ||
                     state.isStableAimPanelOpen || state.isFocusAreaPanelOpen || state.isAudioPanelOpen

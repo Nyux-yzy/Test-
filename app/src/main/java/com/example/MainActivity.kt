@@ -234,18 +234,6 @@ private fun NexoraAppShell(
             }
         }
     }
-    val onboardingCompleted by container.preferencesRepository.onboardingCompleted
-        .collectAsStateWithLifecycle(initialValue = null)
-
-    if (onboardingCompleted == null && !startInTextura) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-        )
-        return
-    }
-
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val isHome = currentDestination?.hasRoute(NexoraDestination.Home::class) == true
@@ -336,10 +324,12 @@ private fun NexoraAppShell(
             ) {
                 NavHost(
                     navController = navController,
-                    startDestination = when {
-                        startInTextura -> NexoraDestination.TexturaLeve(startTexturaPackage)
-                        onboardingCompleted == false -> NexoraDestination.Setup
-                        else -> NexoraDestination.Home
+                    // Keep the permission checklist available from Settings, but never
+                    // interrupt app/game launch with first-run activation screens.
+                    startDestination = if (startInTextura) {
+                        NexoraDestination.TexturaLeve(startTexturaPackage)
+                    } else {
+                        NexoraDestination.Home
                     },
                     modifier = Modifier
                         .fillMaxSize()

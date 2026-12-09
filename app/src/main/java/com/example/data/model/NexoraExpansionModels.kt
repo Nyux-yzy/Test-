@@ -133,27 +133,29 @@ data class GraphicsConsoleConfig(
         return when (presetKey) {
             "ULTRA_BAIXO" -> copy(
                 graphicsPreset = "ULTRA_BAIXO",
-                gameScalePct = 100,
-                textureLodBias = 4.0f,
-                msaa4x = false,
-                disableVsync = true,
-                driverMode = "ANGLE_VULKAN",
-                gameMode = "PERFORMANCE",
-                fpsLimit = 0,
-                fixedPerfMode = true,
-                systemAnimScale = "OFF"
-            )
-            "BAIXO" -> copy(
-                graphicsPreset = "BAIXO",
+                // Use GameManager downscaling at the game's render surface while keeping
+                // the phone's display resolution unchanged.
                 gameScalePct = 65,
                 textureLodBias = 2.0f,
                 msaa4x = false,
-                disableVsync = true,
-                driverMode = "GAME_DRIVER",
+                disableVsync = false,
+                driverMode = "DEFAULT",
                 gameMode = "PERFORMANCE",
-                fpsLimit = 90,
+                fpsLimit = 0,
                 fixedPerfMode = true,
-                systemAnimScale = "FAST"
+                systemAnimScale = "NORMAL"
+            )
+            "BAIXO" -> copy(
+                graphicsPreset = "BAIXO",
+                gameScalePct = 80,
+                textureLodBias = 1.0f,
+                msaa4x = false,
+                disableVsync = false,
+                driverMode = "DEFAULT",
+                gameMode = "PERFORMANCE",
+                fpsLimit = 0,
+                fixedPerfMode = true,
+                systemAnimScale = "NORMAL"
             )
             "ALTO" -> copy(
                 graphicsPreset = "ALTO",
@@ -161,7 +163,7 @@ data class GraphicsConsoleConfig(
                 textureLodBias = -1.0f,
                 msaa4x = false,
                 disableVsync = true,
-                driverMode = "SKIAVK",
+                driverMode = "DEFAULT",
                 gameMode = "PERFORMANCE",
                 fpsLimit = 120,
                 colorMode = "VIVID",
@@ -173,7 +175,7 @@ data class GraphicsConsoleConfig(
                 textureLodBias = -2.0f,
                 msaa4x = true,
                 disableVsync = false,
-                driverMode = "ANGLE_VULKAN",
+                driverMode = "DEFAULT",
                 gameMode = "PERFORMANCE",
                 fpsLimit = 0,
                 colorMode = "HIGH_CONTRAST",

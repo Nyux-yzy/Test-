@@ -1180,6 +1180,7 @@ private fun GraficosConsoleTab(
     val gpuSummary = remember(nativeGpuHardware) {
         parseNativeGpuHardwareSummary(nativeGpuHardware)
     }
+    var showAdvanced by remember { mutableStateOf(false) }
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -1190,7 +1191,7 @@ private fun GraficosConsoleTab(
             shape = RoundedCornerShape(18.dp),
             color = CONSOLE_PANEL,
             modifier = Modifier
-                .weight(1.1f)
+                .weight(if (showAdvanced) 1.1f else 1f)
                 .fillMaxHeight()
                 .border(1.dp, CONSOLE_BORDER, RoundedCornerShape(18.dp))
         ) {
@@ -1203,17 +1204,20 @@ private fun GraficosConsoleTab(
             ) {
                 Text("GRÁFICOS", style = NexoraMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
 
-                Text("Perfis rápidos", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                Text("Escolha o visual", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                Text(
+                    "O Nexora aplica escala e textura automaticamente.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF8C9BB0)
+                )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(
-                        "ULTRA_BAIXO" to "Massinha (texturas)",
-                        "BAIXO" to "Baixo (65%)",
-                        "EQUILIBRADO" to "Equilibrado",
-                        "ALTO" to "Alto",
-                        "ULTRA_MAX" to "Ultra Máx"
+                        "EQUILIBRADO" to "Padrão",
+                        "BAIXO" to "Leve",
+                        "ULTRA_BAIXO" to "Massinha"
                     ).forEach { (presetKey, label) ->
                         ConsolePillOption(
                             label = label,
@@ -1223,7 +1227,14 @@ private fun GraficosConsoleTab(
                         )
                     }
                 }
+                OutlinedButton(
+                    onClick = { showAdvanced = !showAdvanced },
+                    modifier = Modifier.fillMaxWidth().testTag("console_gfx_advanced_toggle")
+                ) {
+                    Text(if (showAdvanced) "Ocultar ajustes avançados" else "Mais ajustes")
+                }
 
+                if (showAdvanced) {
                 HorizontalDivider(color = CONSOLE_BORDER)
 
                 Text("Taxa de atualização", style = MaterialTheme.typography.titleSmall, color = Color.White)
@@ -1338,9 +1349,11 @@ private fun GraficosConsoleTab(
                         modifier = Modifier.testTag("console_gfx_msaa_switch")
                     )
                 }
+                }
             }
         }
 
+        if (showAdvanced) {
         // Right Card: DESEMPENHO & DRIVER GPU
         Surface(
             shape = RoundedCornerShape(18.dp),
@@ -1509,6 +1522,7 @@ private fun GraficosConsoleTab(
                     color = Color(0xFF8C9BB0)
                 )
             }
+        }
         }
     }
 }

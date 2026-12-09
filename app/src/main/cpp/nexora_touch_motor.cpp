@@ -766,11 +766,7 @@ void compute_slot_trajectory(
         const float sx = clampf_val(cfg.sensiX, 0.5f, 5.0f);
         const float sy = clampf_val(cfg.sensiY, 0.5f, 5.0f);
         scaleX = sx;
-        const bool horizontalSwipeNoise =
-            !slot.inStable && !slot.inDrag &&
-            fabsf(dStepY) <= 1.5f &&
-            fabsf(dStepX) >= std::max(6.0f, fabsf(dStepY) * 4.0f);
-        scaleY = horizontalSwipeNoise ? std::min(1.0f, sy) : sy;
+        scaleY = sy;
     }
 
     float accelMult = 1.0f;

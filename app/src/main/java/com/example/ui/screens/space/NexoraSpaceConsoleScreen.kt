@@ -1372,28 +1372,6 @@ private fun GraficosConsoleTab(
 
                 HorizontalDivider(color = CONSOLE_BORDER)
 
-                Text("Driver GPU", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(
-                        "DEFAULT" to "Padrão",
-                        "ANGLE_VULKAN" to "ANGLE Vulkan",
-                        "GAME_DRIVER" to "Game Driver",
-                        "SKIAVK" to "SkiaVK"
-                    ).forEach { (driverKey, label) ->
-                        ConsolePillOption(
-                            label = label,
-                            selected = config.driverMode == driverKey,
-                            onClick = { onUpdateConfig(config.copy(driverMode = driverKey)) },
-                            modifier = Modifier.testTag("console_gfx_driver_${driverKey.lowercase()}")
-                        )
-                    }
-                }
-
-                HorizontalDivider(color = CONSOLE_BORDER)
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

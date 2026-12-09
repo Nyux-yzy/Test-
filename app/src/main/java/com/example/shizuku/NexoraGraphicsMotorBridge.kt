@@ -97,30 +97,9 @@ object NexoraGraphicsMotorBridge {
         forceGpu: Boolean,
         preserveSensiAndHud: Boolean
     ): String {
-        if (!ensureLoaded()) {
-            return "JNI_UNAVAILABLE:${loadError ?: "unknown"}"
-        }
-        return runCatching {
-            nativeApplyGraphicsMotor(
-                packageName,
-                presetKey,
-                fpsLimit,
-                downscaleFactor,
-                gameModeCode,
-                msaa4x,
-                colorSaturation,
-                colorMode,
-                textureLodBias,
-                driverMode,
-                disableVsync,
-                crispPixels,
-                steppedDistance,
-                forceGpu,
-                preserveSensiAndHud
-            )
-        }.getOrElse { err ->
-            "JNI_ERR:${err.message ?: err.javaClass.simpleName}"
-        }
+        // Graphics motor intentionally disabled. Restore any previously applied
+        // device/game settings and keep the game at its normal graphics profile.
+        return stopGraphicsMotor(restoreSystem = true).let { "DESATIVADO: gráficos padrão" }
     }
 
     fun stopGraphicsMotor(restoreSystem: Boolean = true): String {

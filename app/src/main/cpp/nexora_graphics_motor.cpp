@@ -448,31 +448,6 @@ std::string build_full_apply_script(const GraphicsMotorConfig& cfg) {
     s.reserve(2048);
 
     if (!pkg.empty()) {
-        s += "cmd game mode ";
-        s += modeArg;
-        s += " ";
-        s += pkg;
-        s += "\n";
-
-        if (safeScale >= 0.99f) {
-            s += "cmd game downscale disable ";
-            s += pkg;
-            s += "\n";
-        } else {
-            s += "cmd game downscale ";
-            s += scaleStr;
-            s += " ";
-            s += pkg;
-            s += "\n";
-        }
-
-        if (cfg.fpsLimit > 0) {
-            char fpsCmd[128];
-            snprintf(fpsCmd, sizeof(fpsCmd), "cmd game set --mode %d --fps %d %s\n",
-                     cfg.gameModeCode, cfg.fpsLimit, pkg.c_str());
-            s += fpsCmd;
-        }
-
         std::string overlayVal = "mode=" + std::to_string(cfg.gameModeCode);
         if (safeScale < 0.99f) {
             overlayVal += ",downscaleFactor=";
@@ -489,7 +464,9 @@ std::string build_full_apply_script(const GraphicsMotorConfig& cfg) {
         s += pkg;
         s += " ";
         s += overlayVal;
-        s += "\n";
+        s += "\ncmd game mode ";
+        s += modeArg;
+        s += " " + pkg + "\n";
     }
 
     // Driver & HWUI pipeline selection
@@ -567,7 +544,7 @@ std::string build_restore_script(const std::string& pkgRaw) {
     std::string s;
     if (!pkg.empty()) {
         s += "cmd game mode standard " + pkg + "\n";
-        s += "cmd game downscale disable " + pkg + "\n";
+
 
     }
     s += "setprop debug.egl.lod_bias 0\n";

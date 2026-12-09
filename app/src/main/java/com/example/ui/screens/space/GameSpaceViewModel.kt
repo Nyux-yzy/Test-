@@ -392,12 +392,6 @@ class GameSpaceViewModel(
 
     fun launchGame(profile: GameProfile, startFloating: () -> Boolean = { false }) {
         viewModelScope.launch {
-            if (!appsScanner.launchPackage(profile.packageName)) {
-                _launchFeedback.value = "Não foi possível abrir ${profile.appName} neste dispositivo."
-                return@launch
-            }
-            val floatingStarted = runCatching { startFloating() }.getOrDefault(false)
-            gameRepository.recordLaunch(profile.packageName)
             val savedPrefs = preferencesRepository.readInitialOverlayPrefs()
             val savedSensiX = savedPrefs.sensiX.coerceIn(0.5f, 5.0f)
             val savedSensiY = savedPrefs.sensiY.coerceIn(0.5f, 5.0f)
@@ -413,16 +407,7 @@ class GameSpaceViewModel(
                 else -> profile.resolutionScale / 100f
             }
             val shizukuReady = ShizukuBridge.status.value.isReady
-            if (shizukuReady && !floatingStarted) {
-                ShizukuBridge.applyTouchProfile(
-                    sensiX = savedSensiX,
-                    sensiY = savedSensiY,
-                    sensiEnabled = savedPrefs.sensiEnabled,
-                    acceleration = savedPrefs.sensiAcceleration,
-                    dragEnabled = savedPrefs.dragBoostEnabled,
-                    dragIntensity = savedPrefs.dragBoostIntensity,
-                    touchBoost = FloatingOverlayBus.state.value.touchBoostEnabled
-                )
+            if (shizukuReady) {
                 val modeCode = when (gfx.gameMode) {
                     "STANDARD" -> 1
                     "BATTERY" -> 3
@@ -444,6 +429,24 @@ class GameSpaceViewModel(
                     steppedDistance = tex.steppedDistance,
                     forceGpu = tex.forceGpuDriver,
                     preserveSensiAndHud = tex.preserveSensiAndHud && !modoLeveOn && gfx.gameScalePct >= 100
+                )
+            }
+            if (!appsScanner.launchPackage(profile.packageName)) {
+                if (shizukuReady) ShizukuBridge.stopNativeGraphicsMotor(true)
+                _launchFeedback.value = "Não foi possível abrir ${profile.appName} neste dispositivo."
+                return@launch
+            }
+            val floatingStarted = runCatching { startFloating() }.getOrDefault(false)
+            gameRepository.recordLaunch(profile.packageName)
+            if (shizukuReady && !floatingStarted) {
+                ShizukuBridge.applyTouchProfile(
+                    sensiX = savedSensiX,
+                    sensiY = savedSensiY,
+                    sensiEnabled = savedPrefs.sensiEnabled,
+                    acceleration = savedPrefs.sensiAcceleration,
+                    dragEnabled = savedPrefs.dragBoostEnabled,
+                    dragIntensity = savedPrefs.dragBoostIntensity,
+                    touchBoost = FloatingOverlayBus.state.value.touchBoostEnabled
                 )
                 if (gfx.refreshRateHz > 0) {
                     ShizukuBridge.setRefreshRateHz(gfx.refreshRateHz)

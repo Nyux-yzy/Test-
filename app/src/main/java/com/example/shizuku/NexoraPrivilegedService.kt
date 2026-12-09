@@ -31,7 +31,6 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
     @Volatile private var cachedTouchDeviceId: Int = -1
 
     override fun destroy() {
-        runCatching { NexoraTouchMotorBridge.stopMotor() }
         stopRecordingInternal()
         exitProcess(0)
     }
@@ -225,57 +224,14 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         sensiAccel: Boolean,
         sensiX: Float,
         sensiY: Float
-    ): String {
-        curSensiX = sensiX.coerceIn(0.5f, 5.0f)
-        curSensiY = sensiY.coerceIn(0.5f, 5.0f)
-        curSensiEnabled = sensiEnabled
-        curAcceleration = sensiAccel
-        curDragEnabled = dragEnabled && dragPercent > 0
-        curDragIntensity = 1.0f + (dragPercent.coerceIn(0, 100) / 100f) * 2.0f
-        curStableEnabled = stableEnabled && stablePercent > 0
-        curStablePercent = stablePercent.coerceIn(0, 100)
-
-        val nativeRes = NexoraTouchMotorBridge.startOrUpdateMotor(
-            screenW = screenW,
-            screenH = screenH,
-            rotation = rotation,
-            dragEnabled = dragEnabled,
-            dragPercent = dragPercent,
-            dragCxPx = dragCxPx,
-            dragCyPx = dragCyPx,
-            dragRadiusPx = dragRadiusPx,
-            stableEnabled = stableEnabled,
-            stablePercent = stablePercent,
-            stableDelayMs = stableDelayMs,
-            stableCxPx = stableCxPx,
-            stableCyPx = stableCyPx,
-            stableRadiusPx = stableRadiusPx,
-            focusEnabled = focusEnabled,
-            focusCxPx = focusCxPx,
-            focusCyPx = focusCyPx,
-            focusRadiusPx = focusRadiusPx,
-            touchAreaMode = touchAreaMode,
-            sensiEnabled = sensiEnabled,
-            sensiAccel = sensiAccel,
-            sensiX = curSensiX,
-            sensiY = curSensiY
-        )
-
-        // Always keep Shizuku input calibration synchronized as a non-intrusive fallback on non-rooted UID 2000 devices
-        if (!nativeRes.startsWith("ATIVO:")) {
-            if (curSensiEnabled || curDragEnabled || curStableEnabled) {
-                applyUnifiedTouchCalibration()
-            }
-        }
-        return nativeRes
-    }
+    ): String = "STANDBY: motor removido"
 
     override fun stopNativeTouchMotor(): String {
-        return NexoraTouchMotorBridge.stopMotor()
+        return "PARADO"
     }
 
     override fun getNativeTouchMotorStatus(): String {
-        return NexoraTouchMotorBridge.getStatus()
+        return "PARADO"
     }
 
     private fun findTouchscreenDeviceId(): Int {

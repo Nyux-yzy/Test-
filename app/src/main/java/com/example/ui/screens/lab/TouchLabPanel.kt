@@ -53,7 +53,8 @@ private enum class TouchMode(val label: String) {
     MULTITOUCH("Multitoque & Hz"),
     DEAD_ZONES("Zonas Mortas"),
     GHOST_TOUCH("Toque Fantasma"),
-    DRAG_STABLE("Drag & Stable")
+    DRAG_STABLE("Drag & Stable"),
+    SENSITIVITY_CURVE("Curva de sensibilidade")
 }
 
 private data class ActivePointerSample(
@@ -88,6 +89,7 @@ fun TouchLabPanel(modifier: Modifier = Modifier) {
             TouchMode.DEAD_ZONES -> DeadZoneGridCard()
             TouchMode.GHOST_TOUCH -> GhostTouchCard()
             TouchMode.DRAG_STABLE -> DragStableAimCard()
+            TouchMode.SENSITIVITY_CURVE -> SensitivityCurveCard()
         }
     }
 }
@@ -470,5 +472,68 @@ private fun MetricCol(label: String, value: String, color: Color) {
             style = NexoraMonoStyles.metricSmall,
             color = color
         )
+    }
+}
+
+
+private enum class CurveFilter(val label: String) {
+    LINEAR("Linear"), NEAREST("Nearest"), CATMULL_ROM("Catmull–Rom");
+
+    fun evaluate(input: Float, midpoint: Float): Float {
+        val x = input.coerceIn(0f, 1f)
+        val first = x <= 0.5f
+        val t = if (first) x * 2f else (x - 0.5f) * 2f
+        val left = if (first) 0f else midpoint
+        val right = if (first) midpoint else 5f
+        return when (this) {
+            LINEAR -> left + (right - left) * t
+            NEAREST -> if (t < 0.5f) left else right
+            CATMULL_ROM -> {
+                val tangentStart = if (first) midpoint else 2.5f
+                val tangentEnd = if (first) 2.5f else 5f - midpoint
+                val t2 = t * t
+                val t3 = t2 * t
+                (2f * t3 - 3f * t2 + 1f) * left +
+                    (t3 - 2f * t2 + t) * tangentStart +
+                    (-2f * t3 + 3f * t2) * right +
+                    (t3 - t2) * tangentEnd
+            }
+        }.coerceIn(0f, 5f)
+    }
+}
+
+@Composable
+private fun SensitivityCurveCard() {
+    var filter by remember { mutableStateOf(CurveFilter.LINEAR) }
+    var midpoint by remember { mutableFloatStateOf(2.5f) }
+    var input by remember { mutableFloatStateOf(0.5f) }
+    val lineColor = MaterialTheme.colorScheme.primary
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Simulação local da curva (0–5×)")
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            CurveFilter.entries.forEach { option ->
+                FilterChip(filter == option, { filter = option }, { Text(option.label) })
+            }
+        }
+        Canvas(Modifier.fillMaxWidth().height(140.dp)) {
+            fun point(x: Float) = Offset(x * size.width, size.height * (1f - filter.evaluate(x, midpoint) / 5f))
+            for (step in 0..5) {
+                val y = size.height * step / 5f
+                drawLine(gridColor, Offset(0f, y), Offset(size.width, y))
+            }
+            for (step in 1..100) {
+                drawLine(lineColor, point((step - 1) / 100f), point(step / 100f), strokeWidth = 2.dp.toPx())
+            }
+            drawCircle(lineColor, radius = 4.dp.toPx(), center = point(input))
+        }
+        Text("Multiplicador no meio da curva")
+        Slider(value = midpoint, onValueChange = { midpoint = it }, valueRange = 0f..5f)
+        Text("Entrada: ${(input * 100).roundToInt()}% · Saída: ${"%.2f".format(filter.evaluate(input, midpoint))}×")
+        Slider(value = input, onValueChange = { input = it })
     }
 }

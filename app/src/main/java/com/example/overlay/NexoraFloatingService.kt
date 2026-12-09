@@ -209,6 +209,8 @@ class NexoraFloatingService : Service() {
 
     // Strict Session Lifecycle tracking
     private var sessionGamePackage: String = ""
+    private var originalVolume: Float? = null
+    private var originalBrightness: Pair<Int, Int>? = null
     private var sessionGameSeenInForeground: Boolean = false
     private var sessionLaunchTimestampMs: Long = 0L
     private var sessionAppliedSystemAnimOrPerf: Boolean = false
@@ -600,6 +602,13 @@ class NexoraFloatingService : Service() {
         if (isShuttingDown) return
         isShuttingDown = true
 
+        nativeMotorSyncJob?.cancel()
+        nativeGraphicsSyncJob?.cancel()
+        originalVolume?.let { runCatching { audioEngine.setMediaVolumeRatio(it) } }
+        originalBrightness?.let { (level, mode) ->
+            runCatching { Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, level) }
+            runCatching { Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, mode) }
+        }
         val wasRecording = FloatingOverlayBus.state.value.isRecordingScreen
         val recPath = activeRecordingPath
         val hadHzOverride = FloatingOverlayBus.state.value.sessionHzOverride > 0
@@ -627,6 +636,8 @@ class NexoraFloatingService : Service() {
                 isStableAimPanelOpen = false,
                 isFocusAreaPanelOpen = false,
                 isAudioPanelOpen = false,
+                activeGamePackage = "",
+                activeGameName = "",
                 crosshairEnabled = false,
                 isRecordingScreen = false,
                 sessionHzOverride = 0
@@ -1290,7 +1301,10 @@ class NexoraFloatingService : Service() {
                 }
             },
             onChangeBrightness = { ratio -> applySystemBrightness(ratio) },
-            onChangeMediaVolume = { ratio -> audioEngine.setMediaVolumeRatio(ratio) },
+            onChangeMediaVolume = { ratio ->
+                if (originalVolume == null) originalVolume = audioEngine.getMediaVolumeRatio()
+                audioEngine.setMediaVolumeRatio(ratio)
+            },
             onSelectAudioPreset = { preset ->
                 serviceScope.launch { preferencesRepository.setAudioPreset(preset, preset.bandLevels) }
                 FloatingOverlayBus.update { it.copy(audioPresetLabel = preset.label) }
@@ -2879,6 +2893,10 @@ class NexoraFloatingService : Service() {
             return
         }
         runCatching {
+            if (originalBrightness == null) {
+                originalBrightness = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS) to
+                    Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE)
+            }
             Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
             val valInt = (ratio.coerceIn(0.02f, 1f) * 255f).roundToInt().coerceIn(5, 255)
             Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, valInt)

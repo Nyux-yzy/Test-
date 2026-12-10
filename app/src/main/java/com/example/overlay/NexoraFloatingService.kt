@@ -302,6 +302,9 @@ class NexoraFloatingService : Service() {
                 textureLodBias = gfxConsole.textureLodBias,
                 gpuDriverMode = gfxConsole.driverMode,
                 disableVsync = gfxConsole.disableVsync,
+                msaa4x = gfxConsole.msaa4x,
+                colorMode = gfxConsole.colorMode,
+                colorSaturation = gfxConsole.colorSaturation,
                 dragBoostEnabled = snap.dragBoostEnabled,
                 dragBoostIntensity = snap.dragBoostIntensity,
                 dragPercent = snap.dragPercent,
@@ -312,7 +315,11 @@ class NexoraFloatingService : Service() {
                 touchAreaMode = snap.touchAreaMode,
                 touchZoneApiEnabled = snap.touchZoneApiEnabled,
                 showTouchZoneBorder = snap.showTouchZoneBorder,
-                reducedGraphicsScale = snap.reducedGraphicsScale,
+                reducedGraphicsScale = when {
+                    texConfig.enabled -> texConfig.detailLevel.scaleFactor
+                    gfxConsole.gameScalePct in 30..99 -> gfxConsole.gameScalePct / 100f
+                    else -> snap.reducedGraphicsScale
+                }.coerceIn(0.30f, 1.0f),
                 texturaCrispPixels = texConfig.crispPixels,
                 texturaSteppedDistance = texConfig.steppedDistance,
                 texturaPreserveSensiAndHud = texConfig.preserveSensiAndHud,
@@ -999,13 +1006,13 @@ class NexoraFloatingService : Service() {
         val gfx = preferencesRepository.graphicsConsoleConfig.first()
         val pkg = sessionGamePackage.ifBlank { cur.activeGamePackage }
         val modeCode = when {
-            cur.performanceMode == "Economia" || gfx.gameMode == "BATTERY" -> 3
-            cur.performanceMode == "Turbo" || gfx.gameMode == "PERFORMANCE" -> 2
+            cur.performanceMode.equals("Economia", ignoreCase = true) || gfx.gameMode == "BATTERY" -> 3
+            cur.performanceMode.startsWith("Turbo", ignoreCase = true) || gfx.gameMode == "PERFORMANCE" -> 2
             else -> 1
         }
         val effectiveScale = cur.reducedGraphicsScale.coerceIn(0.30f, 1.0f)
         val sig = "$pkg|${cur.graphicsPreset}|${gfx.fpsLimit}|${(effectiveScale * 100f).roundToInt()}|" +
-            "$modeCode|${gfx.msaa4x}|${gfx.colorSaturation}|${gfx.colorMode}|" +
+            "$modeCode|${cur.msaa4x}|${cur.colorSaturation}|${cur.colorMode}|" +
             "${cur.textureLodBias}|${cur.gpuDriverMode}|${cur.disableVsync}|" +
             "${cur.texturaCrispPixels}|${cur.texturaSteppedDistance}|${cur.texturaForceGpu}|${cur.texturaPreserveSensiAndHud}"
 
@@ -1018,9 +1025,9 @@ class NexoraFloatingService : Service() {
             fpsLimit = gfx.fpsLimit,
             downscaleFactor = effectiveScale,
             gameModeCode = modeCode,
-            msaa4x = gfx.msaa4x,
-            colorSaturation = gfx.colorSaturation,
-            colorMode = gfx.colorMode,
+            msaa4x = cur.msaa4x,
+            colorSaturation = cur.colorSaturation,
+            colorMode = cur.colorMode,
             textureLodBias = cur.textureLodBias,
             driverMode = cur.gpuDriverMode,
             disableVsync = cur.disableVsync,
@@ -1300,6 +1307,7 @@ class NexoraFloatingService : Service() {
                 serviceScope.launch {
                     val cur = FloatingOverlayBus.state.value
                     val detailLevel = TextureDetailLevel.fromScalePct((scaleFactor * 100f).roundToInt())
+                    preferencesRepository.setReducedGraphicsScale(scaleFactor)
                     preferencesRepository.setTexturaLeveConfig(
                         TexturaLeveConfig(
                             enabled = detailLevel != TextureDetailLevel.ORIGINAL || cur.texturaForceGpu,
@@ -1620,17 +1628,44 @@ class NexoraFloatingService : Service() {
                 serviceScope.launch {
                     val curConsole = preferencesRepository.graphicsConsoleConfig.first().applyPreset(presetKey)
                     preferencesRepository.setGraphicsConsoleConfig(curConsole)
+                    val isDefaultPreset = presetKey == "EQUILIBRADO"
+                    val curOverlay = FloatingOverlayBus.state.value
+                    val nextForceGpu = if (isDefaultPreset) false else curOverlay.texturaForceGpu
+                    val nextStepped = if (isDefaultPreset) false else curOverlay.texturaSteppedDistance
+                    val nextCrisp = if (isDefaultPreset) true else curOverlay.texturaCrispPixels
+                    val scalePct = curConsole.gameScalePct.coerceIn(30, 100)
+                    preferencesRepository.setReducedGraphicsScale(scalePct / 100f)
+                    if (isDefaultPreset) {
+                        preferencesRepository.setModoLeveConfig(false, 70)
+                    }
+                    preferencesRepository.setTexturaLeveConfig(
+                        TexturaLeveConfig(
+                            enabled = scalePct < 100 || nextForceGpu,
+                            detailLevel = TextureDetailLevel.fromScalePct(scalePct),
+                            crispPixels = nextCrisp,
+                            steppedDistance = nextStepped,
+                            preserveSensiAndHud = curOverlay.texturaPreserveSensiAndHud,
+                            forceGpuDriver = nextForceGpu
+                        )
+                    )
                     FloatingOverlayBus.update {
                         it.copy(
                             graphicsPreset = curConsole.graphicsPreset,
-                            reducedGraphicsScale = curConsole.gameScalePct / 100f,
+                            reducedGraphicsScale = scalePct / 100f,
                             textureLodBias = curConsole.textureLodBias,
                             gpuDriverMode = curConsole.driverMode,
-                            disableVsync = curConsole.disableVsync
+                            disableVsync = curConsole.disableVsync,
+                            msaa4x = curConsole.msaa4x,
+                            colorMode = curConsole.colorMode,
+                            colorSaturation = curConsole.colorSaturation,
+                            texturaForceGpu = nextForceGpu,
+                            texturaSteppedDistance = nextStepped,
+                            texturaCrispPixels = nextCrisp
                         )
                     }
+                    lastNativeGraphicsSignature = ""
                     syncNativeGraphicsMotorNow(FloatingOverlayBus.state.value)
-                    showBottomToastPill("Motor Gráfico: $presetKey (${curConsole.gameScalePct}% · LOD ${curConsole.textureLodBias})")
+                    showBottomToastPill("Qualidade: $presetKey ($scalePct% · LOD ${curConsole.textureLodBias})")
                 }
             },
             onSelectGpuDriver = { driverMode ->
@@ -1638,6 +1673,7 @@ class NexoraFloatingService : Service() {
                     val curConsole = preferencesRepository.graphicsConsoleConfig.first().copy(driverMode = driverMode)
                     preferencesRepository.setGraphicsConsoleConfig(curConsole)
                     FloatingOverlayBus.update { it.copy(gpuDriverMode = driverMode) }
+                    lastNativeGraphicsSignature = ""
                     syncNativeGraphicsMotorNow(FloatingOverlayBus.state.value)
                     showBottomToastPill("Driver GPU: $driverMode")
                 }
@@ -1647,6 +1683,7 @@ class NexoraFloatingService : Service() {
                     val curConsole = preferencesRepository.graphicsConsoleConfig.first().copy(disableVsync = disable)
                     preferencesRepository.setGraphicsConsoleConfig(curConsole)
                     FloatingOverlayBus.update { it.copy(disableVsync = disable) }
+                    lastNativeGraphicsSignature = ""
                     syncNativeGraphicsMotorNow(FloatingOverlayBus.state.value)
                 }
             },
@@ -1655,8 +1692,82 @@ class NexoraFloatingService : Service() {
                     val curConsole = preferencesRepository.graphicsConsoleConfig.first().copy(textureLodBias = lodBias)
                     preferencesRepository.setGraphicsConsoleConfig(curConsole)
                     FloatingOverlayBus.update { it.copy(textureLodBias = lodBias) }
+                    lastNativeGraphicsSignature = ""
                     syncNativeGraphicsMotorNow(FloatingOverlayBus.state.value)
                     showBottomToastPill("Textura LOD: ${String.format(Locale.US, "%+.1f", lodBias)}")
+                }
+            },
+            onSelectColorMode = { colorMode ->
+                val sat = when (colorMode) {
+                    "VIVID" -> 1.25f
+                    "HIGH_CONTRAST" -> 1.40f
+                    else -> 1.0f
+                }
+                FloatingOverlayBus.update { it.copy(colorMode = colorMode, colorSaturation = sat) }
+                serviceScope.launch {
+                    val curConsole = preferencesRepository.graphicsConsoleConfig.first().copy(
+                        colorMode = colorMode,
+                        colorSaturation = sat
+                    )
+                    preferencesRepository.setGraphicsConsoleConfig(curConsole)
+                    lastNativeGraphicsSignature = ""
+                    syncNativeGraphicsMotorNow(FloatingOverlayBus.state.value)
+                    showBottomToastPill(
+                        when (colorMode) {
+                            "VIVID" -> "Cor: Vívido"
+                            "HIGH_CONTRAST" -> "Cor: Alto Contraste"
+                            else -> "Cor: Natural"
+                        }
+                    )
+                }
+            },
+            onToggleMsaa4x = { enabled ->
+                FloatingOverlayBus.update { it.copy(msaa4x = enabled) }
+                serviceScope.launch {
+                    val curConsole = preferencesRepository.graphicsConsoleConfig.first().copy(msaa4x = enabled)
+                    preferencesRepository.setGraphicsConsoleConfig(curConsole)
+                    lastNativeGraphicsSignature = ""
+                    syncNativeGraphicsMotorNow(FloatingOverlayBus.state.value)
+                    showBottomToastPill(if (enabled) "MSAA 4x ativo" else "MSAA 4x desativado")
+                }
+            },
+            onResetGraphics = {
+                serviceScope.launch {
+                    val def = com.example.data.model.GraphicsConsoleConfig()
+                    preferencesRepository.setGraphicsConsoleConfig(def)
+                    preferencesRepository.setReducedGraphicsScale(1.0f)
+                    preferencesRepository.setModoLeveConfig(false, 70)
+                    preferencesRepository.setTexturaLeveConfig(
+                        TexturaLeveConfig(
+                            enabled = false,
+                            detailLevel = TextureDetailLevel.ORIGINAL,
+                            crispPixels = true,
+                            steppedDistance = false,
+                            preserveSensiAndHud = true,
+                            forceGpuDriver = false
+                        )
+                    )
+                    FloatingOverlayBus.update {
+                        it.copy(
+                            graphicsPreset = "EQUILIBRADO",
+                            reducedGraphicsScale = 1.0f,
+                            textureLodBias = 0.0f,
+                            gpuDriverMode = "DEFAULT",
+                            disableVsync = false,
+                            msaa4x = false,
+                            colorMode = "NATURAL",
+                            colorSaturation = 1.0f,
+                            texturaCrispPixels = true,
+                            texturaSteppedDistance = false,
+                            texturaPreserveSensiAndHud = true,
+                            texturaForceGpu = false
+                        )
+                    }
+                    lastNativeGraphicsSignature = ""
+                    if (ShizukuBridge.status.value.isReady) {
+                        ShizukuBridge.stopNativeGraphicsMotor(true)
+                    }
+                    showBottomToastPill("Gráficos restaurados ao padrão")
                 }
             },
             onOpenAudioPanel = {
@@ -2750,6 +2861,7 @@ class NexoraFloatingService : Service() {
                 val graphicsBusSignature = if (state.isServiceRunning && state.activeGamePackage.isNotBlank()) {
                     "${state.activeGamePackage}|${state.graphicsPreset}|${state.reducedGraphicsScale}|" +
                         "${state.textureLodBias}|${state.gpuDriverMode}|${state.disableVsync}|" +
+                        "${state.msaa4x}|${state.colorMode}|${state.colorSaturation}|" +
                         "${state.texturaCrispPixels}|${state.texturaSteppedDistance}|" +
                         "${state.texturaForceGpu}|${state.texturaPreserveSensiAndHud}"
                 } else {

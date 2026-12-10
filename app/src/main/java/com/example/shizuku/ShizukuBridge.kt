@@ -398,7 +398,7 @@ object ShizukuBridge {
         val graphicsActive = result.contains("ATIVO:")
         _status.update {
             it.copy(
-                reducedGraphicsScale = if (preserveSensiAndHud) 1.0f else scaleFactor,
+                reducedGraphicsScale = scaleFactor,
                 isGraphicsMotorActive = graphicsActive,
                 nativeGraphicsMotorStatus = if (graphicsActive) result.substringAfter("ATIVO:").trim() else it.nativeGraphicsMotorStatus,
                 lastCommandResult = result

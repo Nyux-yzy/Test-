@@ -165,9 +165,32 @@ fun TexturaLeveScreen(
             if (activeGame != null) {
                 gameRepository.saveProfile(activeGame.copy(resolutionScale = targetScale))
             }
+            val currentGfx = preferencesRepository.graphicsConsoleConfig.first()
+            val mappedPreset = when {
+                !newConfig.enabled && !newConfig.forceGpuDriver -> "EQUILIBRADO"
+                targetScale <= 75 -> "ULTRA_BAIXO"
+                targetScale <= 90 -> "BAIXO"
+                else -> currentGfx.graphicsPreset
+            }
+            val mappedLod = when {
+                !newConfig.enabled -> 0.0f
+                targetScale <= 50 -> 4.0f
+                targetScale <= 80 -> 2.0f
+                else -> currentGfx.textureLodBias
+            }
+            preferencesRepository.setGraphicsConsoleConfig(
+                currentGfx.copy(
+                    graphicsPreset = mappedPreset,
+                    gameScalePct = targetScale,
+                    textureLodBias = mappedLod
+                )
+            )
             val overlay = FloatingOverlayBus.state.value
+            val inGameSession = overlay.isServiceRunning && overlay.activeGamePackage.isNotBlank()
             FloatingOverlayBus.update {
                 it.copy(
+                    graphicsPreset = mappedPreset,
+                    textureLodBias = mappedLod,
                     reducedGraphicsScale = targetScale / 100f,
                     texturaCrispPixels = newConfig.crispPixels,
                     texturaSteppedDistance = newConfig.steppedDistance,
@@ -176,7 +199,7 @@ fun TexturaLeveScreen(
                     activeGamePackage = targetPkg.ifBlank { it.activeGamePackage }
                 )
             }
-            val msg = if (ShizukuBridge.status.value.isReady) {
+            val msg = if (inGameSession && ShizukuBridge.status.value.isReady) {
                 ShizukuBridge.applyTexturaLeve(
                     packageName = targetPkg,
                     scaleFactor = targetScale / 100f,
@@ -190,7 +213,7 @@ fun TexturaLeveScreen(
                     forceGpu = newConfig.forceGpuDriver
                 )
             } else {
-                "Textura ${newConfig.detailLevel.label} salva para ${activeGame?.appName ?: "jogo"}."
+                "Textura ${newConfig.detailLevel.label} salva para ${activeGame?.appName ?: "o jogo"}."
             }
             snackbarHostState.showSnackbar(msg)
         }
@@ -204,21 +227,36 @@ fun TexturaLeveScreen(
             if (activeGame != null) {
                 gameRepository.saveProfile(activeGame.copy(resolutionScale = effectivePct))
             }
+            val currentGfx = preferencesRepository.graphicsConsoleConfig.first()
+            val mappedPreset = when {
+                !enabled -> "EQUILIBRADO"
+                effectivePct <= 75 -> "ULTRA_BAIXO"
+                else -> "BAIXO"
+            }
+            preferencesRepository.setGraphicsConsoleConfig(
+                currentGfx.copy(
+                    graphicsPreset = mappedPreset,
+                    gameScalePct = effectivePct
+                )
+            )
+            val overlay = FloatingOverlayBus.state.value
+            val inGameSession = overlay.isServiceRunning && overlay.activeGamePackage.isNotBlank()
             FloatingOverlayBus.update {
                 it.copy(
+                    graphicsPreset = mappedPreset,
                     reducedGraphicsScale = effectivePct / 100f,
                     activeGamePackage = targetPkg.ifBlank { it.activeGamePackage }
                 )
             }
-            val msg = if (ShizukuBridge.status.value.isReady && targetPkg.isNotBlank()) {
+            val msg = if (inGameSession && ShizukuBridge.status.value.isReady && targetPkg.isNotBlank()) {
                 ShizukuBridge.applyReducedGraphics(
                     packageName = targetPkg,
                     scaleFactor = effectivePct / 100f,
                     performanceMode = true
                 )
             } else {
-                if (enabled) "Modo Leve $scalePct% salvo para ${activeGame?.appName ?: "jogo"}."
-                else "Resolução padrão restaurada para ${activeGame?.appName ?: "jogo"}."
+                if (enabled) "Modo Leve $scalePct% salvo para ${activeGame?.appName ?: "o jogo"}."
+                else "Resolução padrão restaurada para ${activeGame?.appName ?: "o jogo"}."
             }
             snackbarHostState.showSnackbar(msg)
         }

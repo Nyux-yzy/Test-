@@ -49,7 +49,7 @@ enum class BubbleDockEdge {
 
 private enum class HudDrawerSection(val title: String) {
     SENSI("Sensibilidade X / Y"),
-    GRAFICOS("Gráficos Reduzidos (Shizuku)"),
+    GRAFICOS("Qualidade Gráfica (Motor C++)"),
     CROSSHAIR("Mira Tática na Tela"),
     AJUSTES("Ajustes de Desempenho"),
     MONITOR("Monitor de Telemetria"),
@@ -117,6 +117,9 @@ class FloatingModMenuViewBuilder(
     private val onSelectGpuDriver: (String) -> Unit = {},
     private val onToggleVsync: (Boolean) -> Unit = {},
     private val onChangeLodBias: (Float) -> Unit = {},
+    private val onSelectColorMode: (String) -> Unit = {},
+    private val onToggleMsaa4x: (Boolean) -> Unit = {},
+    private val onResetGraphics: () -> Unit = {},
     private val onOpenAudioPanel: () -> Unit = {},
     private val onSensiScreenVisibilityChanged: (Boolean) -> Unit = {}
 ) {
@@ -173,12 +176,17 @@ class FloatingModMenuViewBuilder(
     private lateinit var preserveSensiPill: TextView
     private lateinit var forceGpuPill: TextView
     private lateinit var disableVsyncPill: TextView
+    private lateinit var msaa4xPill: TextView
     private lateinit var graphicsMotorBannerTv: TextView
     private lateinit var shizukuAuthBtn: TextView
     private lateinit var crosshairPill: TextView
     private val gfxPresetButtons = mutableMapOf<String, TextView>()
     private val gpuDriverButtons = mutableMapOf<String, TextView>()
     private val lodBiasButtons = mutableMapOf<Int, TextView>()
+    private val colorModeButtons = mutableMapOf<String, TextView>()
+    private var landscapeGraphicsNavTv: TextView? = null
+    private var portraitGraphicsCard: LinearLayout? = null
+    private var portraitGraphicsBadgeTv: TextView? = null
     private var dragPanelController: NexoraDragAdjustPanelController? = null
 
     // Draft state & view refs for the rebuilt "SENSIBILIDADE" screen
@@ -565,6 +573,10 @@ class FloatingModMenuViewBuilder(
             resolutionController?.revertToSaved()
             onOpenResolutionPanel()
         })
+        landscapeGraphicsNavTv = createHudNavItem("◧", "Gráficos") {
+            toggleDrawer(HudDrawerSection.GRAFICOS)
+        }
+        navCol.addView(landscapeGraphicsNavTv)
         navCol.addView(createHudNavItem("ϟ", "Limpar RAM") { onBoostRequested() })
         navCol.addView(createHudNavItem("♫", "Som do Jogo") { onOpenAudioPanel() })
         row.addView(navCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f).apply {
@@ -649,7 +661,7 @@ class FloatingModMenuViewBuilder(
                 onClick()
             }
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(24)
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(21)
             )
         }
     }
@@ -714,6 +726,43 @@ class FloatingModMenuViewBuilder(
         parent.addView(gridRow1)
         parent.addView(gridRow2)
         parent.addView(gridRow3)
+
+        val gfxBadgeTv = TextView(context).apply {
+            text = "Equil. · 100%"
+            setTextColor(COL_VIOLET_GLOW)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            typeface = monoFont ?: Typeface.MONOSPACE
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(8), dp(3), dp(8), dp(3))
+            background = roundedRect(COL_CARD_ACTIVE, COL_BORDER, radiusDp = 8, strokeDp = 1f)
+        }
+        portraitGraphicsBadgeTv = gfxBadgeTv
+
+        val gfxBar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(48)
+            contentDescription = "Qualidade Gráfica"
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 12, strokeDp = 1f)
+            setOnClickListener {
+                performHapticIfEnabled(this)
+                toggleDrawer(HudDrawerSection.GRAFICOS)
+            }
+        }
+        gfxBar.addView(TextView(context).apply {
+            text = "◧  Qualidade Gráfica"
+            setTextColor(COL_TEXT)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            typeface = spaceFont ?: Typeface.DEFAULT_BOLD
+            setTypeface(typeface, Typeface.BOLD)
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        gfxBar.addView(gfxBadgeTv)
+        portraitGraphicsCard = gfxBar
+        parent.addView(gfxBar, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) })
     }
 
     private fun hexCellLp(): LinearLayout.LayoutParams {
@@ -1545,6 +1594,39 @@ class FloatingModMenuViewBuilder(
         }
         col.addView(driverRow)
 
+        col.addView(sectionLabel("Modo de Cor & Saturação"))
+        val colorModeRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(3), 0, dp(6))
+        }
+        colorModeButtons.clear()
+        listOf(
+            "NATURAL" to "Natural",
+            "VIVID" to "Vívido",
+            "HIGH_CONTRAST" to "Contraste"
+        ).forEachIndexed { idx, (key, label) ->
+            val btn = TextView(context).apply {
+                text = label
+                gravity = Gravity.CENTER
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                typeface = spaceFont ?: Typeface.DEFAULT_BOLD
+                setTypeface(typeface, Typeface.BOLD)
+                setOnClickListener {
+                    performHapticIfEnabled(this)
+                    onSelectColorMode(key)
+                }
+            }
+            colorModeButtons[key] = btn
+            colorModeRow.addView(btn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (idx < 2) marginEnd = dp(4)
+            })
+        }
+        col.addView(colorModeRow)
+
+        msaa4xPill = addToggleRow(col, "MSAA 4x (Anti-Aliasing)", false) {
+            onToggleMsaa4x(!FloatingOverlayBus.state.value.msaa4x)
+        }
         disableVsyncPill = addToggleRow(col, "Desativar VSync (Menor Input Lag)", false) {
             onToggleVsync(!FloatingOverlayBus.state.value.disableVsync)
         }
@@ -1557,7 +1639,7 @@ class FloatingModMenuViewBuilder(
         preserveSensiPill = addToggleRow(col, "Preservar Sensi & HUD", true) {
             onTogglePreserveSensiHud(!FloatingOverlayBus.state.value.texturaPreserveSensiAndHud)
         }
-        forceGpuPill = addToggleRow(col, "Forçar GPU (ANGLE/Vulkan)", true) {
+        forceGpuPill = addToggleRow(col, "Forçar GPU (ANGLE/Vulkan)", false) {
             onToggleForceGpu(!FloatingOverlayBus.state.value.texturaForceGpu)
         }
 
@@ -1576,11 +1658,30 @@ class FloatingModMenuViewBuilder(
         col.addView(graphicsMotorBannerTv, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(4); bottomMargin = dp(2) })
+        ).apply { topMargin = dp(4); bottomMargin = dp(4) })
+
+        val resetGfxBtn = TextView(context).apply {
+            text = "↺  Restaurar Gráficos Padrão"
+            gravity = Gravity.CENTER
+            setTextColor(COL_TEXT)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            typeface = spaceFont ?: Typeface.DEFAULT_BOLD
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(8), dp(7), dp(8), dp(7))
+            background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 9, strokeDp = 1f)
+            setOnClickListener {
+                performHapticIfEnabled(this)
+                onResetGraphics()
+            }
+        }
+        col.addView(resetGfxBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(4) })
 
         val btnRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(4), 0, 0)
+            setPadding(0, dp(2), 0, 0)
         }
         shizukuAuthBtn = TextView(context).apply {
             text = "🔓 SHIZUKU-NEXT"
@@ -1927,6 +2028,7 @@ class FloatingModMenuViewBuilder(
         if (::touchBoostPill.isInitialized) updateTogglePill(touchBoostPill, state.touchBoostEnabled)
         if (::focusModePill.isInitialized) updateTogglePill(focusModePill, state.focusModeEnabled)
         if (::crosshairPill.isInitialized) updateTogglePill(crosshairPill, state.crosshairEnabled)
+        if (::msaa4xPill.isInitialized) updateTogglePill(msaa4xPill, state.msaa4x)
         if (::disableVsyncPill.isInitialized) updateTogglePill(disableVsyncPill, state.disableVsync)
         if (::crispPixelsPill.isInitialized) updateTogglePill(crispPixelsPill, state.texturaCrispPixels)
         if (::steppedDistPill.isInitialized) updateTogglePill(steppedDistPill, state.texturaSteppedDistance)
@@ -2066,6 +2168,18 @@ class FloatingModMenuViewBuilder(
             )
         }
 
+        colorModeButtons.forEach { (mode, tv) ->
+            val selected = mode == state.colorMode
+            applyPillStyleIfChanged(
+                tv = tv,
+                stateKey = selected,
+                fillColor = if (selected) COL_CARD_ACTIVE else COL_CARD,
+                strokeColor = if (selected) COL_VIOLET else COL_BORDER,
+                textColor = if (selected) COL_VIOLET_GLOW else COL_TEXT_DIM,
+                radiusDp = 9
+            )
+        }
+
         // Keep tactical preview synced with focus circle geometry when visible
         sensiZonePreviewView?.apply {
             focusXPercent = state.focusCircleXPercent
@@ -2168,6 +2282,61 @@ class FloatingModMenuViewBuilder(
                 ""
             }
             cornerDotColor = if (state.isRecordingScreen) 0xFFFF3B5C.toInt() else 0
+        }
+
+        val gfxActive = activeDrawer == HudDrawerSection.GRAFICOS ||
+            com.example.shizuku.ShizukuBridge.status.value.isGraphicsMotorActive ||
+            state.graphicsPreset != "EQUILIBRADO" ||
+            (state.reducedGraphicsScale * 100f).roundToInt() < 99 ||
+            state.msaa4x ||
+            state.texturaForceGpu ||
+            state.disableVsync ||
+            state.gpuDriverMode != "DEFAULT"
+
+        landscapeGraphicsNavTv?.let { navTv ->
+            val selected = activeDrawer == HudDrawerSection.GRAFICOS
+            applyPillStyleIfChanged(
+                tv = navTv,
+                stateKey = "gfx_nav:$selected:$gfxActive",
+                fillColor = if (selected || gfxActive) COL_CARD_ACTIVE else 0xFF272039.toInt(),
+                strokeColor = if (selected) COL_VIOLET else if (gfxActive) 0x88B49AFF.toInt() else 0x554F4568,
+                textColor = if (selected || gfxActive) COL_VIOLET_GLOW else COL_TEXT,
+                radiusDp = 8,
+                strokeDp = if (selected) 1.0f else 0.6f
+            )
+        }
+
+        val scalePct = (state.reducedGraphicsScale * 100f).roundToInt().coerceIn(30, 100)
+        val presetShort = when (state.graphicsPreset) {
+            "ULTRA_BAIXO" -> "Mass."
+            "BAIXO" -> "Baixo"
+            "ALTO" -> "Alto"
+            "ULTRA_MAX" -> "Ultra"
+            else -> "Equil."
+        }
+        portraitGraphicsBadgeTv?.let { badgeTv ->
+            badgeTv.text = "$presetShort · $scalePct%"
+            applyPillStyleIfChanged(
+                tv = badgeTv,
+                stateKey = "gfx_badge:$gfxActive:${badgeTv.text}",
+                fillColor = if (gfxActive) COL_CARD_ACTIVE else 0xFF1A1E2F.toInt(),
+                strokeColor = if (gfxActive) COL_VIOLET else COL_BORDER,
+                textColor = if (gfxActive) COL_VIOLET_GLOW else COL_TEXT_DIM,
+                radiusDp = 8
+            )
+        }
+        portraitGraphicsCard?.let { bar ->
+            val drawerOpen = activeDrawer == HudDrawerSection.GRAFICOS
+            val tagKey = "gfx_bar:$drawerOpen:$gfxActive"
+            if (bar.tag != tagKey) {
+                bar.tag = tagKey
+                bar.background = roundedRect(
+                    if (drawerOpen) COL_CARD_ACTIVE else COL_CARD,
+                    if (drawerOpen || gfxActive) COL_VIOLET else COL_BORDER,
+                    radiusDp = 12,
+                    strokeDp = if (drawerOpen) 1.2f else 1f
+                )
+            }
         }
     }
 

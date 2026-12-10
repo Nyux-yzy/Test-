@@ -305,7 +305,7 @@ class PreferencesRepository(private val context: Context) {
             crispPixels = prefs[Keys.TEXTURA_CRISP_PIXELS] ?: true,
             steppedDistance = prefs[Keys.TEXTURA_STEPPED_DISTANCE] ?: false,
             preserveSensiAndHud = prefs[Keys.TEXTURA_PRESERVE_SENSI_HUD] ?: true,
-            forceGpuDriver = prefs[Keys.TEXTURA_FORCE_GPU] ?: true
+            forceGpuDriver = prefs[Keys.TEXTURA_FORCE_GPU] ?: false
         )
     }
 
@@ -840,7 +840,7 @@ class PreferencesRepository(private val context: Context) {
             crispPixels = prefs[Keys.TEXTURA_CRISP_PIXELS] ?: true,
             steppedDistance = prefs[Keys.TEXTURA_STEPPED_DISTANCE] ?: false,
             preserveSensiAndHud = prefs[Keys.TEXTURA_PRESERVE_SENSI_HUD] ?: true,
-            forceGpuDriver = prefs[Keys.TEXTURA_FORCE_GPU] ?: true
+            forceGpuDriver = prefs[Keys.TEXTURA_FORCE_GPU] ?: false
         )
         val gfxRaw = prefs[Keys.GRAPHICS_CONSOLE_JSON].orEmpty()
         val gfxConsole = if (gfxRaw.isBlank()) GraphicsConsoleConfig()

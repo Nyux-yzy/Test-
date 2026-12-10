@@ -252,6 +252,9 @@ class GameSpaceViewModel(
                     textureLodBias = config.textureLodBias,
                     gpuDriverMode = config.driverMode,
                     disableVsync = config.disableVsync,
+                    msaa4x = config.msaa4x,
+                    colorMode = config.colorMode,
+                    colorSaturation = config.colorSaturation,
                     reducedGraphicsScale = config.gameScalePct / 100f,
                     sessionHzOverride = config.refreshRateHz
                 )
@@ -399,6 +402,7 @@ class GameSpaceViewModel(
             val effectiveScale = when {
                 modoLeveOn -> levePct / 100f
                 tex.enabled -> tex.detailLevel.scalePct / 100f
+                gfx.gameScalePct in 30..99 -> gfx.gameScalePct / 100f
                 else -> 1.0f
             }
             val shizukuReady = ShizukuBridge.status.value.isReady
@@ -423,7 +427,7 @@ class GameSpaceViewModel(
                     crispPixels = tex.crispPixels,
                     steppedDistance = tex.steppedDistance,
                     forceGpu = tex.forceGpuDriver,
-                    preserveSensiAndHud = tex.preserveSensiAndHud && effectiveScale >= 1f
+                    preserveSensiAndHud = tex.preserveSensiAndHud
                 )
             }
             if (!appsScanner.launchPackage(profile.packageName)) {
@@ -456,6 +460,13 @@ class GameSpaceViewModel(
                     textureLodBias = gfx.textureLodBias,
                     gpuDriverMode = gfx.driverMode,
                     disableVsync = gfx.disableVsync,
+                    msaa4x = gfx.msaa4x,
+                    colorMode = gfx.colorMode,
+                    colorSaturation = gfx.colorSaturation,
+                    texturaCrispPixels = tex.crispPixels,
+                    texturaSteppedDistance = tex.steppedDistance,
+                    texturaPreserveSensiAndHud = tex.preserveSensiAndHud,
+                    texturaForceGpu = tex.forceGpuDriver,
                     performanceMode = profile.modeEnum.label,
                     focusModeEnabled = profile.focusModeEnabled,
                     sessionHzOverride = gfx.refreshRateHz

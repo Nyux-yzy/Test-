@@ -423,8 +423,8 @@ std::string build_full_apply_script(const GraphicsMotorConfig& cfg) {
     std::string drv = sanitize_upper_ident(cfg.driverMode, "DEFAULT");
     std::string cMode = sanitize_upper_ident(cfg.colorMode, "NATURAL");
 
-    float safeScale = clampf_val(cfg.downscaleFactor, 0.40f, 1.0f);
-    if (cfg.preserveSensiAndHud && safeScale >= 0.99f) {
+    float safeScale = clampf_val(cfg.downscaleFactor, 0.30f, 1.0f);
+    if (safeScale >= 0.99f) {
         safeScale = 1.0f;
     }
     float effectiveLod = clampf_val(cfg.textureLodBias, -2.0f, 4.0f);
@@ -432,6 +432,9 @@ std::string build_full_apply_script(const GraphicsMotorConfig& cfg) {
         effectiveLod = (safeScale <= 0.45f) ? 4.0f
             : (safeScale <= 0.60f) ? 3.0f
             : (safeScale <= 0.75f) ? 2.0f : 1.0f;
+    }
+    if (cfg.steppedDistance && effectiveLod > 0.05f) {
+        effectiveLod = clampf_val(effectiveLod + 0.5f, -2.0f, 4.0f);
     }
 
     char scaleStr[16];
@@ -466,11 +469,19 @@ std::string build_full_apply_script(const GraphicsMotorConfig& cfg) {
             s += "\n";
         }
 
-        if (cfg.fpsLimit > 0) {
-            char fpsCmd[128];
-            snprintf(fpsCmd, sizeof(fpsCmd), "cmd game set --mode %d --fps %d %s\n",
-                     cfg.gameModeCode, cfg.fpsLimit, pkg.c_str());
-            s += fpsCmd;
+        if (cfg.fpsLimit > 0 || safeScale < 0.99f) {
+            char setCmd[192];
+            if (cfg.fpsLimit > 0 && safeScale < 0.99f) {
+                snprintf(setCmd, sizeof(setCmd), "cmd game set --mode %d --downscale %s --fps %d %s\n",
+                         cfg.gameModeCode, scaleStr, cfg.fpsLimit, pkg.c_str());
+            } else if (safeScale < 0.99f) {
+                snprintf(setCmd, sizeof(setCmd), "cmd game set --mode %d --downscale %s %s\n",
+                         cfg.gameModeCode, scaleStr, pkg.c_str());
+            } else {
+                snprintf(setCmd, sizeof(setCmd), "cmd game set --mode %d --downscale disable --fps %d %s\n",
+                         cfg.gameModeCode, cfg.fpsLimit, pkg.c_str());
+            }
+            s += setCmd;
         }
 
         std::string overlayVal = "mode=" + std::to_string(cfg.gameModeCode);
@@ -594,17 +605,21 @@ std::string build_restore_script(const std::string& pkgRaw) {
     if (!pkg.empty()) {
         s += "cmd game mode standard " + pkg + "\n";
         s += "cmd game downscale disable " + pkg + "\n";
+        s += "cmd game set --mode 1 --downscale disable " + pkg + "\n";
         s += "cmd device_config delete game_overlay " + pkg + "\n";
     }
     s += "settings delete global angle_gl_driver_selection_pkgs\n";
     s += "settings delete global angle_gl_driver_selection_values\n";
     s += "settings delete global game_driver_opt_in_apps\n";
     s += "settings delete global updatable_driver_production_opt_in_apps\n";
+    s += "setprop debug.hwui.renderer skiagl\n";
     s += "setprop debug.egl.lod_bias 0\n";
     s += "setprop persist.vendor.qti.debug.lod_bias 0\n";
     s += "setprop debug.egl.force_msaa 0\n";
     s += "setprop debug.egl.samples 0\n";
     s += "setprop debug.hwui.disable_vsync false\n";
+    s += "setprop debug.hwui.use_buffer_age true\n";
+    s += "setprop debug.gr.numframebuffers 3\n";
     s += "setprop debug.egl.swapinterval 1\n";
     s += "setprop vendor.debug.egl.swapinterval 1\n";
     s += "setprop debug.sf.latch_unsignaled 0\n";
@@ -682,7 +697,7 @@ void* graphics_worker_main(void* /*arg*/) {
         g_gpu_busy_pct.store(tel.busyPercent, std::memory_order_relaxed);
 
         char stBuf[256];
-        int scalePct = static_cast<int>(roundf(clampf_val(localCfg.downscaleFactor, 0.40f, 1.0f) * 100.0f));
+        int scalePct = static_cast<int>(roundf(clampf_val(localCfg.downscaleFactor, 0.30f, 1.0f) * 100.0f));
         if (tel.clockMhz > 0 && tel.busyPercent >= 0) {
             snprintf(stBuf, sizeof(stBuf),
                      "ATIVO:%s · %d%% · LOD %+.1f · %dMHz (%d%%)",
@@ -775,7 +790,7 @@ std::string start_or_update_graphics_motor_internal(const GraphicsMotorConfig& n
         }
     }
 
-    int scalePct = static_cast<int>(roundf(clampf_val(nextCfg.downscaleFactor, 0.40f, 1.0f) * 100.0f));
+    int scalePct = static_cast<int>(roundf(clampf_val(nextCfg.downscaleFactor, 0.30f, 1.0f) * 100.0f));
     char resBuf[256];
     if (tel.clockMhz > 0 && tel.busyPercent >= 0) {
         snprintf(resBuf, sizeof(resBuf),
@@ -828,7 +843,7 @@ Java_com_example_shizuku_NexoraGraphicsMotorBridge_nativeApplyGraphicsMotor(
     cfg.packageName = sanitize_pkg(jstring_to_std(env, packageName));
     cfg.presetKey = sanitize_upper_ident(jstring_to_std(env, presetKey), "EQUILIBRADO");
     cfg.fpsLimit = std::max(0, static_cast<int>(fpsLimit));
-    cfg.downscaleFactor = clampf_val(downscaleFactor, 0.40f, 1.0f);
+    cfg.downscaleFactor = clampf_val(downscaleFactor, 0.30f, 1.0f);
     cfg.gameModeCode = std::max(1, std::min(3, static_cast<int>(gameModeCode)));
     cfg.msaa4x = (msaa4x == JNI_TRUE);
     cfg.colorSaturation = clampf_val(colorSaturation, 0.5f, 2.0f);

@@ -35,8 +35,6 @@ import com.example.R
 import com.example.data.local.PreferencesRepository
 import com.example.data.model.AudioPresetType
 import com.example.data.model.SavedResolutionState
-import com.example.data.model.TexturaLeveConfig
-import com.example.data.model.TextureDetailLevel
 import com.example.engine.AudioEqualizerEngine
 import com.example.engine.DeviceTelemetryEngine
 import com.example.engine.NetworkPingEngine
@@ -1272,11 +1270,7 @@ class NexoraFloatingService : Service() {
             },
             onResetShizukuSensi = {
                 serviceScope.launch {
-                    val cur = FloatingOverlayBus.state.value
                     ShizukuBridge.resetSensitivity()
-                    if (ShizukuBridge.status.value.isReady) {
-                        ShizukuBridge.resetReducedGraphics(cur.activeGamePackage)
-                    }
                     FloatingOverlayBus.update {
                         it.copy(
                             sensiX = 1.0f,
@@ -1288,8 +1282,7 @@ class NexoraFloatingService : Service() {
                             sensiDeadzonePx = 0f,
                             dragBoostEnabled = false,
                             dragPercent = 0,
-                            dragBoostIntensity = 1.0f,
-                            reducedGraphicsScale = 1.0f
+                            dragBoostIntensity = 1.0f
                         )
                     }
                     preferencesRepository.setSensiXY(1.0f, 1.0f)
@@ -1300,121 +1293,6 @@ class NexoraFloatingService : Service() {
                         scheduleNativeTouchMotorSync(0L)
                     }
                     showBottomToastPill("Sensibilidade restaurada para 1.00x")
-                }
-            },
-            onSelectReducedGraphics = { scaleFactor ->
-                FloatingOverlayBus.update { it.copy(reducedGraphicsScale = scaleFactor) }
-                serviceScope.launch {
-                    val cur = FloatingOverlayBus.state.value
-                    val detailLevel = TextureDetailLevel.fromScalePct((scaleFactor * 100f).roundToInt())
-                    preferencesRepository.setReducedGraphicsScale(scaleFactor)
-                    preferencesRepository.setTexturaLeveConfig(
-                        TexturaLeveConfig(
-                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || cur.texturaForceGpu,
-                            detailLevel = detailLevel,
-                            crispPixels = cur.texturaCrispPixels,
-                            steppedDistance = cur.texturaSteppedDistance,
-                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud,
-                            forceGpuDriver = cur.texturaForceGpu
-                        )
-                    )
-                    val gfx = preferencesRepository.graphicsConsoleConfig.first()
-                    preferencesRepository.setGraphicsConsoleConfig(
-                        gfx.copy(gameScalePct = (scaleFactor * 100f).roundToInt().coerceIn(30, 100))
-                    )
-                    scheduleNativeGraphicsMotorSync(40L)
-                }
-            },
-            onToggleCrispPixels = { enabled ->
-                FloatingOverlayBus.update { it.copy(texturaCrispPixels = enabled) }
-                serviceScope.launch {
-                    val cur = FloatingOverlayBus.state.value
-                    val detailLevel = TextureDetailLevel.fromScalePct((cur.reducedGraphicsScale * 100f).roundToInt())
-                    preferencesRepository.setTexturaLeveConfig(
-                        TexturaLeveConfig(
-                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || cur.texturaForceGpu,
-                            detailLevel = detailLevel,
-                            crispPixels = enabled,
-                            steppedDistance = cur.texturaSteppedDistance,
-                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud,
-                            forceGpuDriver = cur.texturaForceGpu
-                        )
-                    )
-                    scheduleNativeGraphicsMotorSync(40L)
-                }
-            },
-            onToggleSteppedDistance = { enabled ->
-                FloatingOverlayBus.update { it.copy(texturaSteppedDistance = enabled) }
-                serviceScope.launch {
-                    val cur = FloatingOverlayBus.state.value
-                    val detailLevel = TextureDetailLevel.fromScalePct((cur.reducedGraphicsScale * 100f).roundToInt())
-                    preferencesRepository.setTexturaLeveConfig(
-                        TexturaLeveConfig(
-                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || cur.texturaForceGpu,
-                            detailLevel = detailLevel,
-                            crispPixels = cur.texturaCrispPixels,
-                            steppedDistance = enabled,
-                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud,
-                            forceGpuDriver = cur.texturaForceGpu
-                        )
-                    )
-                    scheduleNativeGraphicsMotorSync(40L)
-                }
-            },
-            onTogglePreserveSensiHud = { preserve ->
-                FloatingOverlayBus.update { it.copy(texturaPreserveSensiAndHud = preserve) }
-                serviceScope.launch {
-                    val cur = FloatingOverlayBus.state.value
-                    val detailLevel = TextureDetailLevel.fromScalePct((cur.reducedGraphicsScale * 100f).roundToInt())
-                    preferencesRepository.setTexturaLeveConfig(
-                        TexturaLeveConfig(
-                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || cur.texturaForceGpu,
-                            detailLevel = detailLevel,
-                            crispPixels = cur.texturaCrispPixels,
-                            steppedDistance = cur.texturaSteppedDistance,
-                            preserveSensiAndHud = preserve,
-                            forceGpuDriver = cur.texturaForceGpu
-                        )
-                    )
-                    scheduleNativeGraphicsMotorSync(40L)
-                }
-            },
-            onToggleForceGpu = { forceGpu ->
-                FloatingOverlayBus.update { it.copy(texturaForceGpu = forceGpu) }
-                serviceScope.launch {
-                    val cur = FloatingOverlayBus.state.value
-                    val detailLevel = TextureDetailLevel.fromScalePct((cur.reducedGraphicsScale * 100f).roundToInt())
-                    preferencesRepository.setTexturaLeveConfig(
-                        TexturaLeveConfig(
-                            enabled = detailLevel != TextureDetailLevel.ORIGINAL || forceGpu,
-                            detailLevel = detailLevel,
-                            crispPixels = cur.texturaCrispPixels,
-                            steppedDistance = cur.texturaSteppedDistance,
-                            preserveSensiAndHud = cur.texturaPreserveSensiAndHud,
-                            forceGpuDriver = forceGpu
-                        )
-                    )
-                    scheduleNativeGraphicsMotorSync(40L)
-                }
-            },
-            onOpenTexturaEditor = {
-                val activePkg = FloatingOverlayBus.state.value.activeGamePackage
-                FloatingOverlayBus.update { it.copy(isMenuExpanded = false) }
-                startActivity(
-                    Intent(this, MainActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        putExtra(MainActivity.EXTRA_OPEN_TEXTURA_LEVE, true)
-                        putExtra(MainActivity.EXTRA_TEXTURA_PACKAGE, activePkg)
-                    }
-                )
-            },
-            onRequestShizukuPermission = {
-                ShizukuBridge.refreshStatus()
-                val st = ShizukuBridge.status.value
-                when {
-                    st.isBinderAlive -> ShizukuBridge.requestPermission()
-                    st.isShizukuInstalled -> ShizukuBridge.openShizukuApp(this)
-                    else -> ShizukuBridge.openShizukuNextDownload(this)
                 }
             },
             onChangeBrightness = { ratio -> applySystemBrightness(ratio) },
@@ -1622,152 +1500,6 @@ class NexoraFloatingService : Service() {
                 serviceScope.launch {
                     preferencesRepository.setSensiFlags(true, FloatingOverlayBus.state.value.sensiAcceleration)
                     preferencesRepository.setTouchAreaMode(TouchAreaMode.FOCUS_CIRCLE)
-                }
-            },
-            onSelectGraphicsPreset = { presetKey ->
-                serviceScope.launch {
-                    val curConsole = preferencesRepository.graphicsConsoleConfig.first().applyPreset(presetKey)
-                    preferencesRepository.setGraphicsConsoleConfig(curConsole)
-                    val isDefaultPreset = presetKey == "EQUILIBRADO"
-                    val curOverlay = FloatingOverlayBus.state.value
-                    val nextForceGpu = if (isDefaultPreset) false else curOverlay.texturaForceGpu
-                    val nextStepped = if (isDefaultPreset) false else curOverlay.texturaSteppedDistance
-                    val nextCrisp = if (isDefaultPreset) true else curOverlay.texturaCrispPixels
-                    val scalePct = curConsole.gameScalePct.coerceIn(30, 100)
-                    preferencesRepository.setReducedGraphicsScale(scalePct / 100f)
-                    if (isDefaultPreset) {
-                        preferencesRepository.setModoLeveConfig(false, 70)
-                    }
-                    preferencesRepository.setTexturaLeveConfig(
-                        TexturaLeveConfig(
-                            enabled = scalePct < 100 || nextForceGpu,
-                            detailLevel = TextureDetailLevel.fromScalePct(scalePct),
-                            crispPixels = nextCrisp,
-                            steppedDistance = nextStepped,
-                            preserveSensiAndHud = curOverlay.texturaPreserveSensiAndHud,
-                            forceGpuDriver = nextForceGpu
-                        )
-                    )
-                    FloatingOverlayBus.update {
-                        it.copy(
-                            graphicsPreset = curConsole.graphicsPreset,
-                            reducedGraphicsScale = scalePct / 100f,
-                            textureLodBias = curConsole.textureLodBias,
-                            gpuDriverMode = curConsole.driverMode,
-                            disableVsync = curConsole.disableVsync,
-                            msaa4x = curConsole.msaa4x,
-                            colorMode = curConsole.colorMode,
-                            colorSaturation = curConsole.colorSaturation,
-                            texturaForceGpu = nextForceGpu,
-                            texturaSteppedDistance = nextStepped,
-                            texturaCrispPixels = nextCrisp
-                        )
-                    }
-                    lastNativeGraphicsSignature = ""
-                    syncNativeGraphicsMotorNow(FloatingOverlayBus.state.value)
-                    showBottomToastPill("Qualidade: $presetKey ($scalePct% · LOD ${curConsole.textureLodBias})")
-                }
-            },
-            onSelectGpuDriver = { driverMode ->
-                serviceScope.launch {
-                    val curConsole = preferencesRepository.graphicsConsoleConfig.first().copy(driverMode = driverMode)
-                    preferencesRepository.setGraphicsConsoleConfig(curConsole)
-                    FloatingOverlayBus.update { it.copy(gpuDriverMode = driverMode) }
-                    lastNativeGraphicsSignature = ""
-                    syncNativeGraphicsMotorNow(FloatingOverlayBus.state.value)
-                    showBottomToastPill("Driver GPU: $driverMode")
-                }
-            },
-            onToggleVsync = { disable ->
-                serviceScope.launch {
-                    val curConsole = preferencesRepository.graphicsConsoleConfig.first().copy(disableVsync = disable)
-                    preferencesRepository.setGraphicsConsoleConfig(curConsole)
-                    FloatingOverlayBus.update { it.copy(disableVsync = disable) }
-                    lastNativeGraphicsSignature = ""
-                    syncNativeGraphicsMotorNow(FloatingOverlayBus.state.value)
-                }
-            },
-            onChangeLodBias = { lodBias ->
-                serviceScope.launch {
-                    val curConsole = preferencesRepository.graphicsConsoleConfig.first().copy(textureLodBias = lodBias)
-                    preferencesRepository.setGraphicsConsoleConfig(curConsole)
-                    FloatingOverlayBus.update { it.copy(textureLodBias = lodBias) }
-                    lastNativeGraphicsSignature = ""
-                    syncNativeGraphicsMotorNow(FloatingOverlayBus.state.value)
-                    showBottomToastPill("Textura LOD: ${String.format(Locale.US, "%+.1f", lodBias)}")
-                }
-            },
-            onSelectColorMode = { colorMode ->
-                val sat = when (colorMode) {
-                    "VIVID" -> 1.25f
-                    "HIGH_CONTRAST" -> 1.40f
-                    else -> 1.0f
-                }
-                FloatingOverlayBus.update { it.copy(colorMode = colorMode, colorSaturation = sat) }
-                serviceScope.launch {
-                    val curConsole = preferencesRepository.graphicsConsoleConfig.first().copy(
-                        colorMode = colorMode,
-                        colorSaturation = sat
-                    )
-                    preferencesRepository.setGraphicsConsoleConfig(curConsole)
-                    lastNativeGraphicsSignature = ""
-                    syncNativeGraphicsMotorNow(FloatingOverlayBus.state.value)
-                    showBottomToastPill(
-                        when (colorMode) {
-                            "VIVID" -> "Cor: Vívido"
-                            "HIGH_CONTRAST" -> "Cor: Alto Contraste"
-                            else -> "Cor: Natural"
-                        }
-                    )
-                }
-            },
-            onToggleMsaa4x = { enabled ->
-                FloatingOverlayBus.update { it.copy(msaa4x = enabled) }
-                serviceScope.launch {
-                    val curConsole = preferencesRepository.graphicsConsoleConfig.first().copy(msaa4x = enabled)
-                    preferencesRepository.setGraphicsConsoleConfig(curConsole)
-                    lastNativeGraphicsSignature = ""
-                    syncNativeGraphicsMotorNow(FloatingOverlayBus.state.value)
-                    showBottomToastPill(if (enabled) "MSAA 4x ativo" else "MSAA 4x desativado")
-                }
-            },
-            onResetGraphics = {
-                serviceScope.launch {
-                    val def = com.example.data.model.GraphicsConsoleConfig()
-                    preferencesRepository.setGraphicsConsoleConfig(def)
-                    preferencesRepository.setReducedGraphicsScale(1.0f)
-                    preferencesRepository.setModoLeveConfig(false, 70)
-                    preferencesRepository.setTexturaLeveConfig(
-                        TexturaLeveConfig(
-                            enabled = false,
-                            detailLevel = TextureDetailLevel.ORIGINAL,
-                            crispPixels = true,
-                            steppedDistance = false,
-                            preserveSensiAndHud = true,
-                            forceGpuDriver = false
-                        )
-                    )
-                    FloatingOverlayBus.update {
-                        it.copy(
-                            graphicsPreset = "EQUILIBRADO",
-                            reducedGraphicsScale = 1.0f,
-                            textureLodBias = 0.0f,
-                            gpuDriverMode = "DEFAULT",
-                            disableVsync = false,
-                            msaa4x = false,
-                            colorMode = "NATURAL",
-                            colorSaturation = 1.0f,
-                            texturaCrispPixels = true,
-                            texturaSteppedDistance = false,
-                            texturaPreserveSensiAndHud = true,
-                            texturaForceGpu = false
-                        )
-                    }
-                    lastNativeGraphicsSignature = ""
-                    if (ShizukuBridge.status.value.isReady) {
-                        ShizukuBridge.stopNativeGraphicsMotor(true)
-                    }
-                    showBottomToastPill("Gráficos restaurados ao padrão")
                 }
             },
             onOpenAudioPanel = {

@@ -418,6 +418,55 @@ void try_sysfs_gpu_boost(bool enableBoost) {
     }
 }
 
+// ANGLE's package, driver, and feature lists share the same indices.
+std::string build_angle_script(const std::string& pkg, bool enabled, bool pixel = false) {
+    if (pkg.empty()) return {};
+    std::string s = "target=" + pkg + "\n";
+    s += std::string("driver=") + (enabled ? "angle" : "") + "\n";
+    s += std::string("filters=") + (pixel
+        ? "forceNearestFiltering:forceNearestMipFiltering:forceTextureLodOffset4:disableAnisotropicFiltering"
+        : "") + "\n";
+    s += R"SH(
+pkgs=$(settings get global angle_gl_driver_selection_pkgs)
+drivers=$(settings get global angle_gl_driver_selection_values)
+features=$(settings get global angle_egl_features)
+[ "$pkgs" = null ] && pkgs=
+[ "$drivers" = null ] && drivers=
+[ "$features" = null ] && features=
+out_pkgs= out_drivers= out_features= sep=
+pkgs="$pkgs," drivers="$drivers," features="$features,"
+while [ -n "$pkgs" ]; do
+    item=${pkgs%%,*}
+    value=${drivers%%,*}
+    flags=${features%%,*}
+    pkgs=${pkgs#*,}
+    drivers=${drivers#*,}
+    features=${features#*,}
+    [ -z "$item" ] && continue
+    [ "$item" = "$target" ] && continue
+    out_pkgs="$out_pkgs$sep$item"
+    out_drivers="$out_drivers$sep$value"
+    out_features="$out_features$sep$flags"
+    sep=,
+done
+if [ -n "$driver" ]; then
+    out_pkgs="$out_pkgs$sep$target"
+    out_drivers="$out_drivers$sep$driver"
+    out_features="$out_features$sep$filters"
+fi
+if [ -n "$out_pkgs" ]; then
+    settings put global angle_gl_driver_selection_values "$out_drivers"
+    settings put global angle_egl_features "$out_features"
+    settings put global angle_gl_driver_selection_pkgs "$out_pkgs"
+else
+    settings delete global angle_gl_driver_selection_pkgs
+    settings delete global angle_gl_driver_selection_values
+    settings delete global angle_egl_features
+fi
+)SH";
+    return s;
+}
+
 std::string build_full_apply_script(const GraphicsMotorConfig& cfg) {
     std::string pkg = sanitize_pkg(cfg.packageName);
     std::string drv = sanitize_upper_ident(cfg.driverMode, "DEFAULT");
@@ -450,7 +499,12 @@ std::string build_full_apply_script(const GraphicsMotorConfig& cfg) {
     std::string s;
     s.reserve(2048);
 
-    if (!pkg.empty()) {
+    const bool pixelProfile = cfg.presetKey == "ULTRA_BAIXO" && drv == "ANGLE_VULKAN" &&
+                              fabsf(safeScale - 0.70f) < 0.005f && effectiveLod >= 4.0f;
+    if (!pkg.empty() && pixelProfile) {
+        s += "cmd game set --downscale 0.7 --fps " + std::to_string(cfg.fpsLimit) + " " + pkg +
+             " && cmd game mode custom " + pkg + "\n";
+    } else if (!pkg.empty()) {
         s += "cmd game mode ";
         s += modeArg;
         s += " ";
@@ -509,8 +563,7 @@ std::string build_full_apply_script(const GraphicsMotorConfig& cfg) {
         if (!pkg.empty()) {
             s += "settings put global game_driver_opt_in_apps " + pkg + "\n";
             s += "settings put global updatable_driver_production_opt_in_apps " + pkg + "\n";
-            s += "settings put global angle_gl_driver_selection_pkgs " + pkg + "\n";
-            s += "settings put global angle_gl_driver_selection_values angle\n";
+            s += build_angle_script(pkg, true, pixelProfile);
         }
         hwuiRenderer = "skiavk";
     } else if (drv == "GAME_DRIVER") {
@@ -518,16 +571,13 @@ std::string build_full_apply_script(const GraphicsMotorConfig& cfg) {
             s += "settings put global game_driver_opt_in_apps " + pkg + "\n";
             s += "settings put global updatable_driver_production_opt_in_apps " + pkg + "\n";
         }
-        s += "settings delete global angle_gl_driver_selection_pkgs\n";
-        s += "settings delete global angle_gl_driver_selection_values\n";
+        s += build_angle_script(pkg, false);
         hwuiRenderer = "skiagl";
     } else if (drv == "SKIAVK") {
-        s += "settings delete global angle_gl_driver_selection_pkgs\n";
-        s += "settings delete global angle_gl_driver_selection_values\n";
+        s += build_angle_script(pkg, false);
         hwuiRenderer = "skiavk";
     } else {
-        s += "settings delete global angle_gl_driver_selection_pkgs\n";
-        s += "settings delete global angle_gl_driver_selection_values\n";
+        s += build_angle_script(pkg, false);
         s += "settings delete global game_driver_opt_in_apps\n";
         s += "settings delete global updatable_driver_production_opt_in_apps\n";
         hwuiRenderer = "skiagl";
@@ -603,13 +653,13 @@ std::string build_restore_script(const std::string& pkgRaw) {
     std::string pkg = sanitize_pkg(pkgRaw);
     std::string s;
     if (!pkg.empty()) {
+        s += "cmd game set --downscale disable --fps 0 " + pkg + "\n";
         s += "cmd game mode standard " + pkg + "\n";
         s += "cmd game downscale disable " + pkg + "\n";
         s += "cmd game set --mode 1 --downscale disable " + pkg + "\n";
         s += "cmd device_config delete game_overlay " + pkg + "\n";
     }
-    s += "settings delete global angle_gl_driver_selection_pkgs\n";
-    s += "settings delete global angle_gl_driver_selection_values\n";
+    s += build_angle_script(pkg, false);
     s += "settings delete global game_driver_opt_in_apps\n";
     s += "settings delete global updatable_driver_production_opt_in_apps\n";
     s += "setprop debug.hwui.renderer skiagl\n";

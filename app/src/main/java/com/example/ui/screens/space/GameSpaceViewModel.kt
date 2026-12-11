@@ -430,6 +430,12 @@ class GameSpaceViewModel(
                     preserveSensiAndHud = tex.preserveSensiAndHud
                 )
             }
+            if (shizukuReady && gfx.graphicsPreset == "ULTRA_BAIXO" &&
+                gfx.driverMode == "ANGLE_VULKAN" && gfx.textureLodBias == 4.0f &&
+                effectiveScale == 0.70f
+            ) {
+                ShizukuBridge.forceStopPackage(profile.packageName)
+            }
             if (!appsScanner.launchPackage(profile.packageName)) {
                 if (shizukuReady) ShizukuBridge.stopNativeGraphicsMotor(true)
                 _launchFeedback.value = "Não foi possível abrir ${profile.appName} neste dispositivo."

@@ -693,8 +693,6 @@ class NexoraFocusAreaPanelController(
         sizeDp: Int,
         opacityPct: Int,
         shizukuReady: Boolean,
-        nativeMotorActive: Boolean = false,
-        nativeMotorLabel: String = ""
     ) {
         val safeSize = sizeDp.coerceIn(60, 240)
         val safeOpacity = opacityPct.coerceIn(10, 100)
@@ -705,8 +703,6 @@ class NexoraFocusAreaPanelController(
 
         if (shizukuReady) {
             motorStatusTv.text = when {
-                nativeMotorActive -> "✓ Motor Nativo EVDEV ativo • Sensi no círculo de foco"
-                nativeMotorLabel.isNotBlank() -> "✓ $nativeMotorLabel"
                 else -> "✓ Shizuku-Next ativo • Sensi aplicada sem bloquear toque"
             }
             motorStatusTv.setTextColor(0xFF34D399.toInt())

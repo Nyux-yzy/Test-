@@ -37,6 +37,7 @@ constexpr int kMaxPacketEvents = 128;
 constexpr size_t kBitsPerLong = sizeof(unsigned long) * 8;
 constexpr const char* kVirtualDeviceName = "Nexora Virtual Touchscreen";
 
+// Layout compatível com EVIOCGMTSLOTS(code, values[])
 struct MtSlotsRequest {
     uint32_t code;
     int32_t values[kMaxSlots];
@@ -198,27 +199,7 @@ std::string get_status_str() {
     return g_status_str;
 }
 
-void close_fds_only() {
-    int efd = g_evdev_fd.exchange(-1);
-    if (efd >= 0) {
-        if (g_grabbed.exchange(false)) {
-            ioctl(efd, EVIOCGRAB, 0);
-        }
-        close(efd);
-    }
-    int ufd = g_uinput_fd.exchange(-1);
-    if (ufd >= 0) {
-        ioctl(ufd, UI_DEV_DESTROY);
-        close(ufd);
-    }
-}
-
-void emergency_ungrab_and_close() {
-    close_fds_only();
-}
-
-void handle_termination_signal(int sig) {
-    g_running.store(false, std::memory_order_release);
+void release_descriptors_safe() {
     int efd = g_evdev_fd.exchange(-1, std::memory_order_acq_rel);
     if (efd >= 0) {
         if (g_grabbed.exchange(false, std::memory_order_acq_rel)) {
@@ -231,6 +212,11 @@ void handle_termination_signal(int sig) {
         ioctl(ufd, UI_DEV_DESTROY);
         close(ufd);
     }
+}
+
+void handle_termination_signal(int sig) {
+    g_running.store(false, std::memory_order_release);
+    release_descriptors_safe();
     _exit(128 + sig);
 }
 
@@ -666,6 +652,7 @@ inline float evaluate_sensitivity_curve(
     return clampf_val(result, 0.5f, 5.0f);
 }
 
+// Retorna deslocamento vertical em pixels de tela (negativo = sobe, 0 = sem auto-hold)
 float compute_auto_hold_dy(
     const SlotState& slot,
     const MotorConfig& cfg,
@@ -1404,7 +1391,7 @@ std::string stop_motor_internal() {
         g_thread_joined = true;
     }
 
-    close_fds_only();
+    release_descriptors_safe();
     set_status_str("PARADO");
     return "PARADO";
 }
@@ -1480,7 +1467,7 @@ std::string start_motor_internal() {
         pthread_join(g_worker_thread, nullptr);
         g_thread_joined = true;
     }
-    close_fds_only();
+    release_descriptors_safe();
 
     TouchDeviceCaps caps;
     int findErr = 0;
@@ -1528,7 +1515,7 @@ std::string start_motor_internal() {
     if (pthread_create(&g_worker_thread, nullptr, touch_worker_main, wargs) != 0) {
         delete wargs;
         g_running.store(false, std::memory_order_release);
-        close_fds_only();
+        release_descriptors_safe();
         set_status_str("THREAD_FAIL");
         return "THREAD_FAIL";
     }

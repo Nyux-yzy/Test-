@@ -201,11 +201,11 @@ class PreferencesRepository(private val context: Context) {
     }
 
     val sensiX: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
-        (prefs[Keys.SENSI_X] ?: 1.25f).coerceIn(0.5f, 5.0f)
+        (prefs[Keys.SENSI_X] ?: 1.25f).coerceIn(0.5f, 20.0f)
     }
 
     val sensiY: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
-        (prefs[Keys.SENSI_Y] ?: 1.45f).coerceIn(0.5f, 5.0f)
+        (prefs[Keys.SENSI_Y] ?: 1.45f).coerceIn(0.5f, 20.0f)
     }
 
     val dragBoostEnabled: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
@@ -308,8 +308,8 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setSensiXY(x: Float, y: Float) {
         context.nexoraDataStore.edit {
-            it[Keys.SENSI_X] = Math.max(0.5f, Math.min(5.0f, x))
-            it[Keys.SENSI_Y] = Math.max(0.5f, Math.min(5.0f, y))
+            it[Keys.SENSI_X] = Math.max(0.5f, Math.min(20.0f, x))
+            it[Keys.SENSI_Y] = Math.max(0.5f, Math.min(20.0f, y))
         }
     }
 
@@ -667,11 +667,11 @@ class PreferencesRepository(private val context: Context) {
     }
 
     val sensiCurveMidX: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
-        (prefs[Keys.SENSI_CURVE_MID_X] ?: 1.25f).coerceIn(0.5f, 5.0f)
+        (prefs[Keys.SENSI_CURVE_MID_X] ?: 1.25f).coerceIn(0.5f, 20.0f)
     }
 
     val sensiCurveMidY: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
-        (prefs[Keys.SENSI_CURVE_MID_Y] ?: 1.45f).coerceIn(0.5f, 5.0f)
+        (prefs[Keys.SENSI_CURVE_MID_Y] ?: 1.45f).coerceIn(0.5f, 20.0f)
     }
 
     val sensiCurveSmoothing: Flow<Int> = context.nexoraDataStore.data.map { prefs ->
@@ -714,8 +714,8 @@ class PreferencesRepository(private val context: Context) {
     ) {
         context.nexoraDataStore.edit {
             it[Keys.SENSI_CURVE_MODE] = mode.code
-            it[Keys.SENSI_CURVE_MID_X] = midX.coerceIn(0.5f, 5.0f)
-            it[Keys.SENSI_CURVE_MID_Y] = midY.coerceIn(0.5f, 5.0f)
+            it[Keys.SENSI_CURVE_MID_X] = midX.coerceIn(0.5f, 20.0f)
+            it[Keys.SENSI_CURVE_MID_Y] = midY.coerceIn(0.5f, 20.0f)
             it[Keys.SENSI_CURVE_SMOOTHING] = smoothing.coerceIn(0, 100)
             it[Keys.SENSI_DEADZONE_PX] = deadzonePx.coerceIn(0.0f, 4.0f)
         }
@@ -745,11 +745,11 @@ class PreferencesRepository(private val context: Context) {
             autoExpandOnGameOpen = prefs[Keys.AUTO_EXPAND_ON_GAME_OPEN] ?: false,
             sensiEnabled = prefs[Keys.SENSI_ENABLED] ?: true,
             sensiAcceleration = prefs[Keys.SENSI_ACCELERATION] ?: true,
-            sensiX = (prefs[Keys.SENSI_X] ?: 1.25f).coerceIn(0.5f, 5.0f),
-            sensiY = (prefs[Keys.SENSI_Y] ?: 1.45f).coerceIn(0.5f, 5.0f),
+            sensiX = (prefs[Keys.SENSI_X] ?: 1.25f).coerceIn(0.5f, 20.0f),
+            sensiY = (prefs[Keys.SENSI_Y] ?: 1.45f).coerceIn(0.5f, 20.0f),
             sensiCurveMode = SensiCurveMode.fromCode(prefs[Keys.SENSI_CURVE_MODE] ?: SensiCurveMode.LINEAR.code),
-            sensiCurveMidX = (prefs[Keys.SENSI_CURVE_MID_X] ?: (prefs[Keys.SENSI_X] ?: 1.25f)).coerceIn(0.5f, 5.0f),
-            sensiCurveMidY = (prefs[Keys.SENSI_CURVE_MID_Y] ?: (prefs[Keys.SENSI_Y] ?: 1.45f)).coerceIn(0.5f, 5.0f),
+            sensiCurveMidX = (prefs[Keys.SENSI_CURVE_MID_X] ?: (prefs[Keys.SENSI_X] ?: 1.25f)).coerceIn(0.5f, 20.0f),
+            sensiCurveMidY = (prefs[Keys.SENSI_CURVE_MID_Y] ?: (prefs[Keys.SENSI_Y] ?: 1.45f)).coerceIn(0.5f, 20.0f),
             sensiCurveSmoothing = (prefs[Keys.SENSI_CURVE_SMOOTHING] ?: 15).coerceIn(0, 100),
             sensiDeadzonePx = (prefs[Keys.SENSI_DEADZONE_PX] ?: 0.0f).coerceIn(0.0f, 4.0f),
             dragBoostEnabled = prefs[Keys.DRAG_BOOST_ENABLED] ?: true,

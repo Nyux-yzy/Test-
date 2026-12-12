@@ -809,21 +809,22 @@ void compute_slot_trajectory(
             slot.emaScrX = rawScrX;
             slot.emaScrY = rawScrY;
         } else {
-            const float microDeadband = 0.6f + stableFrac * 2.1f;
+            // Resposta leve e sem travamento em movimentos curtos ou lentos
+            const float microDeadband = 0.25f + stableFrac * 0.65f;
             float targetX = rawScrX;
             float targetY = rawScrY;
             const float totDx = fabsf(slot.emaScrX - slot.startScrX);
             const float totDy = fabsf(slot.emaScrY - slot.startScrY);
             if (totDy > totDx * 1.35f && fabsf(stepDx) > fabsf(stepDy) * 0.4f) {
-                targetX = slot.prevRawScrX + stepDx * (1.0f - 0.35f * stableFrac);
+                targetX = slot.prevRawScrX + stepDx * (1.0f - 0.20f * stableFrac);
             }
-            if (stepDist < microDeadband && speedPxPerMs < 0.25f) {
-                const float suppress = 1.0f - stableFrac * 0.72f;
+            if (stepDist < microDeadband && speedPxPerMs < 0.12f) {
+                const float suppress = 1.0f - stableFrac * 0.30f;
                 targetX = slot.emaScrX + (targetX - slot.emaScrX) * suppress;
                 targetY = slot.emaScrY + (targetY - slot.emaScrY) * suppress;
             }
-            const float minAlpha = 1.0f - 0.76f * stableFrac;
-            const float speedFactor = clampf_val((speedPxPerMs - 0.15f) / 1.65f, 0.0f, 1.0f);
+            const float minAlpha = 1.0f - 0.35f * stableFrac;
+            const float speedFactor = clampf_val((speedPxPerMs - 0.10f) / 1.20f, 0.0f, 1.0f);
             const float alpha = minAlpha + (1.0f - minAlpha) * speedFactor;
 
             slot.emaScrX += alpha * (targetX - slot.emaScrX);
@@ -838,8 +839,9 @@ void compute_slot_trajectory(
 
     if (cfg.sensiEnabled && cfg.curveDeadzonePx > 0.05f && stepDist < cfg.curveDeadzonePx && !slot.inDrag) {
         const float dzRatio = clampf_val(stepDist / cfg.curveDeadzonePx, 0.0f, 1.0f);
-        dStepX *= dzRatio * 0.45f;
-        dStepY *= dzRatio * 0.45f;
+        const float dzFactor = 0.70f + 0.30f * dzRatio;
+        dStepX *= dzFactor;
+        dStepY *= dzFactor;
     }
 
     const float smoothFrac = clampf_val(static_cast<float>(cfg.curveSmoothing) / 100.0f, 0.0f, 0.92f);
@@ -869,8 +871,9 @@ void compute_slot_trajectory(
         if (dStepY < 0.0f) {
             dragYGain = 1.0f + dragFrac * 1.15f;
             dragXGain = 1.0f - dragFrac * 0.18f;
-        } else {
-            dragYGain = 1.0f + dragFrac * 0.15f;
+        } else if (dStepY > 0.0f) {
+            // Evita amplificar movimento para baixo no arrasto
+            dragYGain = 1.0f - dragFrac * 0.25f;
         }
     }
 
@@ -884,8 +887,11 @@ void compute_slot_trajectory(
         slot.outScrY = clampf_val(slot.startScrY, 0.0f, maxScrY);
     } else {
         const float autoHoldDy = compute_auto_hold_dy(slot, cfg, packetTimeUs, dtMs, manualSpeedY);
+        const float deltaY = dStepY * totalScaleY + autoHoldDy;
         slot.outScrX = clampf_val(slot.outScrX + dStepX * totalScaleX, 0.0f, maxScrX);
-        slot.outScrY = clampf_val(slot.outScrY + dStepY * totalScaleY + autoHoldDy, 0.0f, maxScrY);
+        // Não permite que o deslocamento resultante empurre para baixo de forma indesejada
+        const float nextY = (deltaY > 0.0f && manualSpeedY <= 0.05f) ? slot.outScrY : (slot.outScrY + deltaY);
+        slot.outScrY = clampf_val(nextY, 0.0f, maxScrY);
     }
 
     screen_to_raw(slot.outScrX, slot.outScrY, caps, cfg, slot.outRawX, slot.outRawY);

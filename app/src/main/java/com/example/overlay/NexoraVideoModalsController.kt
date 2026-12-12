@@ -909,8 +909,6 @@ class NexoraStableAimPanelController(
         opPct: Int,
         delayMs: Int,
         shizukuReady: Boolean = false,
-        nativeMotorActive: Boolean = false,
-        nativeMotorLabel: String = ""
     ) {
         val density = rootView.resources.displayMetrics.density
         if (enableBtn.tag != enabled) {
@@ -930,10 +928,6 @@ class NexoraStableAimPanelController(
 
         if (shizukuReady) {
             motorStatusTv.text = when {
-                nativeMotorActive && enabled && pct > 0 ->
-                    "✓ Motor Nativo EVDEV ativo • Stable ${pct}% no círculo"
-                enabled && pct > 0 && nativeMotorLabel.isNotBlank() ->
-                    "✓ $nativeMotorLabel • Stable ${pct}%"
                 enabled && pct > 0 ->
                     "✓ Shizuku-Next ativo • Estabilidade ${pct}% (toque livre)"
                 else ->

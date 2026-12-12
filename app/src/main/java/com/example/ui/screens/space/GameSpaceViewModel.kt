@@ -1,5 +1,6 @@
 package com.example.ui.screens.space
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.GameRepository
@@ -15,6 +16,7 @@ import com.example.engine.InstalledAppsScanner
 import com.example.engine.NetworkPingEngine
 import com.example.overlay.FloatingOverlayBus
 import com.example.shizuku.ShizukuBridge
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,6 +51,20 @@ data class GameSpaceUiState(
     val nativeGpuHardware: String = ""
 )
 
+data class HomeUiState(
+    val pinnedGames: List<GameProfile> = emptyList(),
+    val installedApps: List<InstalledAppInfo> = emptyList(),
+    val isScanningApps: Boolean = false,
+    val isAddAppSheetOpen: Boolean = false,
+    val launchFeedbackMessage: String? = null
+)
+
+data class HomeMetrics(
+    val ramUsagePercent: Int = 0,
+    val batteryLevel: Int = 0,
+    val storageFreeGb: Float = 0f
+)
+
 class GameSpaceViewModel(
     private val gameRepository: GameRepository,
     private val preferencesRepository: PreferencesRepository,
@@ -56,10 +73,10 @@ class GameSpaceViewModel(
     private val pingEngine: NetworkPingEngine
 ) : ViewModel() {
 
-    private val initialTelemetry = telemetryEngine.snapshot()
+    private val initialTelemetry = DeviceTelemetry()
     private val _telemetry = MutableStateFlow(initialTelemetry)
     private val _installedApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
-    private val _isScanning = MutableStateFlow(true)
+    private val _isScanning = MutableStateFlow(false)
     private val _isBoosting = MutableStateFlow(false)
     private val _lastBoostSummary = MutableStateFlow<String?>(null)
     private val _selectedProfile = MutableStateFlow<GameProfile?>(null)
@@ -148,6 +165,24 @@ class GameSpaceViewModel(
         initialValue = GameSpaceUiState(telemetry = initialTelemetry)
     )
 
+    val homeUiState = combine(
+        gameRepository.pinnedGames,
+        _installedApps,
+        _isScanning,
+        _isAddSheetOpen,
+        _launchFeedback
+    ) { pinned, installed, scanning, addOpen, feedback ->
+        HomeUiState(pinned, installed, scanning, addOpen, feedback)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
+
+    val homeMetrics = _telemetry.map { telemetry ->
+        HomeMetrics(
+            ramUsagePercent = telemetry.ramUsagePercent,
+            batteryLevel = telemetry.batteryLevel,
+            storageFreeGb = telemetry.storageFreeGb
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeMetrics())
+
     init {
         startTelemetryLoop()
         refreshInstalledApps()
@@ -166,7 +201,8 @@ class GameSpaceViewModel(
         viewModelScope.launch {
             var tick = 0
             while (true) {
-                val snap = withContext(Dispatchers.IO) { telemetryEngine.snapshot(lastPingMs.value) }
+                val sample = withContext(Dispatchers.IO) { telemetryEngine.snapshot() }
+                val snap = sample.copy(lastPingMs = lastPingMs.value)
                 _telemetry.value = snap
                 _cpuHistory.value = (_cpuHistory.value + snap.cpuLoadPercent).takeLast(60)
                 _gpuHistory.value = (_gpuHistory.value + snap.gpuLoadPercent).takeLast(60)
@@ -185,7 +221,7 @@ class GameSpaceViewModel(
         viewModelScope.launch {
             val sample = pingEngine.measureLatency()
             lastPingMs.value = sample.latencyMs
-            _telemetry.value = telemetryEngine.snapshot(sample.latencyMs)
+            _telemetry.value = _telemetry.value.copy(lastPingMs = sample.latencyMs)
         }
     }
 
@@ -212,12 +248,20 @@ class GameSpaceViewModel(
     }
 
     fun refreshInstalledApps() {
+        if (_isScanning.value) return
+        _isScanning.value = true
         viewModelScope.launch {
-            _isScanning.value = true
-            val apps = appsScanner.scanLaunchableApps()
-            _installedApps.value = apps
-            gameRepository.syncDetectedGames(apps)
-            _isScanning.value = false
+            try {
+                val apps = appsScanner.scanLaunchableApps()
+                gameRepository.syncDetectedGames(apps)
+                _installedApps.value = apps
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Log.e("GameSpaceViewModel", "Failed to refresh installed apps", failure)
+            } finally {
+                _isScanning.value = false
+            }
         }
     }
 

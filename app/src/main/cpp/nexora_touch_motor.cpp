@@ -48,12 +48,6 @@ inline bool test_bit(const unsigned long* arr, int bit) {
     return (arr[bit / kBitsPerLong] >> (bit % kBitsPerLong)) & 1UL;
 }
 
-inline int64_t now_monotonic_us() {
-    struct timespec ts{};
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return static_cast<int64_t>(ts.tv_sec) * 1000000LL + static_cast<int64_t>(ts.tv_nsec) / 1000LL;
-}
-
 inline float sanitize_float(float v, float fallback) {
     return std::isfinite(v) ? v : fallback;
 }
@@ -79,15 +73,9 @@ struct MotorConfig {
 
     int touchAreaMode = 2; // 0=FULL_SCREEN, 1=LEFT_SIDE, 2=RIGHT_SIDE, 3=FOCUS_CIRCLE
     bool sensiEnabled = true;
-    bool sensiAccel = true;
     float sensiX = 1.25f;
     float sensiY = 1.45f;
 
-    int curveMode = 0; // 0=LINEAR, 1=CATMULL_ROM, 2=EXPONENTIAL, 3=NEAREST
-    float curveMidX = 1.25f;
-    float curveMidY = 1.45f;
-    int curveSmoothing = 15; // 0..100
-    float curveDeadzonePx = 0.0f; // 0..4 px
 };
 
 struct SlotState {
@@ -111,9 +99,6 @@ struct SlotState {
     int rotation = 0;
     float outScrX = 0.0f;
     float outScrY = 0.0f;
-    float smoothedSpeedPxPerMs = 0.0f;
-    int64_t downTimeUs = 0;
-    int64_t lastTimeUs = 0;
 
     bool inFocus = false;
     bool inSensiZone = false;
@@ -128,7 +113,6 @@ struct SlotState {
         hasSentOut = false;
         touchedInPacket = false;
         trackingId = -1;
-        smoothedSpeedPxPerMs = 0.0f;
         inFocus = false;
         inSensiZone = false;
     }
@@ -567,76 +551,10 @@ inline bool is_inside_circle(float px, float py, float cx, float cy, float radiu
     return (dx * dx + dy * dy) <= (radius * radius);
 }
 
-inline float evaluate_sensitivity_curve(
-    int curveMode,
-    float uNorm,
-    float midGain,
-    float peakGain,
-    bool accelEnabled
-) {
-    const float x = clampf_val(uNorm, 0.0f, 1.0f);
-    const float peak = clampf_val(peakGain, 0.5f, 5.0f);
-    if (!accelEnabled && curveMode == 0) {
-        return peak;
-    }
-
-    const float startFrac = (curveMode == 0) ? 0.68f : 0.48f;
-    float startGain;
-    float orderedMid;
-    if (peak >= 1.0f) {
-        startGain = clampf_val(1.0f + (peak - 1.0f) * startFrac, 1.0f, peak);
-        orderedMid = clampf_val(midGain, startGain, peak);
-    } else {
-        startGain = clampf_val(1.0f - (1.0f - peak) * startFrac, peak, 1.0f);
-        orderedMid = clampf_val(midGain, peak, startGain);
-    }
-
-    if (curveMode == 0) {
-        return clampf_val(startGain + (peak - startGain) * x, 0.5f, 5.0f);
-    }
-
-    const bool first = (x <= 0.5f);
-    const float t = first ? (x * 2.0f) : ((x - 0.5f) * 2.0f);
-    const float left = first ? startGain : orderedMid;
-    const float right = first ? orderedMid : peak;
-    const float segMin = std::min(left, right);
-    const float segMax = std::max(left, right);
-
-    float result = left + (right - left) * t;
-    switch (curveMode) {
-        case 1: {
-            const float m0 = first ? ((orderedMid - startGain) * 0.85f) : ((peak - startGain) * 0.50f);
-            const float m1 = first ? ((peak - startGain) * 0.50f) : ((peak - orderedMid) * 0.85f);
-            const float t2 = t * t;
-            const float t3 = t2 * t;
-            result = (2.0f * t3 - 3.0f * t2 + 1.0f) * left +
-                (t3 - 2.0f * t2 + t) * m0 +
-                (-2.0f * t3 + 3.0f * t2) * right +
-                (t3 - t2) * m1;
-            result = clampf_val(result, segMin, segMax);
-            break;
-        }
-        case 2: {
-            const float power = first ? 1.45f : 1.32f;
-            const float eased = powf(clampf_val(t, 0.0f, 1.0f), power);
-            result = left + (right - left) * eased;
-            break;
-        }
-        case 3:
-            result = (t < 0.5f) ? left : right;
-            break;
-        default:
-            result = clampf_val(startGain + (peak - startGain) * x, 0.5f, 5.0f);
-            break;
-    }
-    return clampf_val(result, 0.5f, 5.0f);
-}
-
 void compute_slot_trajectory(
     SlotState& slot,
     const TouchDeviceCaps& caps,
-    const MotorConfig& cfg,
-    int64_t packetTimeUs
+    const MotorConfig& cfg
 ) {
     float rawScrX = 0.0f;
     float rawScrY = 0.0f;
@@ -650,9 +568,6 @@ void compute_slot_trajectory(
         slot.prevRawY = slot.rawY;
         slot.outScrX = rawScrX;
         slot.outScrY = rawScrY;
-        slot.smoothedSpeedPxPerMs = 0.0f;
-        slot.downTimeUs = packetTimeUs;
-        slot.lastTimeUs = packetTimeUs;
         slot.hasSentOut = false;
 
 
@@ -660,12 +575,7 @@ void compute_slot_trajectory(
         slot.inFocus = cfg.focusEnabled && cfg.sensiEnabled &&
             is_inside_circle(rawScrX, rawScrY, cfg.focusCxPx, cfg.focusCyPx, cfg.focusRadiusPx);
 
-        const bool sensiNonNeutral = cfg.sensiEnabled && (
-            fabsf(cfg.sensiX - 1.0f) > 0.02f ||
-            fabsf(cfg.sensiY - 1.0f) > 0.02f ||
-            cfg.curveMode != 0 ||
-            cfg.sensiAccel
-        );
+        const bool sensiNonNeutral = cfg.sensiEnabled && (cfg.sensiX != 1.0f || cfg.sensiY != 1.0f);
         slot.inSensiZone = false;
         if (sensiNonNeutral) {
             const float halfW = static_cast<float>(cfg.screenW) * 0.5f;
@@ -697,11 +607,9 @@ void compute_slot_trajectory(
         slot.outRawY = slot.rawY;
         slot.prevRawX = slot.rawX;
         slot.prevRawY = slot.rawY;
-        slot.lastTimeUs = packetTimeUs;
         return;
     }
 
-    const float dtMs = std::max(1.0f, static_cast<float>(packetTimeUs - slot.lastTimeUs) / 1000.0f);
     // Reproject the previous sample using the same geometry as the current sample.
     float prevScrX = 0.0f;
     float prevScrY = 0.0f;
@@ -715,55 +623,22 @@ void compute_slot_trajectory(
     slot.rotation = cfg.rotation;
     const float stepDx = rawScrX - prevScrX;
     const float stepDy = rawScrY - prevScrY;
-    const float stepDist = hypotf(stepDx, stepDy);
-    const float speedPxPerMs = stepDist / dtMs;
-    float dStepX = stepDx;
-    float dStepY = stepDy;
-
-    if (cfg.sensiEnabled && cfg.curveDeadzonePx > 0.05f && stepDist < cfg.curveDeadzonePx) {
-        const float dzRatio = clampf_val(stepDist / cfg.curveDeadzonePx, 0.0f, 1.0f);
-        const float dzFactor = 0.70f + 0.30f * dzRatio;
-        dStepX *= dzFactor;
-        dStepY *= dzFactor;
-    }
-
-    const float smoothFrac = clampf_val(static_cast<float>(cfg.curveSmoothing) / 100.0f, 0.0f, 0.92f);
-    const float speedAlpha = 1.0f - smoothFrac * 0.78f;
-    slot.smoothedSpeedPxPerMs = slot.hasSentOut
-        ? (slot.smoothedSpeedPxPerMs + speedAlpha * (speedPxPerMs - slot.smoothedSpeedPxPerMs))
-        : speedPxPerMs;
-
-    float scaleX = 1.0f;
-    float scaleY = 1.0f;
-    const bool applySensi = cfg.sensiEnabled && (slot.inFocus || slot.inSensiZone);
-    if (applySensi) {
-        const float uNorm = clampf_val(slot.smoothedSpeedPxPerMs / 1.75f, 0.0f, 1.0f);
-        scaleX = evaluate_sensitivity_curve(cfg.curveMode, uNorm, cfg.curveMidX, cfg.sensiX, cfg.sensiAccel);
-        scaleY = evaluate_sensitivity_curve(cfg.curveMode, uNorm, cfg.curveMidY, cfg.sensiY, cfg.sensiAccel);
-    }
-
-    float accelMult = 1.0f;
-    if (applySensi && cfg.sensiAccel && slot.smoothedSpeedPxPerMs > 0.45f) {
-        accelMult = 1.0f + clampf_val((slot.smoothedSpeedPxPerMs - 0.45f) / 2.2f, 0.0f, 1.0f) * 0.22f;
-    }
-
     const float maxScrX = static_cast<float>(std::max(1, cfg.screenW - 1));
     const float maxScrY = static_cast<float>(std::max(1, cfg.screenH - 1));
-    const float totalScaleX = clampf_val(scaleX * accelMult, 0.5f, 5.5f);
-    const float totalScaleY = clampf_val(scaleY * accelMult, 0.5f, 6.2f);
+    const float scaleX = cfg.sensiEnabled ? cfg.sensiX : 1.0f;
+    const float scaleY = cfg.sensiEnabled ? cfg.sensiY : 1.0f;
     if (!slot.hasSentOut) {
         slot.outScrX = clampf_val(slot.startScrX, 0.0f, maxScrX);
         slot.outScrY = clampf_val(slot.startScrY, 0.0f, maxScrY);
     } else {
-        const float deltaY = dStepY * totalScaleY;
-        slot.outScrX = clampf_val(slot.outScrX + dStepX * totalScaleX, 0.0f, maxScrX);
+        const float deltaY = stepDy * scaleY;
+        slot.outScrX = clampf_val(slot.outScrX + stepDx * scaleX, 0.0f, maxScrX);
         slot.outScrY = clampf_val(slot.outScrY + deltaY, 0.0f, maxScrY);
     }
 
     screen_to_raw(slot.outScrX, slot.outScrY, caps, cfg, slot.outRawX, slot.outRawY);
     slot.prevRawX = slot.rawX;
     slot.prevRawY = slot.rawY;
-    slot.lastTimeUs = packetTimeUs;
     slot.hasSentOut = true;
 }
 
@@ -831,7 +706,6 @@ void process_packet(
     }
 
     int slotCursor = scanSlot;
-    const int64_t packetTimeUs = now_monotonic_us();
     const bool hasMtSlot = caps.hasAbs[ABS_MT_SLOT];
 
     bool packetSetsTrackingId[kMaxSlots]{};
@@ -895,7 +769,7 @@ void process_packet(
     for (int i = 0; i < kMaxSlots; ++i) {
         if (!slots[i].active) continue;
         if (slots[i].touchedInPacket || slots[i].justStarted) {
-            compute_slot_trajectory(slots[i], caps, cfgSnapshot, packetTimeUs);
+            compute_slot_trajectory(slots[i], caps, cfgSnapshot);
         }
     }
 
@@ -1154,7 +1028,6 @@ void update_config_values(
 
     g_cfg.touchAreaMode = std::max(0, std::min(3, static_cast<int>(touchAreaMode)));
     g_cfg.sensiEnabled = (sensiEnabled == JNI_TRUE);
-    g_cfg.sensiAccel = (sensiAccel == JNI_TRUE);
     g_cfg.sensiX = clampf_val(sensiX, 0.5f, 5.0f);
     g_cfg.sensiY = clampf_val(sensiY, 0.5f, 5.0f);
 }
@@ -1287,12 +1160,7 @@ Java_com_example_shizuku_NexoraTouchMotorBridge_nativeStartOrUpdateMotor(
         cfgSnapshot = g_cfg;
     }
 
-    const bool sensiZoneActive = cfgSnapshot.sensiEnabled && (
-        fabsf(cfgSnapshot.sensiX - 1.0f) > 0.02f ||
-        fabsf(cfgSnapshot.sensiY - 1.0f) > 0.02f ||
-        cfgSnapshot.curveMode != 0 ||
-        cfgSnapshot.sensiAccel
-    ) && (cfgSnapshot.touchAreaMode != 3 || (cfgSnapshot.focusEnabled && cfgSnapshot.focusRadiusPx > 1.0f));
+    const bool sensiZoneActive = cfgSnapshot.sensiEnabled && (cfgSnapshot.sensiX != 1.0f || cfgSnapshot.sensiY != 1.0f) && (cfgSnapshot.touchAreaMode != 3 || (cfgSnapshot.focusEnabled && cfgSnapshot.focusRadiusPx > 1.0f));
 
     if (!sensiZoneActive) {
         std::string stopped = stop_motor_internal();
@@ -1313,24 +1181,7 @@ Java_com_example_shizuku_NexoraTouchMotorBridge_nativeUpdateSensitivityCurve(
     jint smoothing,
     jfloat deadzonePx
 ) {
-    const int m = clamp_i32(static_cast<int>(curveMode), 0, 3);
-    const float mx = clampf_val(midX, 0.5f, 5.0f);
-    const float my = clampf_val(midY, 0.5f, 5.0f);
-    const int sm = clamp_i32(static_cast<int>(smoothing), 0, 100);
-    const float dz = clampf_val(deadzonePx, 0.0f, 4.0f);
-
-    {
-        std::lock_guard<std::mutex> lock(g_cfg_mutex);
-        g_cfg.curveMode = m;
-        g_cfg.curveMidX = mx;
-        g_cfg.curveMidY = my;
-        g_cfg.curveSmoothing = sm;
-        g_cfg.curveDeadzonePx = dz;
-    }
-
-    char buf[128];
-    snprintf(buf, sizeof(buf), "CURVA_OK:mode=%d|midX=%.2f|midY=%.2f|sm=%d", m, mx, my, sm);
-    return env->NewStringUTF(buf);
+    return env->NewStringUTF("CURVA_DESATIVADA");
 }
 
 JNIEXPORT jstring JNICALL
@@ -1357,14 +1208,13 @@ Java_com_example_shizuku_NexoraTouchMotorBridge_nativeGetStatus(
     snprintf(
         buf,
         sizeof(buf),
-        "%s|pkts=%lld|cap=%lld|pass=%lld|curve=%d|mid=%.2fx%.2f",
+        "%s|pkts=%lld|cap=%lld|pass=%lld|sensi=%.2fx%.2f",
         st.c_str(),
         static_cast<long long>(g_filtered_packets.load(std::memory_order_relaxed)),
         static_cast<long long>(g_captured_touches.load(std::memory_order_relaxed)),
         static_cast<long long>(g_passthrough_touches.load(std::memory_order_relaxed)),
-        snap.curveMode,
-        snap.curveMidX,
-        snap.curveMidY
+        snap.sensiX,
+        snap.sensiY
     );
     return env->NewStringUTF(buf);
 }

@@ -120,9 +120,7 @@ struct SlotState {
     float prevRawScrX = 0.0f;
     float prevRawScrY = 0.0f;
     float prevWorkScrX = 0.0f;
-    float prevWorkScrY = 0.0f;
     float emaScrX = 0.0f;
-    float emaScrY = 0.0f;
     float outScrX = 0.0f;
     float outScrY = 0.0f;
     float smoothedSpeedPxPerMs = 0.0f;
@@ -730,9 +728,7 @@ void compute_slot_trajectory(
         slot.prevRawScrX = rawScrX;
         slot.prevRawScrY = rawScrY;
         slot.prevWorkScrX = rawScrX;
-        slot.prevWorkScrY = rawScrY;
         slot.emaScrX = rawScrX;
-        slot.emaScrY = rawScrY;
         slot.outScrX = rawScrX;
         slot.outScrY = rawScrY;
         slot.smoothedSpeedPxPerMs = 0.0f;
@@ -800,42 +796,32 @@ void compute_slot_trajectory(
     const float manualSpeedY = stepDy / dtMs;
 
     float workScrX = rawScrX;
-    float workScrY = rawScrY;
+    float dStepY = stepDy;
 
     if (slot.inStable) {
         const float stableFrac = clampf_val(static_cast<float>(cfg.stablePercent) / 100.0f, 0.0f, 1.0f);
         const bool delayElapsed = (elapsedMs >= static_cast<int64_t>(cfg.stableDelayMs));
         if (!slot.hasSentOut || !delayElapsed) {
             slot.emaScrX = rawScrX;
-            slot.emaScrY = rawScrY;
         } else {
-            // Resposta leve e sem travamento em movimentos curtos ou lentos
-            const float microDeadband = 0.25f + stableFrac * 0.65f;
             float targetX = rawScrX;
-            float targetY = rawScrY;
             const float totDx = fabsf(slot.emaScrX - slot.startScrX);
-            const float totDy = fabsf(slot.emaScrY - slot.startScrY);
+            const float totDy = fabsf(rawScrY - slot.startScrY);
             if (totDy > totDx * 1.35f && fabsf(stepDx) > fabsf(stepDy) * 0.4f) {
                 targetX = slot.prevRawScrX + stepDx * (1.0f - 0.20f * stableFrac);
-            }
-            if (stepDist < microDeadband && speedPxPerMs < 0.0f) {
-                const float suppress = 1.0f - stableFrac * 0.30f;
-                targetX = slot.emaScrX + (targetX - slot.emaScrX) * suppress;
-                targetY = slot.emaScrY + (targetY - slot.emaScrY) * suppress;
             }
             const float minAlpha = 1.0f - 0.35f * stableFrac;
             const float speedFactor = clampf_val((speedPxPerMs - 0.10f) / 1.20f, 0.0f, 1.0f);
             const float alpha = minAlpha + (1.0f - minAlpha) * speedFactor;
 
             slot.emaScrX += alpha * (targetX - slot.emaScrX);
-            slot.emaScrY += alpha * (targetY - slot.emaScrY);
+            // Dampen the current vertical step without storing motion for later packets.
+            dStepY *= alpha;
         }
         workScrX = slot.emaScrX;
-        workScrY = slot.emaScrY;
     }
 
     float dStepX = workScrX - slot.prevWorkScrX;
-    float dStepY = workScrY - slot.prevWorkScrY;
 
     if (cfg.sensiEnabled && cfg.curveDeadzonePx > 0.05f && stepDist < cfg.curveDeadzonePx && !slot.inDrag) {
         const float dzRatio = clampf_val(stepDist / cfg.curveDeadzonePx, 0.0f, 1.0f);
@@ -884,9 +870,7 @@ void compute_slot_trajectory(
         slot.outScrY = clampf_val(slot.startScrY, 0.0f, maxScrY);
     } else {
         const float autoHoldDy = compute_auto_hold_dy(slot, cfg, packetTimeUs, dtMs, manualSpeedY);
-        // Keep a downward swipe under manual control while suppressing downward drift.
-        const float manualDy = dStepY;
-        const float deltaY = manualDy * totalScaleY + autoHoldDy;
+        const float deltaY = dStepY * totalScaleY + autoHoldDy;
         slot.outScrX = clampf_val(slot.outScrX + dStepX * totalScaleX, 0.0f, maxScrX);
         slot.outScrY = clampf_val(slot.outScrY + deltaY, 0.0f, maxScrY);
     }
@@ -895,7 +879,6 @@ void compute_slot_trajectory(
     slot.prevRawScrX = rawScrX;
     slot.prevRawScrY = rawScrY;
     slot.prevWorkScrX = workScrX;
-    slot.prevWorkScrY = workScrY;
     slot.lastTimeUs = packetTimeUs;
     slot.hasSentOut = true;
     slot.pendingAutoEmit = false;

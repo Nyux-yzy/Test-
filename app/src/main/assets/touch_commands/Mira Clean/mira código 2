@@ -1,0 +1,4 @@
+settings put system pointer_speed 30
+settings put global touch.pressure.scale 0.01
+settings put global touch.pressure.threshold 0.005
+settings put global view.touch_slop 2

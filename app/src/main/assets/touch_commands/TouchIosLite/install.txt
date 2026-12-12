@@ -1,0 +1,6 @@
+instalar:
+
+sh /storage/emulated/0/TouchIosLite/LiteSensi.sh
+
+remover:
+sh /storage/emulated/0/TouchIosLite/IosRemove.sh

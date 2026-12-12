@@ -286,7 +286,7 @@ class NexoraFloatingService : Service() {
                 focusCircleOpacity = snap.focusCircleOpacity,
                 focusCircleXPercent = snap.focusCircleXPercent,
                 focusCircleYPercent = snap.focusCircleYPercent,
-                dragBoostEnabled = snap.dragBoostEnabled,
+                dragBoostEnabled = false,
                 dragBoostIntensity = snap.dragBoostIntensity,
                 dragPercent = snap.dragPercent,
                 dragCircleSizeDp = snap.dragCircleSizeDp,
@@ -309,7 +309,7 @@ class NexoraFloatingService : Service() {
                 macroTrigger2Enabled = snap.macroTrigger2Enabled,
                 macroTrigger2XPercent = snap.macroTrigger2XPercent,
                 macroTrigger2YPercent = snap.macroTrigger2YPercent,
-                stableAimEnabled = snap.stableAimEnabled,
+                stableAimEnabled = false,
                 stableAimPercent = snap.stableAimPercent,
                 stableAimCircleSizeDp = snap.stableAimCircleSizeDp,
                 stableAimOpacity = snap.stableAimOpacity,
@@ -462,7 +462,7 @@ class NexoraFloatingService : Service() {
                     }
                 }
             }
-            ACTION_EXPAND -> {
+            ACTION_EXPAND, ACTION_OPEN_DRAG_ADJUST -> {
                 if (!Settings.canDrawOverlays(this)) {
                     stopSelf()
                     return START_NOT_STICKY
@@ -481,26 +481,6 @@ class NexoraFloatingService : Service() {
                     )
                 }
                 updateNotificationText("Toque na bolha Z flutuante para abrir o painel")
-            }
-            ACTION_OPEN_DRAG_ADJUST -> {
-                if (!Settings.canDrawOverlays(this)) {
-                    stopSelf()
-                    return START_NOT_STICKY
-                }
-                isShuttingDown = false
-                if (sessionGamePackage.isNotBlank()) finishGameSession(keepFloating = true)
-                ensureWindowsCreated()
-                FloatingOverlayBus.update {
-                    it.copy(
-                        isServiceRunning = true,
-                        isBubbleVisible = true,
-                        alwaysShowBubble = true,
-                        isMenuExpanded = false,
-                        isDragAdjustOpen = true,
-                        isAudioPanelOpen = false
-                    )
-                }
-                updateNotificationText("Ajuste e arraste o círculo de Drag sobre o botão de tiro")
             }
             else -> {
                 if (!Settings.canDrawOverlays(this)) {

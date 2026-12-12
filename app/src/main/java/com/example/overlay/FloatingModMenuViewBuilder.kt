@@ -557,13 +557,6 @@ class FloatingModMenuViewBuilder(
             }
             grid.addView(tileRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) })
         }
-        val drag = tile(NexoraHexIcon.DRAG, "Drag", onToggleDragQuick).apply {
-            setOnLongClickListener {
-                performHapticIfEnabled(this)
-                onOpenDragAdjustPanel()
-                true
-            }
-        }
         addRow(
             tile(NexoraHexIcon.MACRO, "Macro", onOpenMacroPanel),
             tile(NexoraHexIcon.AJUSTES, "Ajustes", onOpenOverlayAjustesPanel),
@@ -572,8 +565,6 @@ class FloatingModMenuViewBuilder(
         )
         addRow(
             tile(NexoraHexIcon.SOM_JOGO, "Som do jogo", onOpenAudioPanel),
-            drag,
-            tile(NexoraHexIcon.STABLE_AIM, "Stable Aim", onOpenStableAimPanel),
             tile(NexoraHexIcon.TAXA_HZ, "Taxa de Hz", onOpenHzPanel)
         )
         addRow(
@@ -645,15 +636,6 @@ class FloatingModMenuViewBuilder(
         }
         gridRow2.addView(createHexTile(NexoraHexIcon.LIMPAR_RAM, "Limpar RAM") { onBoostRequested() }, hexCellLp())
         gridRow2.addView(createHexTile(NexoraHexIcon.SOM_JOGO, "Som Jogo") { onOpenAudioPanel() }, hexCellLp())
-        gridRow2.addView(createHexTile(NexoraHexIcon.DRAG, "Drag") { onToggleDragQuick() }.apply {
-            setOnLongClickListener {
-                performHapticIfEnabled(this)
-                onOpenDragAdjustPanel()
-                true
-            }
-        }, hexCellLp())
-        gridRow2.addView(createHexTile(NexoraHexIcon.STABLE_AIM, "Stable Aim") { onOpenStableAimPanel() }, hexCellLp())
-
         val gridRow3 = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -1756,14 +1738,6 @@ class FloatingModMenuViewBuilder(
         }
         hexButtons[NexoraHexIcon.SOM_JOGO]?.apply {
             isActive = state.isAudioPanelOpen
-            accentColor = COL_VIOLET
-        }
-        hexButtons[NexoraHexIcon.DRAG]?.apply {
-            isActive = state.dragBoostEnabled || state.isDragAdjustOpen
-            accentColor = COL_VIOLET
-        }
-        hexButtons[NexoraHexIcon.STABLE_AIM]?.apply {
-            isActive = state.stableAimEnabled || state.isStableAimPanelOpen
             accentColor = COL_VIOLET
         }
         hexButtons[NexoraHexIcon.TAXA_HZ]?.apply {

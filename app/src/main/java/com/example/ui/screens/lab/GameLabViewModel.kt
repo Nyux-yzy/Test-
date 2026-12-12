@@ -24,7 +24,6 @@ enum class TouchMode(val label: String) {
     MULTITOUCH("Multitoque & Hz"),
     DEAD_ZONES("Zonas Mortas"),
     GHOST_TOUCH("Toque Fantasma"),
-    DRAG_STABLE("Drag & Stable"),
     SENSITIVITY_CURVE("Curva de sensibilidade"),
     COMMANDS("Ajustes")
 }

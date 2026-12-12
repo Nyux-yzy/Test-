@@ -286,7 +286,7 @@ fun SavedProfilesManagerCard(
             sensiX = bus.sensiX,
             sensiY = bus.sensiY,
             touchBoost = bus.touchBoostEnabled,
-            dragBoostEnabled = bus.dragBoostEnabled,
+            dragBoostEnabled = false,
             dragPercent = bus.dragPercent,
             dragCircleSizeDp = bus.dragCircleSizeDp,
             dragCircleOpacity = bus.dragCircleOpacity,
@@ -303,21 +303,10 @@ fun SavedProfilesManagerCard(
         FloatingOverlayBus.update { cur ->
             cur.copy(
                 touchBoostEnabled = profile.touchBoost,
-                dragBoostEnabled = profile.dragBoostEnabled,
-                dragPercent = profile.dragPercent,
-                dragBoostIntensity = 1.0f + (profile.dragPercent.coerceIn(0, 100) / 100f) * 2.0f,
-                dragCircleSizeDp = profile.dragCircleSizeDp,
-                dragCircleOpacity = profile.dragCircleOpacity,
                 performanceMode = profile.performanceMode,
                 audioPresetLabel = audioPreset.label
             )
         }
-        prefs.setDragPanelConfig(
-            enabled = profile.dragBoostEnabled,
-            dragPercent = profile.dragPercent,
-            circleSizeDp = profile.dragCircleSizeDp,
-            circleOpacity = profile.dragCircleOpacity
-        )
         prefs.setAudioPreset(audioPreset, audioPreset.bandLevels)
         prefs.setActiveSavedProfileId(profile.id)
     }

@@ -18,16 +18,12 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
     private var recordingProcess: Process? = null
     private var recordingOutputPath: String? = null
 
-    // Unified touch calibration state so Drag, Stable Aim, and Sensi never clobber each other
+    // State shared by the manual touch calibration entry points
     @Volatile private var curSensiX: Float = 1.25f
     @Volatile private var curSensiY: Float = 1.45f
     @Volatile private var curSensiEnabled: Boolean = true
     @Volatile private var curAcceleration: Boolean = true
-    @Volatile private var curDragEnabled: Boolean = false
-    @Volatile private var curDragIntensity: Float = 1.0f
     @Volatile private var curTouchBoost: Boolean = true
-    @Volatile private var curStableEnabled: Boolean = false
-    @Volatile private var curStablePercent: Int = 0
     @Volatile private var curCurveMode: Int = 0
     @Volatile private var curCurveMidX: Float = 1.25f
     @Volatile private var curCurveMidY: Float = 1.45f
@@ -89,11 +85,9 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         curSensiY = sensiY.coerceIn(0.5f, 5.0f)
         curSensiEnabled = sensiEnabled
         curAcceleration = acceleration
-        curDragEnabled = dragEnabled
-        curDragIntensity = dragIntensity.coerceIn(1.0f, 5.0f)
         curTouchBoost = touchBoost
 
-        if (!curSensiEnabled && !curDragEnabled && !curStableEnabled) {
+        if (!curSensiEnabled) {
             resetTouchSensitivity()
             return "Sensi desativada • Toque nativo 1.00x"
         }
@@ -103,9 +97,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         val xFmt = String.format(Locale.US, "%.2f", curSensiX)
         val yFmt = String.format(Locale.US, "%.2f", curSensiY)
         val accelTag = if (curAcceleration) "Acel. ON" else "1:1 Raw"
-        val dragTag = if (curDragEnabled) " • Drag ON" else ""
-        val stableTag = if (curStableEnabled && curStablePercent > 0) " • Stable ${curStablePercent}%" else ""
-        return "Sensi X:${xFmt}x Y:${yFmt}x • Ponteiro $pointerSpeed/7 • $accelTag$dragTag$stableTag ($outSpeed)"
+        return "Sensi X:${xFmt}x Y:${yFmt}x • Ponteiro $pointerSpeed/7 • $accelTag ($outSpeed)"
     }
 
     override fun injectDragSwipe(
@@ -190,24 +182,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         return "OK"
     }
 
-    override fun setStableAimTuning(enabled: Boolean, stablePercent: Int): String {
-        curStableEnabled = enabled
-        curStablePercent = stablePercent.coerceIn(0, 100)
-        if (!curStableEnabled && !curSensiEnabled && !curDragEnabled) {
-            lastAppliedCalibrationKey = ""
-            execCommand(listOf("settings", "put", "system", "touch_slop", "4"))
-            execCommand(listOf("setprop", "view.touch_slop", "4"))
-            execCommand(listOf("setprop", "debug.input.touch_resampling", "1"))
-            execCommand(listOf("cmd", "device_config", "put", "input_native_boot", "deep_press_enabled", "true"))
-            return "Stable Aim desativado"
-        }
-        applyUnifiedTouchCalibration()
-        return if (curStableEnabled && curStablePercent > 0) {
-            "Stable Aim ${curStablePercent}% ativo"
-        } else {
-            "Stable Aim desativado"
-        }
-    }
+    override fun setStableAimTuning(enabled: Boolean, stablePercent: Int): String = "DESATIVADO"
 
     override fun updateNativeTouchMotor(
         screenW: Int,
@@ -238,10 +213,6 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         curSensiY = sensiY.coerceIn(0.5f, 5.0f)
         curSensiEnabled = sensiEnabled
         curAcceleration = sensiAccel
-        curDragEnabled = dragEnabled
-        curDragIntensity = 1.0f + (dragPercent.coerceIn(0, 100) / 100f) * 2.0f
-        curStableEnabled = stableEnabled
-        curStablePercent = stablePercent.coerceIn(0, 100)
 
         return NexoraTouchMotorBridge.startOrUpdateMotor(
             screenW = screenW,
@@ -395,11 +366,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         curSensiY = 1.0f
         curSensiEnabled = false
         curAcceleration = true
-        curDragEnabled = false
-        curDragIntensity = 1.0f
         curTouchBoost = false
-        curStableEnabled = false
-        curStablePercent = 0
         lastAppliedCalibrationKey = ""
 
         val outSpeed = execCommand(listOf("settings", "put", "system", "pointer_speed", "0"))
@@ -428,34 +395,21 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
     private fun applyUnifiedTouchCalibration(): Pair<Int, String> {
         val nativeRunning = NexoraTouchMotorBridge.isRunning()
         val calKey = "$nativeRunning:$curSensiEnabled:$curSensiX:$curSensiY:$curCurveMidX:$curCurveMidY:" +
-            "$curAcceleration:$curDragEnabled:$curDragIntensity:$curTouchBoost:" +
-            "$curStableEnabled:$curStablePercent"
+            "$curAcceleration:$curTouchBoost"
         if (calKey == lastAppliedCalibrationKey) {
             return lastAppliedPointerSpeed to lastAppliedSpeedOut
         }
 
-        val stableFrac = if (curStableEnabled) (curStablePercent.coerceIn(0, 100) / 100f) else 0f
 
-        // Stable Aim disables linear touch resampling extrapolation when >=35% to eliminate aim jitter/overshoot
-        val resamplingVal = when {
-            curStableEnabled && curStablePercent >= 35 -> "0"
-            curAcceleration || curDragEnabled -> "1"
-            else -> "0"
-        }
-        execCommand(listOf("setprop", "debug.input.touch_resampling", resamplingVal))
-
-        if (curStableEnabled && curStablePercent > 0) {
-            execCommand(listOf("cmd", "device_config", "put", "input_native_boot", "deep_press_enabled", "false"))
-        } else {
-            execCommand(listOf("cmd", "device_config", "put", "input_native_boot", "deep_press_enabled", "true"))
-        }
+        execCommand(listOf("setprop", "debug.input.touch_resampling", if (curAcceleration) "1" else "0"))
+        execCommand(listOf("cmd", "device_config", "put", "input_native_boot", "deep_press_enabled", "true"))
 
         // Always keep pressure and size scales neutral so touchscreens do not misclassify fingers
         execCommand(listOf("setprop", "touch.pressure.scale", "1.0"))
         execCommand(listOf("setprop", "touch.size.scale", "1.0"))
 
         if (nativeRunning) {
-            // Native kernel-level uinput motor handles all Sensi X/Y, curve, Drag, and Stable Aim math.
+            // Native kernel-level uinput motor handles Sensi X/Y and curve processing.
             // Keep system pointer_speed at neutral 0 and safe touch thresholds to avoid double scaling or broken taps.
             val outSpeed = execCommand(listOf("settings", "put", "system", "pointer_speed", "0"))
             execCommand(listOf("settings", "put", "system", "touch_slop", "6"))
@@ -471,15 +425,8 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         val baseX = if (curSensiEnabled) curSensiX.coerceIn(0.5f, 5.0f) else 1.0f
         val baseY = if (curSensiEnabled) curSensiY.coerceIn(0.5f, 5.0f) else 1.0f
         val midAvg = ((curCurveMidX + curCurveMidY) * 0.5f).coerceIn(0.5f, 5.0f)
-        val dragMult = if (curDragEnabled) {
-            1.0f + ((curDragIntensity - 1.0f).coerceIn(0f, 4f) * 0.35f)
-        } else {
-            1.0f
-        }
-        val effectiveY = (baseY * dragMult).coerceIn(0.5f, 5.0f)
-
-        val peak = maxOf(baseX, effectiveY)
-        val avg = (baseX + effectiveY) / 2f
+        val peak = maxOf(baseX, baseY)
+        val avg = (baseX + baseY) / 2f
         val curveBlend = if (curSensiEnabled) midAvg * 0.25f + avg * 0.35f + peak * 0.40f else avg * 0.45f + peak * 0.55f
         val weighted = curveBlend.coerceIn(0.5f, 5.0f)
 
@@ -500,14 +447,13 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         )
 
         val coordinatedSlop = when {
-            curStableEnabled && stableFrac > 0f -> (5f + stableFrac * 4f).roundToInt().coerceIn(4, 9)
             weighted < 1.0f -> (8f + (1.0f - weighted) * 8f).roundToInt().coerceIn(8, 14)
             else -> (8f / (1f + (weighted - 1.0f).coerceAtLeast(0f) * 0.25f)).roundToInt().coerceIn(4, 8)
         }
         execCommand(listOf("settings", "put", "system", "touch_slop", coordinatedSlop.toString()))
         execCommand(listOf("setprop", "view.touch_slop", coordinatedSlop.toString()))
 
-        if (weighted < 1.0f && !curDragEnabled && !curTouchBoost) {
+        if (weighted < 1.0f && !curTouchBoost) {
             val slowTap = (100f + (1.0f - weighted) * 50f).roundToInt().coerceIn(100, 140)
             execCommand(listOf("settings", "put", "system", "tap_timeout", slowTap.toString()))
             execCommand(listOf("settings", "put", "secure", "touch_sensitivity_mode", "0"))

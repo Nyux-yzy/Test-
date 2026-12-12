@@ -97,46 +97,8 @@ fun TouchLabPanel(
             TouchMode.MULTITOUCH -> MultiTouchHzCard()
             TouchMode.DEAD_ZONES -> DeadZoneGridCard()
             TouchMode.GHOST_TOUCH -> GhostTouchCard()
-            TouchMode.DRAG_STABLE -> DragStableAimCard()
             TouchMode.SENSITIVITY_CURVE -> SensitivityGraphicsEnginePanel()
             TouchMode.COMMANDS -> TouchCommandLibrary()
-        }
-    }
-}
-
-@Composable
-private fun DragStableAimCard() {
-    var drag by remember { mutableStateOf(true) }
-    var dragPower by remember { mutableFloatStateOf(50f) }
-    var stablePower by remember { mutableFloatStateOf(50f) }
-    var pitch by remember { mutableFloatStateOf(0f) }
-    val power = if (drag) dragPower else stablePower
-    val ink = MaterialTheme.colorScheme.primary
-    val horizon = MaterialTheme.colorScheme.secondary
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = drag, onClick = { drag = true; pitch = 0f }, label = { Text("Drag Aim ↑") })
-            FilterChip(selected = !drag, onClick = { drag = false; pitch = 0f }, label = { Text("Stable Aim ↓") })
-        }
-        Text("Intensidade ${power.roundToInt()}%")
-        Slider(value = power, onValueChange = { if (drag) dragPower = it else stablePower = it }, valueRange = 0f..100f)
-        Canvas(
-            Modifier.fillMaxWidth().height(160.dp)
-                .clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
-        ) {
-            val y = center.y + pitch * size.height * 0.42f
-            drawLine(horizon, Offset(0f, y), Offset(size.width, y), 2.dp.toPx())
-            drawCircle(horizon, 8.dp.toPx(), Offset(center.x, y), style = Stroke(2.dp.toPx()))
-            drawLine(ink, center - Offset(14.dp.toPx(), 0f), center + Offset(14.dp.toPx(), 0f), 2.dp.toPx())
-            drawLine(ink, center - Offset(0f, 14.dp.toPx()), center + Offset(0f, 14.dp.toPx()), 2.dp.toPx())
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = {
-                val step = power / 300f
-                pitch = (pitch + if (drag) step else -step).coerceIn(-1f, 1f)
-            }) { Text("Atirar") }
-            OutlinedButton(onClick = { pitch = 0f }) { Text("Centralizar") }
         }
     }
 }

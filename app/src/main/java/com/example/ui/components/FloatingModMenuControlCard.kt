@@ -35,7 +35,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -86,11 +85,6 @@ fun FloatingModMenuControlCard(
         val snap = prefs.readInitialOverlayPrefs()
         FloatingOverlayBus.update {
             it.copy(
-                dragBoostEnabled = snap.dragBoostEnabled,
-                dragBoostIntensity = snap.dragBoostIntensity,
-                dragPercent = snap.dragPercent,
-                dragCircleSizeDp = snap.dragCircleSizeDp,
-                dragCircleOpacity = snap.dragCircleOpacity
             )
         }
     }
@@ -378,81 +372,6 @@ fun FloatingModMenuControlCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                     )
-                }
-
-                val safeDragPct = overlayState.dragPercent.coerceIn(0, 100)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Drag (Puxar Capa)",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "DRAG: $safeDragPct% • Círculo ${overlayState.dragCircleSizeDp}dp",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = overlayState.dragBoostEnabled,
-                        onCheckedChange = { enabled ->
-                            val pct = if (enabled && safeDragPct == 0) 50 else safeDragPct
-                            val intensity = 1.0f + (pct / 100f) * 2.0f
-                            val sizeDp = overlayState.dragCircleSizeDp.coerceIn(60, 220)
-                            val opacityPct = overlayState.dragCircleOpacity.coerceIn(10, 100)
-                            FloatingOverlayBus.update {
-                                it.copy(
-                                    dragBoostEnabled = enabled && pct > 0,
-                                    dragPercent = pct,
-                                    dragBoostIntensity = intensity
-                                )
-                            }
-                            scope.launch {
-                                prefs.setDragPanelConfig(enabled && pct > 0, pct, sizeDp, opacityPct)
-                            }
-                        },
-                        modifier = Modifier.testTag("card_drag_boost_switch")
-                    )
-                }
-                Slider(
-                    value = safeDragPct.toFloat(),
-                    onValueChange = { rawPct ->
-                        val pct = rawPct.roundToInt().coerceIn(0, 100)
-                        val intensity = 1.0f + (pct / 100f) * 2.0f
-                        val sizeDp = overlayState.dragCircleSizeDp.coerceIn(60, 220)
-                        val opacityPct = overlayState.dragCircleOpacity.coerceIn(10, 100)
-                        FloatingOverlayBus.update {
-                            it.copy(
-                                dragBoostEnabled = pct > 0,
-                                dragPercent = pct,
-                                dragBoostIntensity = intensity
-                            )
-                        }
-                        scope.launch { prefs.setDragPanelConfig(pct > 0, pct, sizeDp, opacityPct) }
-                    },
-                    valueRange = 0f..100f,
-                    enabled = overlayState.dragBoostEnabled,
-                    modifier = Modifier.testTag("card_drag_intensity_slider")
-                )
-
-                if (canDrawOverlays) {
-                    OutlinedButton(
-                        onClick = { NexoraFloatingService.openDragAdjustPanel(context) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp)
-                            .testTag("card_open_drag_panel_button")
-                    ) {
-                        Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Abrir Ajustes de Drag")
-                    }
                 }
 
                 Row(

@@ -454,8 +454,8 @@ private fun SensitivityGraphicsEnginePanel() {
     val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
 
     val curveMode = overlayState.sensiCurveMode
-    val sensiX = overlayState.sensiX.coerceIn(0.5f, 5.0f)
-    val sensiY = overlayState.sensiY.coerceIn(0.5f, 5.0f)
+    val sensiX = overlayState.sensiX.coerceIn(0.5f, 20.0f)
+    val sensiY = overlayState.sensiY.coerceIn(0.5f, 20.0f)
     val accelEnabled = overlayState.sensiAcceleration
     val midX = NexoraTouchEngineApi.deriveCoherentMidGain(sensiX, curveMode)
     val midY = NexoraTouchEngineApi.deriveCoherentMidGain(sensiY, curveMode)
@@ -561,7 +561,7 @@ private fun SensitivityGraphicsEnginePanel() {
                 }
             }
 
-            // Interactive graphical curve viewport (0.5x..5.0x across velocity 0%..100%)
+            // Interactive graphical curve viewport (0.5x..20.0x across velocity 0%..100%)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -588,7 +588,7 @@ private fun SensitivityGraphicsEnginePanel() {
                     val w = size.width
                     val h = size.height
                     fun gainToY(gain: Float): Float {
-                        val norm = ((gain - 0.5f) / 4.5f).coerceIn(0f, 1f)
+                        val norm = ((gain - 0.5f) / 19.5f).coerceIn(0f, 1f)
                         return h - (norm * (h - 24f) + 12f)
                     }
 
@@ -596,7 +596,7 @@ private fun SensitivityGraphicsEnginePanel() {
                         val x = w * (step / 4f)
                         drawLine(gridColor.copy(alpha = 0.45f), Offset(x, 0f), Offset(x, h), 1f)
                     }
-                    for (g in listOf(1.0f, 2.0f, 3.0f, 4.0f, 5.0f)) {
+                    for (g in listOf(1.0f, 5.0f, 10.0f, 15.0f, 20.0f)) {
                         val y = gainToY(g)
                         drawLine(
                             color = if (g == 1.0f) gridColor.copy(alpha = 0.85f) else gridColor.copy(alpha = 0.45f),

@@ -668,7 +668,7 @@ float compute_auto_hold_dy(
 
     if (slot.inDrag && cfg.dragEnabled && cfg.dragPercent > 0) {
         if (elapsedMs < 18LL) return 0.0f;
-        if (manualSpeedY > 0.30f) return 0.0f;
+        if (manualSpeedY > 0.0f) return 0.0f;
 
         const float dragFrac = clampf_val(static_cast<float>(cfg.dragPercent) / 100.0f, 0.0f, 1.0f);
         const float phaseFactor = (elapsedMs < 240LL) ? 1.22f : ((elapsedMs < 650LL) ? 0.78f : 0.52f);
@@ -871,9 +871,6 @@ void compute_slot_trajectory(
         if (dStepY < 0.0f) {
             dragYGain = 1.0f + dragFrac * 1.15f;
             dragXGain = 1.0f - dragFrac * 0.18f;
-        } else if (dStepY > 0.0f) {
-            // Bloqueia 100% do movimento para baixo
-            dragYGain = 0.0f;
         }
     }
 
@@ -887,12 +884,11 @@ void compute_slot_trajectory(
         slot.outScrY = clampf_val(slot.startScrY, 0.0f, maxScrY);
     } else {
         const float autoHoldDy = compute_auto_hold_dy(slot, cfg, packetTimeUs, dtMs, manualSpeedY);
-        const float effectiveDStepY = (dStepY > 0.0f) ? 0.0f : dStepY;
-        const float deltaY = effectiveDStepY * totalScaleY + autoHoldDy;
+        // Keep a downward swipe under manual control while suppressing downward drift.
+        const float manualDy = manualSpeedY > 0.0f ? std::max(dStepY, 0.0f) : std::min(dStepY, 0.0f);
+        const float deltaY = manualDy * totalScaleY + autoHoldDy;
         slot.outScrX = clampf_val(slot.outScrX + dStepX * totalScaleX, 0.0f, maxScrX);
-        // Bloqueia 100% do movimento para baixo em toques capturados, preservando X e movimento para cima
-        const float nextY = (deltaY > 0.0f) ? slot.outScrY : (slot.outScrY + deltaY);
-        slot.outScrY = clampf_val(nextY, 0.0f, maxScrY);
+        slot.outScrY = clampf_val(slot.outScrY + deltaY, 0.0f, maxScrY);
     }
 
     screen_to_raw(slot.outScrX, slot.outScrY, caps, cfg, slot.outRawX, slot.outRawY);

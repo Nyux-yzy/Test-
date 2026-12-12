@@ -31,6 +31,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
@@ -39,7 +44,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -96,13 +101,13 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private enum class ConsoleRailTab(val label: String) {
-    GAMES("Jogos"),
-    TOUCH("Toque"),
-    MIRA("Mira Clean"),
-    PERFORMANCE("Desempenho"),
-    BATTERY("Bateria"),
-    SCRIPTS("Scripts"),
+private enum class ConsoleRailTab(val icon: ImageVector, val label: String) {
+    GAMES(Icons.Rounded.SportsEsports, "Jogos"),
+    TOUCH(Icons.Rounded.Tune, "Toque"),
+    MIRA(Icons.Rounded.CheckCircle, "Mira Clean"),
+    PERFORMANCE(Icons.Rounded.Speed, "Desempenho"),
+    BATTERY(Icons.Rounded.BatteryChargingFull, "Bateria"),
+    SCRIPTS(Icons.Rounded.GridView, "Scripts"),
 }
 
 private val CONSOLE_CYAN = Color(0xFF24F3FF)
@@ -186,41 +191,79 @@ fun NexoraSpaceConsoleScreen(
         val isCompactPortrait = maxWidth < 540.dp
         val isShortLandscape = maxHeight < 420.dp
 
-        Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().background(Color(0xFF071024))
-                    .padding(horizontal = 12.dp, vertical = if (isShortLandscape) 4.dp else 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Row(modifier = Modifier.fillMaxSize()) {
+            // Left Vertical Sidebar Rail matching video 00:03-00:12
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .width(if (isCompactPortrait) 58.dp else 164.dp)
+                    .fillMaxHeight()
+                    .background(Color(0xFF071024))
+                    .padding(vertical = 12.dp)
             ) {
-                NexoraOrbEmblem(size = if (isShortLandscape) 30.dp else 36.dp)
-                Text(
-                    "Game Space",
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedButton(onClick = onExitConsole, modifier = Modifier.testTag("console_exit_button")) {
-                    Text("Sair")
-                }
-            }
-            if (isCompactPortrait) {
-                Column(Modifier.padding(horizontal = 10.dp)) {
-                    ConsoleRailTab.entries.chunked(3).forEach { tabs ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            tabs.forEach { tab ->
-                                ConsoleSectionChip(tab, activeTab, { activeTab = tab }, Modifier.weight(1f))
+                NexoraOrbEmblem(size = if (isCompactPortrait) 40.dp else 46.dp)
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())
+                ) {
+                    ConsoleRailTab.entries.forEach { tab ->
+                        val selected = activeTab == tab
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (selected) Color(0xFF0E2B57) else Color.Transparent)
+                                .clickable { activeTab = tab }
+                                .testTag("console_rail_${tab.name}")
+                                .padding(horizontal = if (isCompactPortrait) 0.dp else 10.dp, vertical = 8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .height(30.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(if (selected) CONSOLE_CYAN else Color.Transparent)
+                            )
+                            Spacer(modifier = Modifier.width(if (isCompactPortrait) 5.dp else 10.dp))
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                tint = if (selected) CONSOLE_CYAN else Color(0xFF8AA4CF),
+                                modifier = Modifier.size(22.dp)
+                            )
+                            if (!isCompactPortrait) {
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = tab.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) Color.White else Color(0xFF9FB4D8)
+                                )
                             }
                         }
                     }
                 }
-            } else {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+
+                Surface(
+                    onClick = onExitConsole,
+                    shape = CircleShape,
+                    color = Color(0xFF091430),
+                    modifier = Modifier
+                        .size(if (isCompactPortrait) 38.dp else 44.dp)
+                        .border(1.dp, CONSOLE_BORDER, CircleShape)
+                        .testTag("console_exit_button")
                 ) {
-                    items(ConsoleRailTab.entries) { tab ->
-                        ConsoleSectionChip(tab, activeTab, { activeTab = tab })
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.PowerSettingsNew,
+                            contentDescription = "Sair do Game Space",
+                            tint = Color(0xFF8B9AB0),
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
@@ -329,21 +372,6 @@ fun NexoraSpaceConsoleScreen(
             onDismiss = viewModel::closeAddAppSheet
         )
     }
-}
-
-@Composable
-private fun ConsoleSectionChip(
-    tab: ConsoleRailTab,
-    activeTab: ConsoleRailTab,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    FilterChip(
-        selected = tab == activeTab,
-        onClick = onClick,
-        label = { Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        modifier = modifier.testTag("console_rail_${tab.name}")
-    )
 }
 
 @Composable

@@ -1,7 +1,5 @@
 package com.example.ui.screens.lab
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,7 +37,7 @@ private const val commandAssetDirectory = "touch_commands"
 @Composable
 internal fun TouchCommandLibrary(
     groups: List<String> = commandGroups,
-    profiles: List<SessionTouchProfile> = SessionTouchProfile.entries
+    profiles: List<SessionTouchProfile> = listOf(SessionTouchProfile.OFF, SessionTouchProfile.MIRA_CLEAN, SessionTouchProfile.TOUCH)
 ) {
     val context = LocalContext.current
     var profileName by rememberSaveable { mutableStateOf(SessionTouchProfiles.selected(context).name) }
@@ -74,12 +72,15 @@ internal fun TouchCommandLibrary(
                     )
                 }
             }
-            Text("Selecionado: ${SessionTouchProfile.valueOf(profileName).label}")
+
         }
-        Text(
-            "Comandos originais para consulta e cópia. O efeito depende do aparelho e das permissões.",
-            style = MaterialTheme.typography.bodyMedium
-        )
+        Text("Selecionado: ${SessionTouchProfile.valueOf(profileName).label}")
+        if (profiles.isEmpty() && profileName != SessionTouchProfile.OFF.name) {
+            TextButton(onClick = {
+                SessionTouchProfiles.select(context, SessionTouchProfile.OFF)
+                profileName = SessionTouchProfile.OFF.name
+            }) { Text("Desativar perfil") }
+        }
         if (groups.size > 1) {
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -109,12 +110,26 @@ internal fun TouchCommandLibrary(
     }
 
     selectedFile?.let { file ->
-        TouchCommandDialog(group, file) { selectedFile = null }
+        TouchCommandDialog(
+            group = group,
+            file = file,
+            onExecute = { profile ->
+                SessionTouchProfiles.select(context, profile)
+                profileName = profile.name
+                selectedFile = null
+            },
+            onDismiss = { selectedFile = null }
+        )
     }
 }
 
 @Composable
-private fun TouchCommandDialog(group: String, file: String, onDismiss: () -> Unit) {
+private fun TouchCommandDialog(
+    group: String,
+    file: String,
+    onExecute: (SessionTouchProfile) -> Unit,
+    onDismiss: () -> Unit
+) {
     val context = LocalContext.current
     val result by produceState<Result<String>?>(null, group, file) {
         value = withContext(Dispatchers.IO) {
@@ -127,6 +142,7 @@ private fun TouchCommandDialog(group: String, file: String, onDismiss: () -> Uni
         }
     }
     val content = result?.getOrNull()
+    val profile = SessionTouchProfile.fromAsset(group, file)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -137,6 +153,10 @@ private fun TouchCommandDialog(group: String, file: String, onDismiss: () -> Uni
                 text != null -> Column(
                     Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())
                 ) {
+                    Text(
+                        if (profile == null) "Este arquivo está disponível para consulta."
+                        else "Executa os ajustes disponíveis ao abrir um jogo com Shizuku. Ao sair, o Nexora restaura os valores anteriores."
+                    )
                     SelectionContainer {
                         Text(text, fontFamily = FontFamily.Monospace)
                     }
@@ -146,16 +166,9 @@ private fun TouchCommandDialog(group: String, file: String, onDismiss: () -> Uni
             }
         },
         confirmButton = {
-            TextButton(
-                enabled = content != null,
-                onClick = {
-                    content?.let { text ->
-                        context.getSystemService(ClipboardManager::class.java)
-                            ?.setPrimaryClip(ClipData.newPlainText(file, text))
-                        onDismiss()
-                    }
-                }
-            ) { Text("Copiar") }
+            if (profile != null && content != null) {
+                TextButton(onClick = { onExecute(profile) }) { Text("Executar no jogo") }
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Fechar") } }
     )

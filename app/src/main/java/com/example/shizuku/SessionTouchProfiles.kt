@@ -15,7 +15,25 @@ internal enum class SessionTouchProfile(val label: String, val settings: Map<Str
         "long_press_timeout" to "120",
         "window_animation_scale" to "0.0",
         "transition_animation_scale" to "0.0"
-    ))
+    )),
+    MIRA_1("Mira Clean 1", mapOf("long_press_timeout" to "150")),
+    MIRA_3("Mira Clean 3", mapOf("window_animation_scale" to "0.0")),
+    TOUCH_1("Touch 1", mapOf("long_press_timeout" to "120")),
+    TOUCH_4("Touch 4", mapOf("window_animation_scale" to "0.0", "transition_animation_scale" to "0.0")),
+    AIM_SUPER("AIM_SUPER", mapOf("long_press_timeout" to "300", "pointer_speed" to "7")),
+    TOUCH_IOS_LITE("TouchIosLite", mapOf("long_press_timeout" to "100"));
+
+    companion object {
+        fun fromAsset(group: String, name: String): SessionTouchProfile? = when (group to name) {
+            "Mira Clean" to "mira código 1" -> MIRA_1
+            "Mira Clean" to "mira código 3" -> MIRA_3
+            "Touch" to "touch código 1" -> TOUCH_1
+            "Touch" to "touch código 4" -> TOUCH_4
+            "AIM_SUPER" to "SUPER_AIMING.sh" -> AIM_SUPER
+            "TouchIosLite" to "LiteSensi.sh" -> TOUCH_IOS_LITE
+            else -> null
+        }
+    }
 }
 
 internal object SessionTouchProfiles {

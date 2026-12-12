@@ -99,6 +99,7 @@ fun TouchLabPanel(
             TouchMode.GHOST_TOUCH -> GhostTouchCard()
             TouchMode.DRAG_STABLE -> DragStableAimCard()
             TouchMode.SENSITIVITY_CURVE -> SensitivityGraphicsEnginePanel()
+            TouchMode.COMMANDS -> TouchCommandLibrary()
         }
     }
 }

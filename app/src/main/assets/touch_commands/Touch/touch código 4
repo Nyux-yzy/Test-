@@ -1,0 +1,3 @@
+settings put global ro.max.fling_velocity 20000
+settings put global window_animation_scale 0.0
+settings put global transition_animation_scale 0.0

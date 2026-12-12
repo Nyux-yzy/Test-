@@ -1,0 +1,18 @@
+‼️NOTE ‼️
+"Pindahkan File AIM SUPER Ke Memory Perangkat"
+"Install Via Brevent"
+
+‼️INSTALL ‼️
+sh /sdcard/AIM_SUPER/SUPER_AIMING.sh
+‼️DONT REBOOT ‼️
+
+‼️UNINSTALL ‼️
+sh /sdcard/AIM_SUPER/DEL.sh
+‼️ REBOOT‼️
+
+description=Aim Super Gaming Membuat Sensasi Aim Dalam Game Akan Meningkat Terutama Pada Game² FPS Seperti Pubg, Free fire, Codm Blood Strike And Anymore TWEAK Yang Dijalankan Aman 100% Tanpa Ban!! 
+
+📌ENJOY THE GAME!!! 
+
+SUBSCRIBE : LIMIT GAMING 
+

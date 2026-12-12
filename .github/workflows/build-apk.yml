@@ -2,7 +2,7 @@ name: Build Nexora APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ nexora-home-floating ]
   workflow_dispatch:
 
 concurrency:
@@ -43,7 +43,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug compileReleaseKotlin testDebugUnitTest
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7

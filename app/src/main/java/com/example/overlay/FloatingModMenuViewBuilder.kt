@@ -1112,7 +1112,7 @@ class FloatingModMenuViewBuilder(
                 setTypeface(typeface, Typeface.BOLD)
             }
             val valTv = TextView(context).apply {
-                text = String.format(Locale.US, "%.2f", initialVal.coerceIn(0.5f, 5.0f))
+                text = String.format(Locale.US, "%.2f", initialVal.coerceIn(0.5f, 20.0f))
                 maxLines = 1
                 setSingleLine(true)
                 setTextColor(COL_TEXT)
@@ -1125,16 +1125,16 @@ class FloatingModMenuViewBuilder(
             topRow.addView(valTv)
             rightCol.addView(topRow)
 
-            val initProg = (initialVal.coerceIn(0.5f, 5.0f) * 100f).roundToInt().coerceIn(50, 500)
+            val initProg = (initialVal.coerceIn(0.5f, 20.0f) * 100f).roundToInt().coerceIn(50, 2000)
             val slider = NexoraDragStepperSlider(
                 context = context,
                 minValue = 50,
-                maxValue = 500,
+                maxValue = 2000,
                 stepSize = 10,
                 initialValue = initProg,
                 onValueChanged = { hundredths ->
                     if (!draftSensiEnabled) return@NexoraDragStepperSlider
-                    val v = (hundredths / 100f).coerceIn(0.5f, 5.0f)
+                    val v = (hundredths / 100f).coerceIn(0.5f, 20.0f)
                     onValChanged(v)
                 }
             )
@@ -1305,8 +1305,8 @@ class FloatingModMenuViewBuilder(
             TouchAreaMode.RIGHT_SIDE -> "DIR."
             TouchAreaMode.FOCUS_CIRCLE -> "FOCO"
         }
-        val yStr = String.format(Locale.US, "%.2f", draftSensiY.coerceIn(0.5f, 5.0f))
-        val xStr = String.format(Locale.US, "%.2f", draftSensiX.coerceIn(0.5f, 5.0f))
+        val yStr = String.format(Locale.US, "%.2f", draftSensiY.coerceIn(0.5f, 20.0f))
+        val xStr = String.format(Locale.US, "%.2f", draftSensiX.coerceIn(0.5f, 20.0f))
         sensiReadoutTv?.text = if (funcsEnabled) {
             "$zoneLabel · Y $yStr · X $xStr"
         } else {
@@ -1320,12 +1320,12 @@ class FloatingModMenuViewBuilder(
         sensiYStepperSlider?.apply {
             isEnabled = funcsEnabled
             alpha = if (funcsEnabled) 1.0f else 0.40f
-            currentValue = (draftSensiY.coerceIn(0.5f, 5.0f) * 100f).roundToInt().coerceIn(50, 500)
+            currentValue = (draftSensiY.coerceIn(0.5f, 20.0f) * 100f).roundToInt().coerceIn(50, 2000)
         }
         sensiXStepperSlider?.apply {
             isEnabled = funcsEnabled
             alpha = if (funcsEnabled) 1.0f else 0.40f
-            currentValue = (draftSensiX.coerceIn(0.5f, 5.0f) * 100f).roundToInt().coerceIn(50, 500)
+            currentValue = (draftSensiX.coerceIn(0.5f, 20.0f) * 100f).roundToInt().coerceIn(50, 2000)
         }
 
         val focusSelected = funcsEnabled && draftTouchAreaMode == TouchAreaMode.FOCUS_CIRCLE
@@ -1547,8 +1547,8 @@ class FloatingModMenuViewBuilder(
         draftSensiEnabled = cur.sensiEnabled
         draftSensiAccel = cur.sensiAcceleration
         draftTouchAreaMode = cur.touchAreaMode
-        draftSensiX = cur.sensiX.coerceIn(0.5f, 5.0f)
-        draftSensiY = cur.sensiY.coerceIn(0.5f, 5.0f)
+        draftSensiX = cur.sensiX.coerceIn(0.5f, 20.0f)
+        draftSensiY = cur.sensiY.coerceIn(0.5f, 20.0f)
         draftSensiCurveMode = cur.sensiCurveMode
         updateDraftSensiUi()
         mainMenuRoot?.visibility = View.GONE
@@ -1762,7 +1762,7 @@ class FloatingModMenuViewBuilder(
         accentColor: Int,
         initialValue: Float,
         minScale: Float = 0.5f,
-        maxScale: Float = 5.0f,
+        maxScale: Float = 20.0f,
         onChanged: (Float) -> Unit
     ): Pair<TextView, SeekBar> {
         val header = LinearLayout(context).apply {

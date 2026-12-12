@@ -421,147 +421,15 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         return "Sensi restaurada ao padrão (Ponteiro 0 • $outSpeed)"
     }
 
-    override fun applyReducedGraphics(
-        packageName: String?,
-        downscaleFactor: Float,
-        performanceMode: Boolean
-    ): String {
-        val pkg = resolveTargetPackage(packageName).orEmpty()
-        val safeScale = downscaleFactor.coerceIn(0.30f, 1.0f)
-        val preset = when {
-            safeScale <= 0.45f -> "ULTRA_BAIXO"
-            safeScale <= 0.76f -> "ULTRA_BAIXO"
-            safeScale < 0.99f -> "BAIXO"
-            else -> "EQUILIBRADO"
-        }
-        return NexoraGraphicsMotorBridge.applyOrUpdateGraphicsMotor(
-            packageName = pkg,
-            presetKey = preset,
-            fpsLimit = 0,
-            downscaleFactor = safeScale,
-            gameModeCode = if (performanceMode) 2 else 1,
-            msaa4x = false,
-            colorSaturation = 1.0f,
-            colorMode = "NATURAL",
-            textureLodBias = if (safeScale <= 0.55f) 3.0f else if (safeScale <= 0.80f) 1.5f else 0.0f,
-            driverMode = "DEFAULT",
-            disableVsync = false,
-            crispPixels = true,
-            steppedDistance = false,
-            forceGpu = safeScale < 0.99f,
-            preserveSensiAndHud = true
-        )
-    }
-
-    override fun resetReducedGraphics(packageName: String?): String {
-        val pkg = resolveTargetPackage(packageName).orEmpty()
-        val stopped = NexoraGraphicsMotorBridge.stopGraphicsMotor(true)
-        if (pkg.isBlank()) {
-            return "Motor Gráfico restaurado ($stopped)"
-        }
-        val r1 = execCommand(listOf("cmd", "game", "downscale", "disable", pkg))
-        val r2 = execCommand(listOf("cmd", "game", "mode", "standard", pkg))
-        return "Motor Gráfico restaurado em $pkg ($stopped / $r1 / $r2)"
-    }
-
-    override fun getGameGraphicsStatus(packageName: String?): String {
-        val pkg = resolveTargetPackage(packageName).orEmpty()
-        val nativeStatus = NexoraGraphicsMotorBridge.getStatus()
-        return if (pkg.isBlank()) nativeStatus else "$nativeStatus | pkg=$pkg"
-    }
-
     override fun getForegroundPackage(): String {
         return detectRawForegroundPackage().orEmpty()
     }
 
-    override fun applyTexturaLeve(
-        packageName: String?,
-        downscaleFactor: Float,
-        crispPixels: Boolean,
-        steppedDistance: Boolean,
-        performanceMode: Boolean,
-        sensiX: Float,
-        sensiY: Float,
-        touchBoost: Boolean,
-        preserveSensiAndHud: Boolean,
-        forceGpu: Boolean
-    ): String {
-        val pkg = resolveTargetPackage(packageName).orEmpty()
-        val safeScale = downscaleFactor.coerceIn(0.30f, 1.0f)
-        val derivedLod = when {
-            safeScale <= 0.45f -> 4.0f
-            safeScale <= 0.60f -> 3.0f
-            safeScale <= 0.76f -> 2.0f
-            safeScale <= 0.88f -> 1.0f
-            else -> 0.0f
-        }
-        val preset = when {
-            safeScale <= 0.76f -> "ULTRA_BAIXO"
-            safeScale < 0.99f -> "BAIXO"
-            else -> "EQUILIBRADO"
-        }
-        return NexoraGraphicsMotorBridge.applyOrUpdateGraphicsMotor(
-            packageName = pkg,
-            presetKey = preset,
-            fpsLimit = 0,
-            downscaleFactor = safeScale,
-            gameModeCode = if (performanceMode) 2 else 1,
-            msaa4x = false,
-            colorSaturation = 1.0f,
-            colorMode = "NATURAL",
-            textureLodBias = derivedLod,
-            driverMode = if (forceGpu) "ANGLE_VULKAN" else "DEFAULT",
-            disableVsync = false,
-            crispPixels = crispPixels,
-            steppedDistance = steppedDistance,
-            forceGpu = forceGpu,
-            preserveSensiAndHud = preserveSensiAndHud
-        )
-    }
-
-    override fun forceGpuGraphics(
-        packageName: String?,
-        lodScale: Float,
-        forceAngleVulkan: Boolean,
-        performanceMode: Boolean
-    ): String {
-        val pkg = resolveTargetPackage(packageName).orEmpty()
-        val safeScale = lodScale.coerceIn(0.30f, 1.0f)
-        val lodBias = when {
-            safeScale <= 0.45f -> 4.0f
-            safeScale <= 0.60f -> 3.0f
-            safeScale <= 0.76f -> 2.0f
-            safeScale <= 0.88f -> 1.0f
-            else -> 0.0f
-        }
-        return NexoraGraphicsMotorBridge.applyOrUpdateGraphicsMotor(
-            packageName = pkg,
-            presetKey = if (safeScale < 0.99f) "BAIXO" else "ALTO",
-            fpsLimit = 0,
-            downscaleFactor = safeScale,
-            gameModeCode = if (performanceMode) 2 else 1,
-            msaa4x = false,
-            colorSaturation = 1.0f,
-            colorMode = "NATURAL",
-            textureLodBias = lodBias,
-            driverMode = if (forceAngleVulkan) "ANGLE_VULKAN" else "GAME_DRIVER",
-            disableVsync = false,
-            crispPixels = true,
-            steppedDistance = false,
-            forceGpu = true,
-            preserveSensiAndHud = true
-        )
-    }
-
-    
-
-    private fun applyUnifiedTouchCalibration(
-        downscaleCompensation: Int = 0
-    ): Pair<Int, String> {
+    private fun applyUnifiedTouchCalibration(): Pair<Int, String> {
         val nativeRunning = NexoraTouchMotorBridge.isRunning()
         val calKey = "$nativeRunning:$curSensiEnabled:$curSensiX:$curSensiY:$curCurveMidX:$curCurveMidY:" +
             "$curAcceleration:$curDragEnabled:$curDragIntensity:$curTouchBoost:" +
-            "$curStableEnabled:$curStablePercent:$downscaleCompensation"
+            "$curStableEnabled:$curStablePercent"
         if (calKey == lastAppliedCalibrationKey) {
             return lastAppliedPointerSpeed to lastAppliedSpeedOut
         }
@@ -625,7 +493,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
             weighted <= 4.55f -> 6
             else -> 7
         }
-        val pointerSpeed = (basePointerSpeed + downscaleCompensation).coerceIn(-7, 7)
+        val pointerSpeed = basePointerSpeed.coerceIn(-7, 7)
 
         val outSpeed = execCommand(
             listOf("settings", "put", "system", "pointer_speed", pointerSpeed.toString())
@@ -660,25 +528,6 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         lastAppliedPointerSpeed = pointerSpeed
         lastAppliedSpeedOut = outSpeed
         return pointerSpeed to outSpeed
-    }
-
-    override fun getDisplayOverrideStatus(): String {
-        val sizeOut = execCommand(listOf("wm", "size"))
-        val densityOut = execCommand(listOf("wm", "density"))
-        return "size=$sizeOut ; density=$densityOut"
-    }
-
-    override fun applyResolutionAndDensity(
-        widthPx: Int,
-        heightPx: Int,
-        densityDpi: Int
-    ): String {
-        val safeW = widthPx.coerceIn(480, 4096)
-        val safeH = heightPx.coerceIn(480, 4096)
-        val safeDpi = densityDpi.coerceIn(160, 800)
-        val sizeRes = execCommand(listOf("wm", "size", "${safeW}x${safeH}"))
-        val densityRes = execCommand(listOf("wm", "density", safeDpi.toString()))
-        return "Resolução ${safeW}×${safeH} • ${safeDpi} DPI aplicada ($sizeRes / $densityRes)"
     }
 
     override fun resetResolutionAndDensity(): String {
@@ -819,118 +668,9 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         return "Economia de bateria: ${if (enabled) "ON" else "OFF"} ($out / $out2)"
     }
 
-    override fun applyGraphicsConsole(
-        packageName: String?,
-        fpsLimit: Int,
-        downscaleFactor: Float,
-        gameModeCode: Int,
-        msaa4x: Boolean,
-        colorSaturation: Float,
-        colorMode: String?
-    ): String {
-        return applyFullGraphicsProfile(
-            packageName = packageName,
-            fpsLimit = fpsLimit,
-            downscaleFactor = downscaleFactor,
-            gameModeCode = gameModeCode,
-            msaa4x = msaa4x,
-            colorSaturation = colorSaturation,
-            colorMode = colorMode,
-            textureLodBias = 0.0f,
-            driverMode = "DEFAULT",
-            disableVsync = false
-        )
-    }
-
-    override fun applyFullGraphicsProfile(
-        packageName: String?,
-        fpsLimit: Int,
-        downscaleFactor: Float,
-        gameModeCode: Int,
-        msaa4x: Boolean,
-        colorSaturation: Float,
-        colorMode: String?,
-        textureLodBias: Float,
-        driverMode: String?,
-        disableVsync: Boolean
-    ): String {
-        val pkg = resolveTargetPackage(packageName).orEmpty()
-        val drv = driverMode?.takeIf { it.isNotBlank() } ?: "DEFAULT"
-        val cMode = colorMode?.takeIf { it.isNotBlank() } ?: "NATURAL"
-        return NexoraGraphicsMotorBridge.applyOrUpdateGraphicsMotor(
-            packageName = pkg,
-            presetKey = if (downscaleFactor < 0.78f) "ULTRA_BAIXO" else if (downscaleFactor < 0.99f) "BAIXO" else "EQUILIBRADO",
-            fpsLimit = fpsLimit,
-            downscaleFactor = downscaleFactor.coerceIn(0.30f, 1.0f),
-            gameModeCode = gameModeCode.coerceIn(1, 3),
-            msaa4x = msaa4x,
-            colorSaturation = colorSaturation.coerceIn(0.5f, 2.0f),
-            colorMode = cMode,
-            textureLodBias = textureLodBias.coerceIn(-2.0f, 4.0f),
-            driverMode = drv,
-            disableVsync = disableVsync,
-            crispPixels = true,
-            steppedDistance = false,
-            forceGpu = drv != "DEFAULT",
-            preserveSensiAndHud = true
-        )
-    }
-
-    override fun updateNativeGraphicsMotor(
-        packageName: String?,
-        presetKey: String?,
-        fpsLimit: Int,
-        downscaleFactor: Float,
-        gameModeCode: Int,
-        msaa4x: Boolean,
-        colorSaturation: Float,
-        colorMode: String?,
-        textureLodBias: Float,
-        driverMode: String?,
-        disableVsync: Boolean,
-        crispPixels: Boolean,
-        steppedDistance: Boolean,
-        forceGpu: Boolean,
-        preserveSensiAndHud: Boolean
-    ): String {
-        val pkg = resolveTargetPackage(packageName).orEmpty()
-        return NexoraGraphicsMotorBridge.applyOrUpdateGraphicsMotor(
-            packageName = pkg,
-            presetKey = presetKey?.takeIf { it.isNotBlank() } ?: "EQUILIBRADO",
-            fpsLimit = fpsLimit,
-            downscaleFactor = downscaleFactor.coerceIn(0.30f, 1.0f),
-            gameModeCode = gameModeCode.coerceIn(1, 3),
-            msaa4x = msaa4x,
-            colorSaturation = colorSaturation.coerceIn(0.5f, 2.0f),
-            colorMode = colorMode?.takeIf { it.isNotBlank() } ?: "NATURAL",
-            textureLodBias = textureLodBias.coerceIn(-2.0f, 4.0f),
-            driverMode = driverMode?.takeIf { it.isNotBlank() } ?: "DEFAULT",
-            disableVsync = disableVsync,
-            crispPixels = crispPixels,
-            steppedDistance = steppedDistance,
-            forceGpu = forceGpu,
-            preserveSensiAndHud = preserveSensiAndHud
-        )
-    }
-
-    override fun stopNativeGraphicsMotor(restoreSystem: Boolean): String {
-        return NexoraGraphicsMotorBridge.stopGraphicsMotor(restoreSystem)
-    }
-
-    override fun getNativeGraphicsMotorStatus(): String {
-        return NexoraGraphicsMotorBridge.getStatus()
-    }
-
-    override fun inspectNativeGpuHardware(): String {
-        return NexoraGraphicsMotorBridge.inspectGpuHardware()
-    }
-
     private fun resolveTargetPackage(packageName: String?): String? {
-        val requested = packageName?.trim().orEmpty()
-        if (requested.isNotBlank() && packageRegex.matches(requested)) {
-            return requested
-        }
-        return detectForegroundPackage()
+        val pkg = packageName?.takeIf { it.isNotBlank() } ?: detectForegroundPackage()
+        return pkg?.takeIf { it.matches(Regex("[A-Za-z0-9_.]+")) }
     }
 
     private fun detectForegroundPackage(): String? {

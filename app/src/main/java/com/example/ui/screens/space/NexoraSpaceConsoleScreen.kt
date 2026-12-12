@@ -85,7 +85,6 @@ import com.example.R
 import com.example.data.model.BackgroundAppMemoryItem
 import com.example.data.model.DeviceTelemetry
 import com.example.data.model.GameProfile
-import com.example.data.model.GraphicsConsoleConfig
 import com.example.overlay.NexoraFloatingService
 import com.example.shizuku.ShizukuBridge
 import com.example.ui.components.GameAppIcon
@@ -295,7 +294,6 @@ fun NexoraSpaceConsoleScreen(
                             onSelectGame = { selectedPackage = it.packageName },
                             onEditGame = ::launchWithFloating,
                             onAddGame = viewModel::openAddAppSheet,
-                            onToggleModoLeve = viewModel::setModoLeveEnabled,
                             onLaunchGame = {
                                 selectedGame?.let(::launchWithFloating) ?: viewModel.openAddAppSheet()
                             },
@@ -315,14 +313,8 @@ fun NexoraSpaceConsoleScreen(
                     ConsoleRailTab.BATTERY -> {
                         BateriaConsoleTab(
                             state = state,
-                            onToggleBatterySaver = { enabled ->
-                                val next = state.graphicsConfig.copy(batterySaver = enabled)
-                                viewModel.updateGraphicsConfig(next, selectedGame?.packageName.orEmpty())
-                            },
-                            onToggleFastChargeBoost = { enabled ->
-                                val next = state.graphicsConfig.copy(fastChargingBoost = enabled)
-                                viewModel.updateGraphicsConfig(next, selectedGame?.packageName.orEmpty())
-                            },
+                            onToggleBatterySaver = viewModel::setBatterySaver,
+                            onToggleFastChargeBoost = viewModel::setFastChargingBoost,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -473,7 +465,6 @@ private fun EscolherJogoTab(
     onSelectGame: (GameProfile) -> Unit,
     onEditGame: (GameProfile) -> Unit,
     onAddGame: () -> Unit,
-    onToggleModoLeve: (Boolean) -> Unit,
     onLaunchGame: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -514,8 +505,6 @@ private fun EscolherJogoTab(
                         val isSelected = selectedGame?.packageName == game.packageName
                         ConsoleGameShowcaseCard(
                             profile = game,
-                            modoLeveEnabled = state.modoLeveEnabled,
-                            modoLeveScalePct = state.modoLeveScalePct,
                             isSelected = isSelected,
                             isCompact = isCompact,
                             isShortLandscape = isShortLandscape,
@@ -552,8 +541,6 @@ private fun EscolherJogoTab(
             telemetry = state.telemetry,
             selectedGame = selectedGame,
             isCompact = isCompact,
-            modoLeveEnabled = state.modoLeveEnabled,
-            onToggleModoLeve = onToggleModoLeve,
             onLaunch = onLaunchGame
         )
     }
@@ -1025,7 +1012,7 @@ private fun BateriaConsoleTab(
                             Text("Limita CPU em segundo plano e ativa modo econômico.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF8C9BB0))
                         }
                         Switch(
-                            checked = state.graphicsConfig.batterySaver,
+                            checked = state.systemConfig.batterySaver,
                             onCheckedChange = onToggleBatterySaver,
                             modifier = Modifier.testTag("console_battery_saver_switch")
                         )
@@ -1063,7 +1050,7 @@ private fun BateriaConsoleTab(
                             )
                         }
                         Switch(
-                            checked = state.graphicsConfig.fastChargingBoost,
+                            checked = state.systemConfig.fastChargingBoost,
                             onCheckedChange = onToggleFastChargeBoost
                         )
                     }
@@ -1128,8 +1115,6 @@ private fun ConsolePillOption(
 @Composable
 private fun ConsoleGameShowcaseCard(
     profile: GameProfile,
-    modoLeveEnabled: Boolean,
-    modoLeveScalePct: Int,
     isSelected: Boolean,
     isCompact: Boolean,
     isShortLandscape: Boolean,
@@ -1185,13 +1170,8 @@ private fun ConsoleGameShowcaseCard(
                 color = Color(0x990D1622),
                 modifier = Modifier.border(1.dp, Color(0xFF283C52), RoundedCornerShape(8.dp))
             ) {
-                val badgeText = if (modoLeveEnabled) {
-                    "MODO | LEVE ${modoLeveScalePct}%"
-                } else {
-                    "MODO | ${profile.modeEnum.label.uppercase()}"
-                }
                 Text(
-                    text = badgeText,
+                    text = "MODO | ${profile.modeEnum.label.uppercase()}",
                     style = NexoraMonoStyles.metricSmall,
                     color = Color.White,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -1240,8 +1220,6 @@ private fun ConsoleBottomTelemetryDock(
     telemetry: DeviceTelemetry,
     selectedGame: GameProfile?,
     isCompact: Boolean,
-    modoLeveEnabled: Boolean,
-    onToggleModoLeve: (Boolean) -> Unit,
     onLaunch: () -> Unit
 ) {
     val shape = RoundedCornerShape(22.dp)
@@ -1270,26 +1248,6 @@ private fun ConsoleBottomTelemetryDock(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Surface(
-                        onClick = { onToggleModoLeve(!modoLeveEnabled) },
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFF0E151E),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                            .border(1.dp, Color(0xFF233549), RoundedCornerShape(16.dp))
-                            .testTag("console_modo_leve_btn")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 10.dp)
-                        ) {
-                            Icon(Icons.Rounded.GridView, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (modoLeveEnabled) "Modo Leve 70% · ON" else "Modo Leve 70%", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
-                        }
-                    }
                     Button(
                         onClick = onLaunch,
                         shape = RoundedCornerShape(16.dp),
@@ -1323,26 +1281,6 @@ private fun ConsoleBottomTelemetryDock(
                     DockMetric("PING", telemetry.lastPingMs?.let { "${it} ms" } ?: "--", Color.White)
                     DockMetric("DESEMPENHO", selectedGame?.modeEnum?.label ?: "Normal", CONSOLE_CYAN)
                     DockMetric("BATERIA", "${telemetry.batteryLevel}%", Color.White)
-                }
-
-                Surface(
-                    onClick = { onToggleModoLeve(!modoLeveEnabled) },
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFF0E151E),
-                    modifier = Modifier
-                        .height(46.dp)
-                        .border(1.dp, Color(0xFF233549), RoundedCornerShape(16.dp))
-                        .testTag("console_modo_leve_btn")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(horizontal = 14.dp)
-                    ) {
-                        Icon(Icons.Rounded.GridView, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (modoLeveEnabled) "Modo Leve 70% · ON" else "Modo Leve 70%", style = MaterialTheme.typography.labelLarge, color = Color.White)
-                    }
                 }
 
                 Button(

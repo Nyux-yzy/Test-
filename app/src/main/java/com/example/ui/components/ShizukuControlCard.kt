@@ -57,16 +57,11 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ShizukuControlCard(
-    targetPackageName: String = "",
-    showAdvancedControls: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
-    val overlayState by FloatingOverlayBus.state.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    val prefs = remember(context) { PreferencesRepository(context.applicationContext) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -152,12 +147,12 @@ fun ShizukuControlCard(
                         )
                     }
                     Text(
-                        text = "Modo Shizuku-Next (Motor & Gráficos)",
+                        text = "Modo Shizuku-Next",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Ativa o motor nativo e Textura Leve. A sensibilidade é configurada apenas dentro do menu flutuante.",
+                        text = "Ativa o motor nativo de toque. A sensibilidade é configurada apenas dentro do menu flutuante.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -237,111 +232,6 @@ fun ShizukuControlCard(
                             )
                         }
                     }
-                }
-            } else if (showAdvancedControls) {
-                // Reduced Graphics Scale Selector (per-game Game Mode / Downscale only)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DisplaySettings,
-                        contentDescription = null,
-                        tint = primaryColor,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "Gráficos Reduzidos por Jogo (Tela mantida)",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                val currentPct = (overlayState.reducedGraphicsScale * 100f).roundToInt()
-                val pkg = targetPackageName.ifBlank { overlayState.activeGamePackage }
-                if (pkg.isNotBlank()) {
-                    Text(
-                        text = "Alvo atual: $pkg",
-                        style = NexoraMonoStyles.metricSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        35 to "35% Extremo",
-                        50 to "50% Blocos",
-                        65 to "65% Retrô",
-                        80 to "80% Leve",
-                        100 to "100% Original"
-                    ).forEach { (pct, label) ->
-                        FilterChip(
-                            selected = kotlin.math.abs(currentPct - pct) <= 3,
-                            onClick = {
-                                val factor = pct / 100f
-                                FloatingOverlayBus.update { it.copy(reducedGraphicsScale = factor) }
-                                scope.launch {
-                                    prefs.setReducedGraphicsScale(factor)
-                                    ShizukuBridge.applyTexturaLeve(
-                                        packageName = pkg,
-                                        scaleFactor = factor,
-                                        crispPixels = overlayState.texturaCrispPixels,
-                                        steppedDistance = overlayState.texturaSteppedDistance,
-                                        performanceMode = true,
-                                        sensiX = overlayState.sensiX,
-                                        sensiY = overlayState.sensiY,
-                                        touchBoost = overlayState.touchBoostEnabled,
-                                        preserveSensiAndHud = overlayState.texturaPreserveSensiAndHud,
-                                        forceGpu = overlayState.texturaForceGpu
-                                    )
-                                }
-                            },
-                            label = { Text(label) },
-                            modifier = Modifier.testTag("shizuku_graphics_$pct")
-                        )
-                    }
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        scope.launch {
-                            ShizukuBridge.resetReducedGraphics(pkg)
-                            FloatingOverlayBus.update {
-                                it.copy(reducedGraphicsScale = 1.0f)
-                            }
-                            prefs.setReducedGraphicsScale(1.0f)
-                        }
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("reset_shizuku_button")
-                ) {
-                    Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Restaurar Gráficos")
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        scope.launch {
-                            ShizukuBridge.forceGpuGraphics(
-                                packageName = pkg,
-                                lodScale = overlayState.reducedGraphicsScale,
-                                forceAngleVulkan = true,
-                                performanceMode = true
-                            )
-                        }
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                        .testTag("force_gpu_button")
-                ) {
-                    Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Forçar GPU no Jogo (ANGLE / Vulkan)")
                 }
             }
 

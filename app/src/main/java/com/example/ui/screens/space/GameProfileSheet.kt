@@ -57,10 +57,8 @@ fun GameProfileSheet(
     onLaunch: (GameProfile) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
     var selectedMode by remember(profile) { mutableStateOf(profile.modeEnum) }
     var targetFps by remember(profile) { mutableIntStateOf(profile.targetFps) }
-    var resScale by remember(profile) { mutableIntStateOf(profile.resolutionScale) }
     var aimStability by remember(profile) { mutableStateOf(profile.aimStability) }
     var focusMode by remember(profile) { mutableStateOf(profile.focusModeEnabled) }
     var audioPreset by remember(profile) { mutableStateOf(profile.audioPresetEnum) }
@@ -72,7 +70,7 @@ fun GameProfileSheet(
     fun buildUpdatedProfile() = profile.copy(
         performanceMode = selectedMode.name,
         targetFps = targetFps,
-        resolutionScale = resScale,
+        resolutionScale = 100,
         aimStability = aimStability,
         focusModeEnabled = focusMode,
         audioPreset = audioPreset.name
@@ -150,32 +148,6 @@ fun GameProfileSheet(
                         onClick = { targetFps = fps },
                         label = { Text("$fps FPS") },
                         modifier = Modifier.testTag("fps_chip_$fps")
-                    )
-                }
-            }
-
-            // Resolution Scale / Reduced Graphics
-            Text(
-                text = if (shizukuStatus.isReady) {
-                    "Gráficos Reduzidos (Shizuku Ativo)"
-                } else {
-                    "Qualidade de Renderização"
-                },
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    35 to "35% Extremo",
-                    50 to "50% Blocos",
-                    65 to "65% Retrô",
-                    80 to "80% Leve",
-                    100 to "100% Original"
-                ).forEach { (scale, label) ->
-                    FilterChip(
-                        selected = resScale == scale,
-                        onClick = { resScale = scale },
-                        label = { Text(label) }
                     )
                 }
             }

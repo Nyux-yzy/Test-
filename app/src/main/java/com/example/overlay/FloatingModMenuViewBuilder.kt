@@ -2,6 +2,8 @@ package com.example.overlay
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
@@ -19,9 +21,6 @@ import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import com.example.data.model.AudioPresetType
 import com.example.data.model.DeviceTelemetry
-import com.example.data.model.SavedResolutionState
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -91,12 +90,6 @@ class FloatingModMenuViewBuilder(
     private val onChangeMediaVolume: (Float) -> Unit,
     private val onSelectAudioPreset: (AudioPresetType) -> Unit,
     private val onPlayTestAudio: () -> Unit,
-    private val onSetResolutionPanelFocusable: (Boolean) -> Unit = {},
-    private val onOpenResolutionPanel: () -> Unit = {},
-    private val onResolutionPanelMove: (dx: Int, dy: Int) -> Unit = { _, _ -> },
-    private val onApplyResolutionScale: (widthPx: Int, heightPx: Int, dpi: Int, useRecommendedDpi: Boolean, presetKey: String) -> Unit = { _, _, _, _, _ -> },
-    private val onCancelResolutionScale: () -> Unit = {},
-    private val onResetResolutionScale: () -> Unit = {},
     private val onOpenMacroPanel: () -> Unit = {},
     private val onOpenOverlayAjustesPanel: () -> Unit = {},
     private val onOpenStableAimPanel: () -> Unit = {},
@@ -122,13 +115,11 @@ class FloatingModMenuViewBuilder(
     private var activeDrawer: HudDrawerSection? = null
     private var menuMovementLocked: Boolean = true
     private var menuVibrationEnabled: Boolean = true
-    private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
     // Nexora monogram bubble ref
     private lateinit var bubbleCircleView: NexoraFloatingBubbleView
 
     // Wing HUD refs
-    private lateinit var clockTv: TextView
     private lateinit var fpsGaugeView: NexoraFpsGaugeView
     private lateinit var ramBarView: NexoraSegmentedBarView
     private lateinit var cpuBarView: NexoraSegmentedBarView
@@ -182,8 +173,6 @@ class FloatingModMenuViewBuilder(
 
     private lateinit var monitorReadoutTv: TextView
     private lateinit var statusBannerTv: TextView
-    private var resolutionController: FloatingResolutionScaleController? = null
-    private var pendingResolutionState: SavedResolutionState? = null
 
     private fun dp(value: Int): Int = (value * density).roundToInt()
 
@@ -284,8 +273,8 @@ class FloatingModMenuViewBuilder(
 
         val wingFrame = NexoraHudWingFrameLayout(context).apply {
             setPadding(dp(9), dp(2), dp(9), if (isLandscape) dp(5) else dp(7))
-            onHudDragDelta = null
-            onHudDragEnd = null
+            onHudDragDelta = if (menuMovementLocked) null else onDragMenu
+            onHudDragEnd = if (menuMovementLocked) null else onDragMenuEnd
         }
 
         val wingInnerCol = LinearLayout(context).apply {
@@ -299,15 +288,13 @@ class FloatingModMenuViewBuilder(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(1), dp(8), dp(2))
         }
-        clockTv = TextView(context).apply {
-            text = "${timeFormat.format(Date())}"
+        val title = TextView(context).apply {
+            text = "⌁  Nexora"
             setTextColor(COL_TEXT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            typeface = monoFont ?: Typeface.MONOSPACE
-            setTypeface(typeface, Typeface.BOLD)
-            letterSpacing = 0.04f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            typeface = spaceFont ?: Typeface.DEFAULT_BOLD
         }
-        topNotchBar.addView(clockTv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        topNotchBar.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         val lockToggleTv = TextView(context).apply {
             text = if (menuMovementLocked) "🔒" else "🔓"
@@ -335,8 +322,8 @@ class FloatingModMenuViewBuilder(
         topNotchBar.addView(lockToggleTv)
 
         val returnToAppBtn = TextView(context).apply {
-            text = "⌂  Voltar ao app"
-            contentDescription = "Voltar ao app"
+            text = "Abrir app"
+            contentDescription = "Abrir Nexora"
             gravity = Gravity.CENTER
             setTextColor(COL_TEXT)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
@@ -368,7 +355,22 @@ class FloatingModMenuViewBuilder(
         topNotchBar.addView(headerMinimizeBtn, LinearLayout.LayoutParams(dp(30), dp(26)).apply {
             marginStart = dp(6)
         })
-        wingInnerCol.addView(topNotchBar)
+        val powerButton = TextView(context).apply {
+            text = "⏻"
+            contentDescription = "Desligar floating"
+            gravity = Gravity.CENTER
+            setTextColor(COL_TEXT)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            setOnClickListener {
+                performHapticIfEnabled(this)
+                onCloseService()
+            }
+        }
+        topNotchBar.addView(powerButton, LinearLayout.LayoutParams(dp(38), dp(36)))
+        wingInnerCol.addView(topNotchBar, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
 
         if (isLandscape) {
             buildLandscapeHudBody(wingInnerCol)
@@ -380,7 +382,8 @@ class FloatingModMenuViewBuilder(
         val controlsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), if (isLandscape) dp(3) else dp(5), dp(4), if (isLandscape) 0 else dp(1))
+            background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 12, strokeDp = 1f)
+            setPadding(dp(6), dp(3), dp(6), dp(3))
         }
         brightnessSlider = NexoraSciFiSlider(
             context = context,
@@ -526,110 +529,86 @@ class FloatingModMenuViewBuilder(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-
-        // Compact navigation column keeps all six existing destinations accessible.
-        val navCol = LinearLayout(context).apply {
+        val performance = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
             background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 14, strokeDp = 1f)
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-        }
-        navCol.addView(createHudNavItem("◎", "Macro") { onOpenMacroPanel() })
-        navCol.addView(createHudNavItem("⌖", "Ajustes") { onOpenOverlayAjustesPanel() })
-        navCol.addView(createHudNavItem("+", "Sensi") { showSensiScreen() })
-        navCol.addView(createHudNavItem("▱", "Resolução") {
-            toggleDrawer(null)
-            resolutionController?.revertToSaved()
-            onOpenResolutionPanel()
-        })
-        navCol.addView(createHudNavItem("ϟ", "Limpar RAM") { onBoostRequested() })
-        navCol.addView(createHudNavItem("♫", "Som do Jogo") { onOpenAudioPanel() })
-        row.addView(navCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f).apply {
-            marginEnd = dp(6)
-        })
-
-        // Center telemetry module.
-        val centerCol = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            background = roundedRect(0xE80C0A14.toInt(), COL_VIOLET, radiusDp = 18, strokeDp = 1.2f)
-            setPadding(dp(4), dp(5), dp(4), dp(5))
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            addView(sectionLabel("Desempenho"))
         }
         fpsGaugeView = NexoraFpsGaugeView(context, monoFont, spaceFont)
-        centerCol.addView(fpsGaugeView, LinearLayout.LayoutParams(dp(98), dp(70)))
-        val barsRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, dp(2), 0, 0)
-        }
         ramBarView = NexoraSegmentedBarView(context, "RAM", monoFont).apply { barColor = COL_VIOLET }
         cpuBarView = NexoraSegmentedBarView(context, "CPU", monoFont).apply { barColor = COL_VIOLET_GLOW }
-        barsRow.addView(ramBarView, LinearLayout.LayoutParams(0, dp(22), 1f).apply { marginEnd = dp(3) })
-        barsRow.addView(cpuBarView, LinearLayout.LayoutParams(0, dp(22), 1f).apply { marginStart = dp(3) })
-        centerCol.addView(barsRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        row.addView(centerCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.1f).apply {
-            marginEnd = dp(6)
-        })
+        performance.addView(fpsGaugeView, LinearLayout.LayoutParams(dp(106), dp(83)))
+        performance.addView(ramBarView, LinearLayout.LayoutParams(-1, dp(23)))
+        performance.addView(cpuBarView, LinearLayout.LayoutParams(-1, dp(23)))
+        row.addView(performance, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
 
-        // Right side remains a two-column action grid; all original callbacks are preserved.
-        val actionsGrid = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-        fun addActionRow(left: View, right: View) {
-            val actionRow = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
+        val grid = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        fun tile(icon: NexoraHexIcon, label: String, action: () -> Unit): View =
+            createHexTile(icon, label, compact = true, onClick = action)
+        fun addRow(vararg tiles: View) {
+            val tileRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            tiles.forEach { view ->
+                tileRow.addView(view, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    marginStart = dp(2)
+                    marginEnd = dp(2)
+                })
             }
-            left.minimumHeight = dp(48)
-            right.minimumHeight = dp(48)
-            actionRow.addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(2) })
-            actionRow.addView(right, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(2) })
-            actionsGrid.addView(actionRow, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { if (actionsGrid.childCount > 0) topMargin = dp(2) })
+            grid.addView(tileRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) })
         }
-        val dragTile = createHexTile(NexoraHexIcon.DRAG, "Drag", compact = true) { onToggleDragQuick() }.apply {
+        val drag = tile(NexoraHexIcon.DRAG, "Drag", onToggleDragQuick).apply {
             setOnLongClickListener {
                 performHapticIfEnabled(this)
                 onOpenDragAdjustPanel()
                 true
             }
         }
-        addActionRow(dragTile, createHexTile(NexoraHexIcon.DESLIGAR, "Desligar", compact = true) { onCloseService() })
-        addActionRow(createHexTile(NexoraHexIcon.STABLE_AIM, "Stable Aim", compact = true) { onOpenStableAimPanel() },
-            createHexTile(NexoraHexIcon.TAXA_HZ, "Taxa de Hz", compact = true) { onOpenHzPanel() })
-        addActionRow(createHexTile(NexoraHexIcon.GRAVAR, "Gravar", compact = true) { onToggleScreenRecord() },
-            createHexTile(NexoraHexIcon.CAPTURA, "Captura", compact = true) { onCaptureScreenshot() })
-        row.addView(actionsGrid, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.65f))
-
-        parent.addView(row, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
+        addRow(
+            tile(NexoraHexIcon.MACRO, "Macro", onOpenMacroPanel),
+            tile(NexoraHexIcon.AJUSTES, "Ajustes", onOpenOverlayAjustesPanel),
+            tile(NexoraHexIcon.SENSI, "Sensi", ::showSensiScreen),
+            tile(NexoraHexIcon.LIMPAR_RAM, "Limpar RAM", onBoostRequested)
+        )
+        addRow(
+            tile(NexoraHexIcon.SOM_JOGO, "Som do jogo", onOpenAudioPanel),
+            drag,
+            tile(NexoraHexIcon.STABLE_AIM, "Stable Aim", onOpenStableAimPanel),
+            tile(NexoraHexIcon.TAXA_HZ, "Taxa de Hz", onOpenHzPanel)
+        )
+        addRow(
+            tile(NexoraHexIcon.GRAVAR, "Gravar", onToggleScreenRecord),
+            tile(NexoraHexIcon.CAPTURA, "Captura", onCaptureScreenshot),
+            settingsTile("☾", "Não perturbe", "android.settings.ZEN_MODE_SETTINGS"),
+            settingsTile("◉", "Armazenamento", Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
+        )
+        addRow(
+            settingsTile("▣", "Economia de bateria", Settings.ACTION_BATTERY_SAVER_SETTINGS),
+            settingsTile("▤", "Apps instalados", Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS),
+            settingsTile("▥", "Uso de dados", Settings.ACTION_DATA_USAGE_SETTINGS)
+        )
+        row.addView(grid, LinearLayout.LayoutParams(0, -2, 4f))
+        parent.addView(row, LinearLayout.LayoutParams(-1, -2))
     }
 
-    private fun createHudNavItem(icon: String, label: String, onClick: () -> Unit): TextView {
-        return TextView(context).apply {
+    private fun settingsTile(icon: String, label: String, action: String): View =
+        TextView(context).apply {
             text = "$icon  $label"
-            contentDescription = label
-            gravity = Gravity.CENTER_VERTICAL
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER
+            minimumHeight = dp(38)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
             setTextColor(COL_TEXT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
-            typeface = bodyFont ?: Typeface.DEFAULT
-            setPadding(dp(4), dp(1), dp(1), dp(1))
-            background = roundedRect(0xFF272039.toInt(), 0x554F4568, radiusDp = 8, strokeDp = 0.6f)
-            isClickable = true
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 10, strokeDp = 1f)
             setOnClickListener {
                 performHapticIfEnabled(this)
-                onClick()
+                val opened = runCatching {
+                    context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }.isSuccess
+                if (opened) onMinimize()
+                else android.widget.Toast.makeText(context, "Configuração indisponível", android.widget.Toast.LENGTH_SHORT).show()
             }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(24)
-            )
         }
-    }
 
     private fun buildPortraitHudBody(parent: LinearLayout) {
         val topRow = LinearLayout(context).apply {
@@ -656,12 +635,6 @@ class FloatingModMenuViewBuilder(
         gridRow1.addView(createHexTile(NexoraHexIcon.MACRO, "Macro") { onOpenMacroPanel() }, hexCellLp())
         gridRow1.addView(createHexTile(NexoraHexIcon.AJUSTES, "Ajustes") { onOpenOverlayAjustesPanel() }, hexCellLp())
         gridRow1.addView(createHexTile(NexoraHexIcon.SENSI, "Sensi") { showSensiScreen() }, hexCellLp())
-        gridRow1.addView(createHexTile(NexoraHexIcon.RESOLUCAO, "Resolução") {
-            toggleDrawer(null)
-            resolutionController?.revertToSaved()
-            onOpenResolutionPanel()
-        }, hexCellLp())
-
         val gridRow2 = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -686,7 +659,6 @@ class FloatingModMenuViewBuilder(
         gridRow3.addView(createHexTile(NexoraHexIcon.TAXA_HZ, "Taxa Hz") { onOpenHzPanel() }, hexCellLp())
         gridRow3.addView(createHexTile(NexoraHexIcon.GRAVAR, "Gravar") { onToggleScreenRecord() }, hexCellLp())
         gridRow3.addView(createHexTile(NexoraHexIcon.CAPTURA, "Captura") { onCaptureScreenshot() }, hexCellLp())
-        gridRow3.addView(createHexTile(NexoraHexIcon.DESLIGAR, "Desligar") { onCloseService() }, hexCellLp())
 
         parent.addView(gridRow1)
         parent.addView(gridRow2)
@@ -1616,37 +1588,7 @@ class FloatingModMenuViewBuilder(
         refreshHexActiveStates(FloatingOverlayBus.state.value)
     }
 
-    fun createResolutionScalePanel(): View {
-        val resController = FloatingResolutionScaleController(
-            context = context,
-            spaceFont = spaceFont,
-            monoFont = monoFont,
-            bodyFont = bodyFont,
-            onPanelDrag = onResolutionPanelMove,
-            onRequestFocusable = { focusable -> onSetResolutionPanelFocusable(focusable) },
-            onSaveResolution = { w, h, dpi, rec, preset ->
-                onApplyResolutionScale(w, h, dpi, rec, preset)
-            },
-            onCancelResolution = onCancelResolutionScale,
-            onResetResolution = onResetResolutionScale
-        )
-        resolutionController = resController
-        pendingResolutionState?.let { saved ->
-            val dm = context.resources.displayMetrics
-            resController.syncResolutionState(saved, dm.widthPixels, dm.heightPixels, dm.densityDpi)
-        }
-        return resController.rootView
-    }
-
-    fun syncResolutionState(state: SavedResolutionState, currentW: Int, currentH: Int, currentDpi: Int) {
-        pendingResolutionState = state
-        resolutionController?.syncResolutionState(state, currentW, currentH, currentDpi)
-    }
-
     fun updateTelemetry(telemetry: DeviceTelemetry, liveFps: Int, boostMessage: String?) {
-        if (::clockTv.isInitialized) {
-            clockTv.text = "◆  ${timeFormat.format(Date())}  ◆"
-        }
         if (::fpsGaugeView.isInitialized) {
             fpsGaugeView.maxRefreshHz = telemetry.displayRefreshRateHz
             fpsGaugeView.currentFps = liveFps
@@ -1807,10 +1749,6 @@ class FloatingModMenuViewBuilder(
         }
         hexButtons[NexoraHexIcon.SENSI]?.apply {
             isActive = activeDrawer == HudDrawerSection.SENSI || (sensiScreenRoot?.visibility == View.VISIBLE)
-            accentColor = COL_VIOLET
-        }
-        hexButtons[NexoraHexIcon.RESOLUCAO]?.apply {
-            isActive = state.isResolutionPanelOpen
             accentColor = COL_VIOLET
         }
         hexButtons[NexoraHexIcon.SOM_JOGO]?.apply {

@@ -292,7 +292,7 @@ fun NexoraProfileScreen(
                                     text = when {
                                         shizukuStatus.isReady -> "Ativo • Shizuku-Next • ${telemetry.networkTypeLabel}"
                                         shizukuStatus.isBinderAlive -> "Shizuku-Next pronto • Toque para autorizar"
-                                        shizukuStatus.isShizukuInstalled -> "Inicie o Shizuku-Next para Sensi 5x & GPU"
+                                        shizukuStatus.isShizukuInstalled -> "Inicie o Shizuku-Next para Sensi 5x"
                                         else -> "Instalar Shizuku-Next • ${telemetry.networkTypeLabel}"
                                     },
                                     style = MaterialTheme.typography.bodySmall,

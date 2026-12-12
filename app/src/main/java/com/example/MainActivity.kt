@@ -78,20 +78,12 @@ import com.example.ui.screens.space.GameSpaceViewModel
 import com.example.ui.screens.space.NexoraSpaceConsoleScreen
 import com.example.ui.screens.system.SystemScreen
 import com.example.ui.screens.system.SystemViewModel
-import com.example.ui.screens.texture.TexturaLeveScreen
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.NexoraSpaceTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-    companion object {
-        const val EXTRA_OPEN_TEXTURA_LEVE = "extra_open_textura_leve"
-        const val EXTRA_TEXTURA_PACKAGE = "extra_textura_package"
-    }
-
-    private val pendingTexturaEvent = mutableStateOf<Pair<Long, String>?>(null)
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -100,8 +92,6 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val prefs = container.preferencesRepository
             val snap = prefs.readInitialOverlayPrefs()
-            val texConfig = snap.texturaLeveConfig
-            val gfxConsole = snap.graphicsConsoleConfig
 
             FloatingOverlayBus.update {
                 it.copy(
@@ -118,24 +108,15 @@ class MainActivity : ComponentActivity() {
                     focusCircleOpacity = snap.focusCircleOpacity,
                     focusCircleXPercent = snap.focusCircleXPercent,
                     focusCircleYPercent = snap.focusCircleYPercent,
-                    graphicsPreset = gfxConsole.graphicsPreset,
-                    textureLodBias = gfxConsole.textureLodBias,
-                    gpuDriverMode = gfxConsole.driverMode,
-                    disableVsync = gfxConsole.disableVsync,
                     dragBoostEnabled = snap.dragBoostEnabled,
                     dragBoostIntensity = snap.dragBoostIntensity,
                     dragPercent = snap.dragPercent,
                     dragCircleSizeDp = snap.dragCircleSizeDp,
                     dragCircleOpacity = snap.dragCircleOpacity,
-                    reducedGraphicsScale = snap.reducedGraphicsScale,
                     touchAreaMode = snap.touchAreaMode,
                     touchZoneApiEnabled = snap.touchZoneApiEnabled,
                     autoGameSpaceMode = snap.autoGameSpaceMode,
                     autoExpandOnGameOpen = snap.autoExpandOnGameOpen,
-                    texturaCrispPixels = texConfig.crispPixels,
-                    texturaSteppedDistance = texConfig.steppedDistance,
-                    texturaPreserveSensiAndHud = texConfig.preserveSensiAndHud,
-                    texturaForceGpu = texConfig.forceGpuDriver,
                     overlayBubbleScale = snap.overlayBubbleScale,
                     overlayBubbleOpacity = snap.overlayBubbleOpacity,
                     overlayMenuVibration = snap.overlayMenuVibration,
@@ -170,7 +151,6 @@ class MainActivity : ComponentActivity() {
                 }
                 if (ShizukuBridge.status.value.isReady) {
                     ShizukuBridge.stopNativeTouchMotor()
-                    ShizukuBridge.stopNativeGraphicsMotor(true)
                     ShizukuBridge.resetSensitivity()
                     if (snap.isResolutionOverridden) {
                         ShizukuBridge.resetResolutionAndDensity()
@@ -180,9 +160,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-
-        val startInTextura = intent?.getBooleanExtra(EXTRA_OPEN_TEXTURA_LEVE, false) == true
-        val startTexturaPkg = intent?.getStringExtra(EXTRA_TEXTURA_PACKAGE).orEmpty()
 
         setContent {
             val themeMode by container.preferencesRepository.themeMode
@@ -202,43 +179,22 @@ class MainActivity : ComponentActivity() {
             ) {
                 NexoraAppShell(
                     container = container,
-                    activityContext = this,
-                    startInTextura = startInTextura,
-                    startTexturaPackage = startTexturaPkg,
-                    pendingTexturaEvent = pendingTexturaEvent.value
+                    activityContext = this
                 )
             }
         }
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_OPEN_TEXTURA_LEVE, false)) {
-            val pkg = intent.getStringExtra(EXTRA_TEXTURA_PACKAGE).orEmpty()
-            pendingTexturaEvent.value = System.currentTimeMillis() to pkg
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NexoraAppShell(
     container: NexoraAppContainer,
-    activityContext: MainActivity,
-    startInTextura: Boolean = false,
-    startTexturaPackage: String = "",
-    pendingTexturaEvent: Pair<Long, String>? = null
+    activityContext: MainActivity
 ) {
     val navController = rememberNavController()
     val appScope = rememberCoroutineScope()
-    LaunchedEffect(pendingTexturaEvent) {
-        if (pendingTexturaEvent != null) {
-            navController.navigate(NexoraDestination.TexturaLeve(pendingTexturaEvent.second)) {
-                launchSingleTop = true
-            }
-        }
-    }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val isHome = currentDestination?.hasRoute(NexoraDestination.Home::class) == true
@@ -247,10 +203,7 @@ private fun NexoraAppShell(
     val isProfile = currentDestination?.hasRoute(NexoraDestination.Profile::class) == true
     val isGameSpaceIntro = currentDestination?.hasRoute(NexoraDestination.GameSpaceIntro::class) == true
     val isGameSpace = currentDestination?.hasRoute(NexoraDestination.GameSpace::class) == true
-    val isTexturaFromGameSpace = currentDestination?.hasRoute(NexoraDestination.TexturaLeve::class) == true &&
-        runCatching { backStackEntry?.toRoute<NexoraDestination.TexturaLeve>()?.fromGameSpace == true }
-            .getOrDefault(false)
-    val enforceGameSpaceLandscape = isGameSpace || isGameSpaceIntro || isTexturaFromGameSpace
+    val enforceGameSpaceLandscape = isGameSpace || isGameSpaceIntro
     val showFloatingPillBar = isHome || isGameLab || isSystem || isProfile
 
     LaunchedEffect(enforceGameSpaceLandscape) {
@@ -338,11 +291,7 @@ private fun NexoraAppShell(
                     navController = navController,
                     // Keep the permission checklist available from Settings, but never
                     // interrupt app/game launch with first-run activation screens.
-                    startDestination = if (startInTextura) {
-                        NexoraDestination.TexturaLeve(startTexturaPackage)
-                    } else {
-                        NexoraDestination.Home
-                    },
+                    startDestination = NexoraDestination.Home,
                     modifier = Modifier
                         .fillMaxSize()
                         .widthIn(max = 1040.dp)
@@ -448,21 +397,6 @@ private fun NexoraAppShell(
                                 }
                             )
                         }
-                    }
-                    composable<NexoraDestination.TexturaLeve> { entry ->
-                        val route = entry.toRoute<NexoraDestination.TexturaLeve>()
-                        TexturaLeveScreen(
-                            gameRepository = container.gameRepository,
-                            preferencesRepository = container.preferencesRepository,
-                            initialPackageName = route.packageName,
-                            onBack = {
-                                if (!navController.popBackStack()) {
-                                    navController.navigate(NexoraDestination.Home) {
-                                        launchSingleTop = true
-                                    }
-                                }
-                            }
-                        )
                     }
                 }
 

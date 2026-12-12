@@ -27,10 +27,4 @@ sealed interface NexoraDestination {
 
     @Serializable
     data object System : NexoraDestination
-
-    @Serializable
-    data class TexturaLeve(
-        val packageName: String = "",
-        val fromGameSpace: Boolean = false
-    ) : NexoraDestination
 }

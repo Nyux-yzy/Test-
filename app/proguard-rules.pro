@@ -5,11 +5,6 @@
     native <methods>;
 }
 
--keep class com.example.shizuku.NexoraGraphicsMotorBridge {
-    *;
-    native <methods>;
-}
-
 # Shizuku UserService & AIDL IPC (instantiated by Shizuku app_process via class name)
 -keep class com.example.shizuku.NexoraPrivilegedService { *; }
 -keep class com.example.shizuku.INexoraPrivilegedService { *; }

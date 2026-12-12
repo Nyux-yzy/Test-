@@ -128,6 +128,10 @@ struct SlotState {
     float smoothedSpeedPxPerMs = 0.0f;
     int64_t downTimeUs = 0;
     int64_t lastTimeUs = 0;
+    int screenW = 0;
+    int screenH = 0;
+    int rotation = 0;
+    bool geometryInitialized = false;
 
     bool inDrag = false;
     bool inStable = false;
@@ -139,7 +143,14 @@ struct SlotState {
         return inDrag || inStable || inFocus || inSensiZone;
     }
 
-    void resetAll() {
+    void resetAll(float currentScrX, float currentScrY) {
+        // Keep the last physical point as the next raw/work baseline.
+        prevRawScrX = currentScrX;
+        prevRawScrY = currentScrY;
+        prevWorkScrX = currentScrX;
+        prevWorkScrY = currentScrY;
+        outRawX = rawX;
+        outRawY = rawY;
         active = false;
         justStarted = false;
         hasSentOut = false;
@@ -151,6 +162,7 @@ struct SlotState {
         inStable = false;
         inFocus = false;
         inSensiZone = false;
+        // Keep outScrX/Y and geometry metadata; hasSentOut forces fresh seeding.
     }
 };
 
@@ -484,6 +496,25 @@ void write_events_reliable(int ufd, const struct input_event* events, size_t cou
     }
 }
 
+// The inverse transforms below are exact algebraic inverses in normalized space.
+inline void apply_rotation_forward(float nx, float ny, int rotation, float& sx, float& sy) {
+    switch (rotation & 3) {
+        case 1: sx = ny;       sy = 1.0f - nx; break;
+        case 2: sx = 1.0f-nx; sy = 1.0f - ny; break;
+        case 3: sx = 1.0f-ny; sy = nx;        break;
+        default:sx = nx;      sy = ny;        break;
+    }
+}
+
+inline void apply_rotation_inverse(float sx, float sy, int rotation, float& nx, float& ny) {
+    switch (rotation & 3) {
+        case 1: nx = 1.0f - sy; ny = sx;        break;
+        case 2: nx = 1.0f - sx; ny = 1.0f - sy; break;
+        case 3: nx = sy;        ny = 1.0f - sx; break;
+        default:nx = sx;        ny = sy;        break;
+    }
+}
+
 void raw_to_screen(
     int32_t rawX,
     int32_t rawY,
@@ -503,26 +534,9 @@ void raw_to_screen(
     const float nx = clampf_val(static_cast<float>(rawX - minX) / spanX, 0.0f, 1.0f);
     const float ny = clampf_val(static_cast<float>(rawY - minY) / spanY, 0.0f, 1.0f);
 
-    float sxNorm = nx;
-    float syNorm = ny;
-    switch (cfg.rotation & 3) {
-        case 1:
-            sxNorm = ny;
-            syNorm = 1.0f - nx;
-            break;
-        case 2:
-            sxNorm = 1.0f - nx;
-            syNorm = 1.0f - ny;
-            break;
-        case 3:
-            sxNorm = 1.0f - ny;
-            syNorm = nx;
-            break;
-        default:
-            sxNorm = nx;
-            syNorm = ny;
-            break;
-    }
+    float sxNorm = 0.0f;
+    float syNorm = 0.0f;
+    apply_rotation_forward(nx, ny, cfg.rotation, sxNorm, syNorm);
 
     const float w = static_cast<float>(std::max(1, cfg.screenW));
     const float h = static_cast<float>(std::max(1, cfg.screenH));
@@ -543,26 +557,9 @@ void screen_to_raw(
     const float sxNorm = clampf_val(scrX / w, 0.0f, 1.0f);
     const float syNorm = clampf_val(scrY / h, 0.0f, 1.0f);
 
-    float nx = sxNorm;
-    float ny = syNorm;
-    switch (cfg.rotation & 3) {
-        case 1:
-            nx = 1.0f - syNorm;
-            ny = sxNorm;
-            break;
-        case 2:
-            nx = 1.0f - sxNorm;
-            ny = 1.0f - syNorm;
-            break;
-        case 3:
-            nx = syNorm;
-            ny = 1.0f - sxNorm;
-            break;
-        default:
-            nx = sxNorm;
-            ny = syNorm;
-            break;
-    }
+    float nx = 0.0f;
+    float ny = 0.0f;
+    apply_rotation_inverse(sxNorm, syNorm, cfg.rotation, nx, ny);
 
     const int32_t minX = caps.absInfo[ABS_MT_POSITION_X].minimum;
     const int32_t maxX = caps.absInfo[ABS_MT_POSITION_X].maximum;
@@ -723,6 +720,32 @@ void compute_slot_trajectory(
     float rawScrY = 0.0f;
     raw_to_screen(slot.rawX, slot.rawY, caps, cfg, rawScrX, rawScrY);
 
+    const bool geometryChanged = slot.geometryInitialized &&
+        (slot.screenW != cfg.screenW || slot.screenH != cfg.screenH || slot.rotation != cfg.rotation);
+    if (geometryChanged && !slot.justStarted) {
+        // Rebaseline this active contact in the new geometry; preserve its selected modes.
+        slot.startScrX = rawScrX;
+        slot.startScrY = rawScrY;
+        slot.prevRawScrX = rawScrX;
+        slot.prevRawScrY = rawScrY;
+        slot.prevWorkScrX = rawScrX;
+        slot.prevWorkScrY = rawScrY;
+        slot.emaScrX = rawScrX;
+        slot.emaScrY = rawScrY;
+        slot.outScrX = rawScrX;
+        slot.outScrY = rawScrY;
+        slot.smoothedSpeedPxPerMs = 0.0f;
+        slot.lastTimeUs = packetTimeUs;
+        slot.hasSentOut = false;
+        slot.pendingAutoEmit = false;
+    }
+    if (slot.justStarted || geometryChanged || !slot.geometryInitialized) {
+        slot.screenW = cfg.screenW;
+        slot.screenH = cfg.screenH;
+        slot.rotation = cfg.rotation;
+        slot.geometryInitialized = true;
+    }
+
     if (slot.justStarted) {
         slot.justStarted = false;
         slot.startScrX = rawScrX;
@@ -836,6 +859,9 @@ void compute_slot_trajectory(
 
     float dStepX = workScrX - slot.prevWorkScrX;
     float dStepY = workScrY - slot.prevWorkScrY;
+    const float stepDeadzone = std::max(0.25f, static_cast<float>(cfg.screenW) / 2160.0f);
+    if (fabsf(dStepX) < stepDeadzone) dStepX = 0.0f;
+    if (fabsf(dStepY) < stepDeadzone) dStepY = 0.0f;
 
     if (cfg.sensiEnabled && cfg.curveDeadzonePx > 0.05f && stepDist < cfg.curveDeadzonePx && !slot.inDrag) {
         const float dzRatio = clampf_val(stepDist / cfg.curveDeadzonePx, 0.0f, 1.0f);
@@ -910,7 +936,7 @@ struct WorkerArgs {
     TouchDeviceCaps caps;
 };
 
-void seed_initial_slots(int evdevFd, const TouchDeviceCaps& caps, SlotState* slots, int& currentSlot) {
+void seed_initial_slots(int evdevFd, const TouchDeviceCaps& caps, const MotorConfig& cfg, SlotState* slots, int& currentSlot) {
     if (caps.hasAbs[ABS_MT_SLOT]) {
         currentSlot = clamp_i32(caps.absInfo[ABS_MT_SLOT].value, 0, kMaxSlots - 1);
     } else {
@@ -942,7 +968,21 @@ void seed_initial_slots(int evdevFd, const TouchDeviceCaps& caps, SlotState* slo
         for (int i = 0; i < numSlots; ++i) {
             slots[i].trackingId = mtReq.values[i];
             slots[i].active = (mtReq.values[i] >= 0);
+            slots[i].justStarted = slots[i].active;
         }
+    }
+
+    for (int i = 0; i < kMaxSlots; ++i) {
+        float sx = 0.0f;
+        float sy = 0.0f;
+        raw_to_screen(slots[i].rawX, slots[i].rawY, caps, cfg, sx, sy);
+        slots[i].prevRawScrX = sx;
+        slots[i].prevRawScrY = sy;
+        slots[i].prevWorkScrX = sx;
+        slots[i].prevWorkScrY = sy;
+        slots[i].outRawX = slots[i].rawX;
+        slots[i].outRawY = slots[i].rawY;
+        slots[i].hasSentOut = false;
     }
 }
 
@@ -962,6 +1002,12 @@ void process_packet(
         std::lock_guard<std::mutex> lock(g_cfg_mutex);
         cfgSnapshot = g_cfg;
     }
+    auto resetSlotAtCurrentPoint = [&](SlotState& slot) {
+        float sx = 0.0f;
+        float sy = 0.0f;
+        raw_to_screen(slot.rawX, slot.rawY, caps, cfgSnapshot, sx, sy);
+        slot.resetAll(sx, sy);
+    };
 
     for (int i = 0; i < kMaxSlots; ++i) {
         slots[i].touchedInPacket = false;
@@ -977,14 +1023,14 @@ void process_packet(
             slots[0].touchedInPacket = true;
             if (ev.value != 0) {
                 if (!slots[0].active) {
-                    slots[0].resetAll();
+                    resetSlotAtCurrentPoint(slots[0]);
                     slots[0].touchedInPacket = true;
                     slots[0].active = true;
                     slots[0].justStarted = true;
                     slots[0].trackingId = 1;
                 }
             } else {
-                slots[0].resetAll();
+                resetSlotAtCurrentPoint(slots[0]);
             }
         } else if (ev.type == EV_ABS) {
             switch (ev.code) {
@@ -997,7 +1043,7 @@ void process_packet(
                     if (ev.value >= 0) {
                         packetSetsTrackingId[slotCursor] = true;
                         if (!slots[slotCursor].active || slots[slotCursor].trackingId != ev.value) {
-                            slots[slotCursor].resetAll();
+                            resetSlotAtCurrentPoint(slots[slotCursor]);
                             slots[slotCursor].touchedInPacket = true;
                             slots[slotCursor].active = true;
                             slots[slotCursor].justStarted = true;
@@ -1005,7 +1051,7 @@ void process_packet(
                         }
                     } else {
                         packetSetsTrackingId[slotCursor] = false;
-                        slots[slotCursor].resetAll();
+                        resetSlotAtCurrentPoint(slots[slotCursor]);
                     }
                     break;
                 case ABS_MT_POSITION_X:
@@ -1305,7 +1351,12 @@ void* touch_worker_main(void* arg) {
     SlotState slots[kMaxSlots]{};
     int scanSlot = 0;
     int emitSlot = 0;
-    seed_initial_slots(efd, caps, slots, scanSlot);
+    MotorConfig seedCfg;
+    {
+        std::lock_guard<std::mutex> lock(g_cfg_mutex);
+        seedCfg = g_cfg;
+    }
+    seed_initial_slots(efd, caps, seedCfg, slots, scanSlot);
     emitSlot = scanSlot;
 
     std::vector<struct input_event> packet;
@@ -1364,10 +1415,18 @@ void* touch_worker_main(void* arg) {
                 const struct input_event& ev = buf[i];
                 if (ev.type == EV_SYN && ev.code == SYN_DROPPED) {
                     packet.clear();
-                    for (int s = 0; s < kMaxSlots; ++s) {
-                        slots[s].resetAll();
+                    MotorConfig resyncCfg;
+                    {
+                        std::lock_guard<std::mutex> lock(g_cfg_mutex);
+                        resyncCfg = g_cfg;
                     }
-                    seed_initial_slots(efd, caps, slots, scanSlot);
+                    for (int s = 0; s < kMaxSlots; ++s) {
+                        float sx = 0.0f;
+                        float sy = 0.0f;
+                        raw_to_screen(slots[s].rawX, slots[s].rawY, caps, resyncCfg, sx, sy);
+                        slots[s].resetAll(sx, sy);
+                    }
+                    seed_initial_slots(efd, caps, resyncCfg, slots, scanSlot);
                     emitSlot = scanSlot;
                     write_events_reliable(ufd, &ev, 1);
                     continue;

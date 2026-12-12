@@ -15,7 +15,6 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/time.h>
-#include <time.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -48,10 +47,6 @@ inline bool test_bit(const unsigned long* arr, int bit) {
     return (arr[bit / kBitsPerLong] >> (bit % kBitsPerLong)) & 1UL;
 }
 
-inline float sanitize_float(float v, float fallback) {
-    return std::isfinite(v) ? v : fallback;
-}
-
 inline float clampf_val(float v, float lo, float hi) {
     if (!std::isfinite(v)) return lo;
     return (v < lo) ? lo : (v > hi ? hi : v);
@@ -66,16 +61,9 @@ struct MotorConfig {
     int screenH = 2400;
     int rotation = 0; // 0..3
 
-    bool focusEnabled = false;
-    float focusCxPx = 0.0f;
-    float focusCyPx = 0.0f;
-    float focusRadiusPx = 0.0f;
-
-    int touchAreaMode = 2; // 0=FULL_SCREEN, 1=LEFT_SIDE, 2=RIGHT_SIDE, 3=FOCUS_CIRCLE
     bool sensiEnabled = true;
     float sensiX = 1.25f;
     float sensiY = 1.45f;
-
 };
 
 struct SlotState {
@@ -90,8 +78,6 @@ struct SlotState {
     int32_t outRawX = 0;
     int32_t outRawY = 0;
 
-    float startScrX = 0.0f;
-    float startScrY = 0.0f;
     int32_t prevRawX = 0;
     int32_t prevRawY = 0;
     int screenW = 0;
@@ -100,21 +86,12 @@ struct SlotState {
     float outScrX = 0.0f;
     float outScrY = 0.0f;
 
-    bool inFocus = false;
-    bool inSensiZone = false;
-
-    bool isCaptured() const {
-        return inFocus || inSensiZone;
-    }
-
     void resetAll() {
         active = false;
         justStarted = false;
         hasSentOut = false;
         touchedInPacket = false;
         trackingId = -1;
-        inFocus = false;
-        inSensiZone = false;
     }
 };
 
@@ -147,8 +124,6 @@ std::atomic<bool> g_grabbed{false};
 std::atomic<int> g_evdev_fd{-1};
 std::atomic<int> g_uinput_fd{-1};
 std::atomic<int64_t> g_filtered_packets{0};
-std::atomic<int64_t> g_captured_touches{0};
-std::atomic<int64_t> g_passthrough_touches{0};
 
 pthread_t g_worker_thread{};
 bool g_thread_joined = true;
@@ -540,17 +515,6 @@ void screen_to_raw(
     outRawY = clamp_i32(minY + static_cast<int32_t>(lroundf(ny * spanY)), minY, maxY);
 }
 
-inline bool is_inside_circle(float px, float py, float cx, float cy, float radius) {
-    if (!std::isfinite(px) || !std::isfinite(py) ||
-        !std::isfinite(cx) || !std::isfinite(cy) ||
-        !std::isfinite(radius) || radius <= 1.0f) {
-        return false;
-    }
-    const float dx = px - cx;
-    const float dy = py - cy;
-    return (dx * dx + dy * dy) <= (radius * radius);
-}
-
 void compute_slot_trajectory(
     SlotState& slot,
     const TouchDeviceCaps& caps,
@@ -560,86 +524,45 @@ void compute_slot_trajectory(
     float rawScrY = 0.0f;
     raw_to_screen(slot.rawX, slot.rawY, caps, cfg, rawScrX, rawScrY);
 
-    if (slot.justStarted) {
+    const float maxScrX = static_cast<float>(std::max(1, cfg.screenW - 1));
+    const float maxScrY = static_cast<float>(std::max(1, cfg.screenH - 1));
+
+    if (slot.justStarted || !slot.hasSentOut) {
         slot.justStarted = false;
-        slot.startScrX = rawScrX;
-        slot.startScrY = rawScrY;
         slot.prevRawX = slot.rawX;
         slot.prevRawY = slot.rawY;
-        slot.outScrX = rawScrX;
-        slot.outScrY = rawScrY;
-        slot.hasSentOut = false;
-
-
-
-        slot.inFocus = cfg.focusEnabled && cfg.sensiEnabled &&
-            is_inside_circle(rawScrX, rawScrY, cfg.focusCxPx, cfg.focusCyPx, cfg.focusRadiusPx);
-
-        const bool sensiNonNeutral = cfg.sensiEnabled && (cfg.sensiX != 1.0f || cfg.sensiY != 1.0f);
-        slot.inSensiZone = false;
-        if (sensiNonNeutral) {
-            const float halfW = static_cast<float>(cfg.screenW) * 0.5f;
-            switch (cfg.touchAreaMode) {
-                case 0:
-                    slot.inSensiZone = true;
-                    break;
-                case 1:
-                    slot.inSensiZone = (rawScrX <= halfW);
-                    break;
-                case 2:
-                    slot.inSensiZone = (rawScrX >= halfW);
-                    break;
-                default:
-                    slot.inSensiZone = false;
-                    break;
-            }
-        }
-
-        if (slot.isCaptured()) {
-            g_captured_touches.fetch_add(1, std::memory_order_relaxed);
-        } else {
-            g_passthrough_touches.fetch_add(1, std::memory_order_relaxed);
-        }
-    }
-
-    if (!slot.isCaptured()) {
-        slot.outRawX = slot.rawX;
-        slot.outRawY = slot.rawY;
-        slot.prevRawX = slot.rawX;
-        slot.prevRawY = slot.rawY;
+        slot.screenW = cfg.screenW;
+        slot.screenH = cfg.screenH;
+        slot.rotation = cfg.rotation;
+        slot.outScrX = clampf_val(rawScrX, 0.0f, maxScrX);
+        slot.outScrY = clampf_val(rawScrY, 0.0f, maxScrY);
+        screen_to_raw(slot.outScrX, slot.outScrY, caps, cfg, slot.outRawX, slot.outRawY);
+        slot.hasSentOut = true;
         return;
     }
 
-    // Reproject the previous sample using the same geometry as the current sample.
+    // Reproject the previous and current output samples using the current screen geometry/rotation.
     float prevScrX = 0.0f;
     float prevScrY = 0.0f;
     raw_to_screen(slot.prevRawX, slot.prevRawY, caps, cfg, prevScrX, prevScrY);
-    if (slot.hasSentOut &&
-        (slot.screenW != cfg.screenW || slot.screenH != cfg.screenH || slot.rotation != cfg.rotation)) {
+    if (slot.screenW != cfg.screenW || slot.screenH != cfg.screenH || slot.rotation != cfg.rotation) {
         raw_to_screen(slot.outRawX, slot.outRawY, caps, cfg, slot.outScrX, slot.outScrY);
     }
     slot.screenW = cfg.screenW;
     slot.screenH = cfg.screenH;
     slot.rotation = cfg.rotation;
+
     const float stepDx = rawScrX - prevScrX;
     const float stepDy = rawScrY - prevScrY;
-    const float maxScrX = static_cast<float>(std::max(1, cfg.screenW - 1));
-    const float maxScrY = static_cast<float>(std::max(1, cfg.screenH - 1));
     const float scaleX = cfg.sensiEnabled ? cfg.sensiX : 1.0f;
     const float scaleY = cfg.sensiEnabled ? cfg.sensiY : 1.0f;
-    if (!slot.hasSentOut) {
-        slot.outScrX = clampf_val(slot.startScrX, 0.0f, maxScrX);
-        slot.outScrY = clampf_val(slot.startScrY, 0.0f, maxScrY);
-    } else {
-        const float deltaY = stepDy * scaleY;
-        slot.outScrX = clampf_val(slot.outScrX + stepDx * scaleX, 0.0f, maxScrX);
-        slot.outScrY = clampf_val(slot.outScrY + deltaY, 0.0f, maxScrY);
-    }
+
+    slot.outScrX = clampf_val(slot.outScrX + stepDx * scaleX, 0.0f, maxScrX);
+    slot.outScrY = clampf_val(slot.outScrY + stepDy * scaleY, 0.0f, maxScrY);
 
     screen_to_raw(slot.outScrX, slot.outScrY, caps, cfg, slot.outRawX, slot.outRawY);
     slot.prevRawX = slot.rawX;
     slot.prevRawY = slot.rawY;
-    slot.hasSentOut = true;
 }
 
 struct WorkerArgs {
@@ -680,6 +603,7 @@ void seed_initial_slots(int evdevFd, const TouchDeviceCaps& caps, SlotState* slo
         for (int i = 0; i < numSlots; ++i) {
             slots[i].trackingId = mtReq.values[i];
             slots[i].active = (mtReq.values[i] >= 0);
+            slots[i].justStarted = slots[i].active;
         }
     }
 }
@@ -774,13 +698,13 @@ void process_packet(
     }
 
     outEvents.clear();
-    bool emittedCapturedXY[kMaxSlots]{};
+    bool emittedSlotXY[kMaxSlots]{};
     bool emittedTrackingId[kMaxSlots]{};
     int curSlot = emitSlot;
 
-    auto flushCapturedSlotXYIfNeeded = [&](int s, const struct timeval& tv, bool allowSlotSwitch) {
-        if (s < 0 || s >= kMaxSlots || !slots[s].active || !slots[s].isCaptured() ||
-            !slots[s].touchedInPacket || emittedCapturedXY[s]) {
+    auto flushSlotXYIfNeeded = [&](int s, const struct timeval& tv, bool allowSlotSwitch) {
+        if (s < 0 || s >= kMaxSlots || !slots[s].active ||
+            !slots[s].touchedInPacket || emittedSlotXY[s]) {
             return;
         }
         if (packetSetsTrackingId[s] && !emittedTrackingId[s]) {
@@ -825,7 +749,7 @@ void process_packet(
             ey.value = slots[0].outRawY;
             outEvents.push_back(ey);
         }
-        emittedCapturedXY[s] = true;
+        emittedSlotXY[s] = true;
     };
 
     auto restoreScanSlot = [&](const struct timeval& tv) {
@@ -845,7 +769,7 @@ void process_packet(
             if (ev.code == ABS_MT_SLOT) {
                 const int nextSlot = clamp_i32(ev.value, 0, kMaxSlots - 1);
                 if (nextSlot != curSlot) {
-                    flushCapturedSlotXYIfNeeded(curSlot, ev.time, false);
+                    flushSlotXYIfNeeded(curSlot, ev.time, false);
                 }
                 curSlot = nextSlot;
                 outEvents.push_back(ev);
@@ -861,26 +785,25 @@ void process_packet(
                 continue;
             }
             if (ev.code == ABS_MT_POSITION_X || ev.code == ABS_MT_POSITION_Y) {
-                if (slots[curSlot].active && slots[curSlot].isCaptured()) {
-                    if (!emittedCapturedXY[curSlot] &&
+                if (slots[curSlot].active) {
+                    if (!emittedSlotXY[curSlot] &&
                         (!packetSetsTrackingId[curSlot] || emittedTrackingId[curSlot])) {
-                        flushCapturedSlotXYIfNeeded(curSlot, ev.time, false);
+                        flushSlotXYIfNeeded(curSlot, ev.time, false);
                     }
                     continue;
                 }
             }
-            if ((ev.code == ABS_X || ev.code == ABS_Y) && !hasMtSlot &&
-                slots[0].active && slots[0].isCaptured()) {
-                if (!emittedCapturedXY[0]) {
-                    flushCapturedSlotXYIfNeeded(0, ev.time, false);
+            if ((ev.code == ABS_X || ev.code == ABS_Y) && !hasMtSlot && slots[0].active) {
+                if (!emittedSlotXY[0]) {
+                    flushSlotXYIfNeeded(0, ev.time, false);
                 }
                 continue;
             }
         } else if (ev.type == EV_SYN && ev.code == SYN_REPORT) {
-            flushCapturedSlotXYIfNeeded(curSlot, ev.time, false);
+            flushSlotXYIfNeeded(curSlot, ev.time, false);
             for (int s = 0; s < kMaxSlots; ++s) {
-                if (!emittedCapturedXY[s] && slots[s].active && slots[s].isCaptured() && slots[s].touchedInPacket) {
-                    flushCapturedSlotXYIfNeeded(s, ev.time, true);
+                if (!emittedSlotXY[s] && slots[s].active && slots[s].touchedInPacket) {
+                    flushSlotXYIfNeeded(s, ev.time, true);
                 }
             }
             restoreScanSlot(ev.time);
@@ -995,24 +918,7 @@ void update_config_values(
     jint screenW,
     jint screenH,
     jint rotation,
-    jboolean dragEnabled,
-    jint dragPercent,
-    jfloat dragCxPx,
-    jfloat dragCyPx,
-    jfloat dragRadiusPx,
-    jboolean stableEnabled,
-    jint stablePercent,
-    jint stableDelayMs,
-    jfloat stableCxPx,
-    jfloat stableCyPx,
-    jfloat stableRadiusPx,
-    jboolean focusEnabled,
-    jfloat focusCxPx,
-    jfloat focusCyPx,
-    jfloat focusRadiusPx,
-    jint touchAreaMode,
     jboolean sensiEnabled,
-    jboolean sensiAccel,
     jfloat sensiX,
     jfloat sensiY
 ) {
@@ -1021,12 +927,6 @@ void update_config_values(
     g_cfg.screenH = std::max(100, static_cast<int>(screenH));
     g_cfg.rotation = static_cast<int>(rotation) & 3;
 
-    g_cfg.focusEnabled = (focusEnabled == JNI_TRUE);
-    g_cfg.focusCxPx = sanitize_float(focusCxPx, 0.0f);
-    g_cfg.focusCyPx = sanitize_float(focusCyPx, 0.0f);
-    g_cfg.focusRadiusPx = clampf_val(focusRadiusPx, 0.0f, 10000.0f);
-
-    g_cfg.touchAreaMode = std::max(0, std::min(3, static_cast<int>(touchAreaMode)));
     g_cfg.sensiEnabled = (sensiEnabled == JNI_TRUE);
     g_cfg.sensiX = clampf_val(sensiX, 0.5f, 5.0f);
     g_cfg.sensiY = clampf_val(sensiY, 0.5f, 5.0f);
@@ -1125,34 +1025,28 @@ Java_com_example_shizuku_NexoraTouchMotorBridge_nativeStartOrUpdateMotor(
     jint screenW,
     jint screenH,
     jint rotation,
-    jboolean dragEnabled,
-    jint dragPercent,
-    jfloat dragCxPx,
-    jfloat dragCyPx,
-    jfloat dragRadiusPx,
-    jboolean stableEnabled,
-    jint stablePercent,
-    jint stableDelayMs,
-    jfloat stableCxPx,
-    jfloat stableCyPx,
-    jfloat stableRadiusPx,
-    jboolean focusEnabled,
-    jfloat focusCxPx,
-    jfloat focusCyPx,
-    jfloat focusRadiusPx,
-    jint touchAreaMode,
+    jboolean /* dragEnabled */,
+    jint /* dragPercent */,
+    jfloat /* dragCxPx */,
+    jfloat /* dragCyPx */,
+    jfloat /* dragRadiusPx */,
+    jboolean /* stableEnabled */,
+    jint /* stablePercent */,
+    jint /* stableDelayMs */,
+    jfloat /* stableCxPx */,
+    jfloat /* stableCyPx */,
+    jfloat /* stableRadiusPx */,
+    jboolean /* focusEnabled */,
+    jfloat /* focusCxPx */,
+    jfloat /* focusCyPx */,
+    jfloat /* focusRadiusPx */,
+    jint /* touchAreaMode */,
     jboolean sensiEnabled,
-    jboolean sensiAccel,
+    jboolean /* sensiAccel */,
     jfloat sensiX,
     jfloat sensiY
 ) {
-    update_config_values(
-        screenW, screenH, rotation,
-        dragEnabled, dragPercent, dragCxPx, dragCyPx, dragRadiusPx,
-        stableEnabled, stablePercent, stableDelayMs, stableCxPx, stableCyPx, stableRadiusPx,
-        focusEnabled, focusCxPx, focusCyPx, focusRadiusPx,
-        touchAreaMode, sensiEnabled, sensiAccel, sensiX, sensiY
-    );
+    update_config_values(screenW, screenH, rotation, sensiEnabled, sensiX, sensiY);
 
     MotorConfig cfgSnapshot;
     {
@@ -1160,9 +1054,10 @@ Java_com_example_shizuku_NexoraTouchMotorBridge_nativeStartOrUpdateMotor(
         cfgSnapshot = g_cfg;
     }
 
-    const bool sensiZoneActive = cfgSnapshot.sensiEnabled && (cfgSnapshot.sensiX != 1.0f || cfgSnapshot.sensiY != 1.0f) && (cfgSnapshot.touchAreaMode != 3 || (cfgSnapshot.focusEnabled && cfgSnapshot.focusRadiusPx > 1.0f));
+    const bool sensiActive = cfgSnapshot.sensiEnabled &&
+        (cfgSnapshot.sensiX != 1.0f || cfgSnapshot.sensiY != 1.0f);
 
-    if (!sensiZoneActive) {
+    if (!sensiActive) {
         std::string stopped = stop_motor_internal();
         return env->NewStringUTF(("STANDBY:" + stopped).c_str());
     }
@@ -1175,11 +1070,11 @@ JNIEXPORT jstring JNICALL
 Java_com_example_shizuku_NexoraTouchMotorBridge_nativeUpdateSensitivityCurve(
     JNIEnv* env,
     jobject /* thiz */,
-    jint curveMode,
-    jfloat midX,
-    jfloat midY,
-    jint smoothing,
-    jfloat deadzonePx
+    jint /* curveMode */,
+    jfloat /* midX */,
+    jfloat /* midY */,
+    jint /* smoothing */,
+    jfloat /* deadzonePx */
 ) {
     return env->NewStringUTF("CURVA_DESATIVADA");
 }
@@ -1204,15 +1099,13 @@ Java_com_example_shizuku_NexoraTouchMotorBridge_nativeGetStatus(
         std::lock_guard<std::mutex> lock(g_cfg_mutex);
         snap = g_cfg;
     }
-    char buf[320];
+    char buf[256];
     snprintf(
         buf,
         sizeof(buf),
-        "%s|pkts=%lld|cap=%lld|pass=%lld|sensi=%.2fx%.2f",
+        "%s|pkts=%lld|sensi=%.2fx%.2f",
         st.c_str(),
         static_cast<long long>(g_filtered_packets.load(std::memory_order_relaxed)),
-        static_cast<long long>(g_captured_touches.load(std::memory_order_relaxed)),
-        static_cast<long long>(g_passthrough_touches.load(std::memory_order_relaxed)),
         snap.sensiX,
         snap.sensiY
     );

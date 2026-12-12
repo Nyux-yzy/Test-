@@ -872,8 +872,8 @@ void compute_slot_trajectory(
             dragYGain = 1.0f + dragFrac * 1.15f;
             dragXGain = 1.0f - dragFrac * 0.18f;
         } else if (dStepY > 0.0f) {
-            // Evita amplificar movimento para baixo no arrasto
-            dragYGain = 1.0f - dragFrac * 0.25f;
+            // Bloqueia 100% do movimento para baixo
+            dragYGain = 0.0f;
         }
     }
 
@@ -887,10 +887,11 @@ void compute_slot_trajectory(
         slot.outScrY = clampf_val(slot.startScrY, 0.0f, maxScrY);
     } else {
         const float autoHoldDy = compute_auto_hold_dy(slot, cfg, packetTimeUs, dtMs, manualSpeedY);
-        const float deltaY = dStepY * totalScaleY + autoHoldDy;
+        const float effectiveDStepY = (dStepY > 0.0f) ? 0.0f : dStepY;
+        const float deltaY = effectiveDStepY * totalScaleY + autoHoldDy;
         slot.outScrX = clampf_val(slot.outScrX + dStepX * totalScaleX, 0.0f, maxScrX);
-        // Não permite que o deslocamento resultante empurre para baixo de forma indesejada
-        const float nextY = (deltaY > 0.0f && manualSpeedY <= 0.05f) ? slot.outScrY : (slot.outScrY + deltaY);
+        // Bloqueia 100% do movimento para baixo em toques capturados, preservando X e movimento para cima
+        const float nextY = (deltaY > 0.0f) ? slot.outScrY : (slot.outScrY + deltaY);
         slot.outScrY = clampf_val(nextY, 0.0f, maxScrY);
     }
 

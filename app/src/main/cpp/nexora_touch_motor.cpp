@@ -104,8 +104,11 @@ struct SlotState {
 
     float startScrX = 0.0f;
     float startScrY = 0.0f;
-    float prevRawScrX = 0.0f;
-    float prevRawScrY = 0.0f;
+    int32_t prevRawX = 0;
+    int32_t prevRawY = 0;
+    int screenW = 0;
+    int screenH = 0;
+    int rotation = 0;
     float outScrX = 0.0f;
     float outScrY = 0.0f;
     float smoothedSpeedPxPerMs = 0.0f;
@@ -501,8 +504,8 @@ void raw_to_screen(
             break;
     }
 
-    const float w = static_cast<float>(std::max(1, cfg.screenW));
-    const float h = static_cast<float>(std::max(1, cfg.screenH));
+    const float w = static_cast<float>(std::max(1, cfg.screenW - 1));
+    const float h = static_cast<float>(std::max(1, cfg.screenH - 1));
     outScrX = sxNorm * w;
     outScrY = syNorm * h;
 }
@@ -515,8 +518,8 @@ void screen_to_raw(
     int32_t& outRawX,
     int32_t& outRawY
 ) {
-    const float w = static_cast<float>(std::max(1, cfg.screenW));
-    const float h = static_cast<float>(std::max(1, cfg.screenH));
+    const float w = static_cast<float>(std::max(1, cfg.screenW - 1));
+    const float h = static_cast<float>(std::max(1, cfg.screenH - 1));
     const float sxNorm = clampf_val(scrX / w, 0.0f, 1.0f);
     const float syNorm = clampf_val(scrY / h, 0.0f, 1.0f);
 
@@ -643,8 +646,8 @@ void compute_slot_trajectory(
         slot.justStarted = false;
         slot.startScrX = rawScrX;
         slot.startScrY = rawScrY;
-        slot.prevRawScrX = rawScrX;
-        slot.prevRawScrY = rawScrY;
+        slot.prevRawX = slot.rawX;
+        slot.prevRawY = slot.rawY;
         slot.outScrX = rawScrX;
         slot.outScrY = rawScrY;
         slot.smoothedSpeedPxPerMs = 0.0f;
@@ -692,15 +695,26 @@ void compute_slot_trajectory(
     if (!slot.isCaptured()) {
         slot.outRawX = slot.rawX;
         slot.outRawY = slot.rawY;
-        slot.prevRawScrX = rawScrX;
-        slot.prevRawScrY = rawScrY;
+        slot.prevRawX = slot.rawX;
+        slot.prevRawY = slot.rawY;
         slot.lastTimeUs = packetTimeUs;
         return;
     }
 
     const float dtMs = std::max(1.0f, static_cast<float>(packetTimeUs - slot.lastTimeUs) / 1000.0f);
-    const float stepDx = rawScrX - slot.prevRawScrX;
-    const float stepDy = rawScrY - slot.prevRawScrY;
+    // Reproject the previous sample using the same geometry as the current sample.
+    float prevScrX = 0.0f;
+    float prevScrY = 0.0f;
+    raw_to_screen(slot.prevRawX, slot.prevRawY, caps, cfg, prevScrX, prevScrY);
+    if (slot.hasSentOut &&
+        (slot.screenW != cfg.screenW || slot.screenH != cfg.screenH || slot.rotation != cfg.rotation)) {
+        raw_to_screen(slot.outRawX, slot.outRawY, caps, cfg, slot.outScrX, slot.outScrY);
+    }
+    slot.screenW = cfg.screenW;
+    slot.screenH = cfg.screenH;
+    slot.rotation = cfg.rotation;
+    const float stepDx = rawScrX - prevScrX;
+    const float stepDy = rawScrY - prevScrY;
     const float stepDist = hypotf(stepDx, stepDy);
     const float speedPxPerMs = stepDist / dtMs;
     float dStepX = stepDx;
@@ -747,8 +761,8 @@ void compute_slot_trajectory(
     }
 
     screen_to_raw(slot.outScrX, slot.outScrY, caps, cfg, slot.outRawX, slot.outRawY);
-    slot.prevRawScrX = rawScrX;
-    slot.prevRawScrY = rawScrY;
+    slot.prevRawX = slot.rawX;
+    slot.prevRawY = slot.rawY;
     slot.lastTimeUs = packetTimeUs;
     slot.hasSentOut = true;
 }

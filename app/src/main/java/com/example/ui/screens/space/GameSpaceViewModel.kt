@@ -339,7 +339,7 @@ class GameSpaceViewModel(
     fun launchGame(
         profile: GameProfile,
         pixel70: Boolean = false,
-        startFloating: () -> Boolean = { false }
+        startFloating: (() -> Boolean)? = null
     ) {
         if (launchJob?.isActive == true) return
         launchJob = viewModelScope.launch {
@@ -353,11 +353,17 @@ class GameSpaceViewModel(
                     return@launch
                 }
             }
-            if (!appsScanner.launchPackage(profile.packageName)) {
+            var floatingStarted = false
+            val gameStarted = appsScanner.launchPackage(profile.packageName) {
+                floatingStarted = runCatching { startFloating?.invoke() == true }.getOrDefault(false)
+            }
+            if (!gameStarted) {
                 _launchFeedback.value = "Não foi possível abrir ${profile.appName} neste dispositivo."
                 return@launch
             }
-            val floatingStarted = runCatching { startFloating() }.getOrDefault(false)
+            if (startFloating != null && !floatingStarted) {
+                _launchFeedback.value = "Não foi possível iniciar o floating. Confira a permissão de sobreposição do Nexora."
+            }
             gameRepository.recordLaunch(profile.packageName)
             FloatingOverlayBus.update {
                 it.copy(

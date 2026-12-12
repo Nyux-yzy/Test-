@@ -92,12 +92,6 @@ struct SlotState {
         hasSentOut = false;
         touchedInPacket = false;
         trackingId = -1;
-        // Sincroniza prev/out com raw atual para não gerar delta falso
-        prevRawX = rawX;
-        prevRawY = rawY;
-        outRawX = rawX;
-        outRawY = rawY;
-        // Não zera outScrX/Y nem screenW/H/rotation: o próximo frame recalcula
     }
 };
 
@@ -429,32 +423,6 @@ void write_events_reliable(int ufd, const struct input_event* events, size_t cou
     }
 }
 
-// Aplica rotação em coordenadas normalizadas [0,1]
-static inline void apply_rotation_forward(
-    float nx, float ny, int rotation,
-    float& outNx, float& outNy
-) {
-    switch (rotation & 3) {
-        case 1:  outNx = ny;         outNy = 1.0f - nx; break;
-        case 2:  outNx = 1.0f - nx;  outNy = 1.0f - ny; break;
-        case 3:  outNx = 1.0f - ny;  outNy = nx;        break;
-        default: outNx = nx;         outNy = ny;        break;
-    }
-}
-
-// Inverso exato de apply_rotation_forward
-static inline void apply_rotation_inverse(
-    float sx, float sy, int rotation,
-    float& outNx, float& outNy
-) {
-    switch (rotation & 3) {
-        case 1:  outNx = 1.0f - sy;  outNy = sx;        break;
-        case 2:  outNx = 1.0f - sx;  outNy = 1.0f - sy; break;
-        case 3:  outNx = sy;         outNy = 1.0f - sx; break;
-        default: outNx = sx;         outNy = sy;        break;
-    }
-}
-
 void raw_to_screen(
     int32_t rawX,
     int32_t rawY,
@@ -476,7 +444,24 @@ void raw_to_screen(
 
     float sxNorm = nx;
     float syNorm = ny;
-    apply_rotation_forward(nx, ny, cfg.rotation, sxNorm, syNorm);
+    switch (cfg.rotation & 3) {
+        case 1:
+            sxNorm = ny;
+            syNorm = 1.0f - nx;
+            break;
+        case 2:
+            sxNorm = 1.0f - nx;
+            syNorm = 1.0f - ny;
+            break;
+        case 3:
+            sxNorm = 1.0f - ny;
+            syNorm = nx;
+            break;
+        default:
+            sxNorm = nx;
+            syNorm = ny;
+            break;
+    }
 
     const float w = static_cast<float>(std::max(1, cfg.screenW - 1));
     const float h = static_cast<float>(std::max(1, cfg.screenH - 1));
@@ -499,7 +484,24 @@ void screen_to_raw(
 
     float nx = sxNorm;
     float ny = syNorm;
-    apply_rotation_inverse(sxNorm, syNorm, cfg.rotation, nx, ny);
+    switch (cfg.rotation & 3) {
+        case 1:
+            nx = 1.0f - syNorm;
+            ny = sxNorm;
+            break;
+        case 2:
+            nx = 1.0f - sxNorm;
+            ny = 1.0f - syNorm;
+            break;
+        case 3:
+            nx = syNorm;
+            ny = 1.0f - sxNorm;
+            break;
+        default:
+            nx = sxNorm;
+            ny = syNorm;
+            break;
+    }
 
     const int32_t minX = caps.absInfo[ABS_MT_POSITION_X].minimum;
     const int32_t maxX = caps.absInfo[ABS_MT_POSITION_X].maximum;
@@ -525,13 +527,7 @@ void compute_slot_trajectory(
     const float maxScrX = static_cast<float>(std::max(1, cfg.screenW - 1));
     const float maxScrY = static_cast<float>(std::max(1, cfg.screenH - 1));
 
-    // Se a geometria mudou no meio do gesto, reinicia o slot limpo
-    const bool geometryChanged =
-        slot.screenW != cfg.screenW ||
-        slot.screenH != cfg.screenH ||
-        slot.rotation != cfg.rotation;
-
-    if (slot.justStarted || !slot.hasSentOut || geometryChanged) {
+    if (slot.justStarted || !slot.hasSentOut) {
         slot.justStarted = false;
         slot.prevRawX = slot.rawX;
         slot.prevRawY = slot.rawY;
@@ -545,24 +541,24 @@ void compute_slot_trajectory(
         return;
     }
 
-    // Reprojetar o frame anterior com a geometria atual
+    // Reproject the previous and current output samples using the current screen geometry/rotation.
     float prevScrX = 0.0f;
     float prevScrY = 0.0f;
     raw_to_screen(slot.prevRawX, slot.prevRawY, caps, cfg, prevScrX, prevScrY);
+    if (slot.screenW != cfg.screenW || slot.screenH != cfg.screenH || slot.rotation != cfg.rotation) {
+        raw_to_screen(slot.outRawX, slot.outRawY, caps, cfg, slot.outScrX, slot.outScrY);
+    }
+    slot.screenW = cfg.screenW;
+    slot.screenH = cfg.screenH;
+    slot.rotation = cfg.rotation;
 
     const float stepDx = rawScrX - prevScrX;
     const float stepDy = rawScrY - prevScrY;
-
-    // Deadzone proporcional à resolução para matar jitter com dedo parado
-    const float deadzone = std::max(0.25f, static_cast<float>(cfg.screenW) / 2160.0f);
-    const float stepDxAdj = (std::fabs(stepDx) < deadzone) ? 0.0f : stepDx;
-    const float stepDyAdj = (std::fabs(stepDy) < deadzone) ? 0.0f : stepDy;
-
     const float scaleX = cfg.sensiEnabled ? cfg.sensiX : 1.0f;
     const float scaleY = cfg.sensiEnabled ? cfg.sensiY : 1.0f;
 
-    slot.outScrX = clampf_val(slot.outScrX + stepDxAdj * scaleX, 0.0f, maxScrX);
-    slot.outScrY = clampf_val(slot.outScrY + stepDyAdj * scaleY, 0.0f, maxScrY);
+    slot.outScrX = clampf_val(slot.outScrX + stepDx * scaleX, 0.0f, maxScrX);
+    slot.outScrY = clampf_val(slot.outScrY + stepDy * scaleY, 0.0f, maxScrY);
 
     screen_to_raw(slot.outScrX, slot.outScrY, caps, cfg, slot.outRawX, slot.outRawY);
     slot.prevRawX = slot.rawX;
@@ -608,126 +604,6 @@ void seed_initial_slots(int evdevFd, const TouchDeviceCaps& caps, SlotState* slo
             slots[i].trackingId = mtReq.values[i];
             slots[i].active = (mtReq.values[i] >= 0);
             slots[i].justStarted = slots[i].active;
-            if (slots[i].active) {
-                slots[i].prevRawX = slots[i].rawX;
-                slots[i].prevRawY = slots[i].rawY;
-                slots[i].hasSentOut = false;
-            }
-        }
-    }
-}
-
-void process_packet(
-    const std::vector<struct input_event>& packet,
-    int ufd,
-    const TouchDeviceCaps& caps,
-    SlotState* slots,
-    int& scanSlot,
-    int& emitSlot,
-    std::vector<struct input_event>& outEvents
-) {
-    if (packet.empty()) return;
-
-    MotorConfig cfgSnapshot;
-    {
-        std::lock_guard<std::mutex> lock(g_cfg_mute
-void compute_slot_trajectory(
-    SlotState& slot,
-    const TouchDeviceCaps& caps,
-    const MotorConfig& cfg
-) {
-    float rawScrX = 0.0f;
-    float rawScrY = 0.0f;
-    raw_to_screen(slot.rawX, slot.rawY, caps, cfg, rawScrX, rawScrY);
-
-    const float maxScrX = static_cast<float>(std::max(1, cfg.screenW - 1));
-    const float maxScrY = static_cast<float>(std::max(1, cfg.screenH - 1));
-
-    const bool geometryChanged =
-        slot.screenW != cfg.screenW ||
-        slot.screenH != cfg.screenH ||
-        slot.rotation != cfg.rotation;
-
-    if (slot.justStarted || !slot.hasSentOut || geometryChanged) {
-        slot.justStarted = false;
-        slot.prevRawX = slot.rawX;
-        slot.prevRawY = slot.rawY;
-        slot.screenW = cfg.screenW;
-        slot.screenH = cfg.screenH;
-        slot.rotation = cfg.rotation;
-        slot.outScrX = clampf_val(rawScrX, 0.0f, maxScrX);
-        slot.outScrY = clampf_val(rawScrY, 0.0f, maxScrY);
-        screen_to_raw(slot.outScrX, slot.outScrY, caps, cfg, slot.outRawX, slot.outRawY);
-        slot.hasSentOut = true;
-        return;
-    }
-
-    float prevScrX = 0.0f;
-    float prevScrY = 0.0f;
-    raw_to_screen(slot.prevRawX, slot.prevRawY, caps, cfg, prevScrX, prevScrY);
-
-    const float stepDx = rawScrX - prevScrX;
-    const float stepDy = rawScrY - prevScrY;
-
-    const float deadzone = std::max(0.25f, static_cast<float>(cfg.screenW) / 2160.0f);
-    const float stepDxAdj = (std::fabs(stepDx) < deadzone) ? 0.0f : stepDx;
-    const float stepDyAdj = (std::fabs(stepDy) < deadzone) ? 0.0f : stepDy;
-
-    const float scaleX = cfg.sensiEnabled ? cfg.sensiX : 1.0f;
-    const float scaleY = cfg.sensiEnabled ? cfg.sensiY : 1.0f;
-
-    slot.outScrX = clampf_val(slot.outScrX + stepDxAdj * scaleX, 0.0f, maxScrX);
-    slot.outScrY = clampf_val(slot.outScrY + stepDyAdj * scaleY, 0.0f, maxScrY);
-
-    screen_to_raw(slot.outScrX, slot.outScrY, caps, cfg, slot.outRawX, slot.outRawY);
-    slot.prevRawX = slot.rawX;
-    slot.prevRawY = slot.rawY;
-}
-
-struct WorkerArgs {
-    int evdevFd;
-    int uinputFd;
-    TouchDeviceCaps caps;
-};
-
-void seed_initial_slots(int evdevFd, const TouchDeviceCaps& caps, SlotState* slots, int& currentSlot) {
-    if (caps.hasAbs[ABS_MT_SLOT]) {
-        currentSlot = clamp_i32(caps.absInfo[ABS_MT_SLOT].value, 0, kMaxSlots - 1);
-    } else {
-        currentSlot = 0;
-    }
-
-    const int numSlots = clamp_i32(caps.slotMax + 1, 1, kMaxSlots);
-    const size_t reqSize = sizeof(uint32_t) + static_cast<size_t>(numSlots) * sizeof(int32_t);
-
-    MtSlotsRequest mtReq{};
-    mtReq.code = ABS_MT_POSITION_X;
-    if (ioctl(evdevFd, _IOC(_IOC_READ, 'E', 0x93, reqSize), &mtReq) == 0) {
-        for (int i = 0; i < numSlots; ++i) {
-            slots[i].rawX = mtReq.values[i];
-        }
-    }
-
-    memset(&mtReq, 0, sizeof(mtReq));
-    mtReq.code = ABS_MT_POSITION_Y;
-    if (ioctl(evdevFd, _IOC(_IOC_READ, 'E', 0x93, reqSize), &mtReq) == 0) {
-        for (int i = 0; i < numSlots; ++i) {
-            slots[i].rawY = mtReq.values[i];
-        }
-    }
-
-    memset(&mtReq, 0, sizeof(mtReq));
-    mtReq.code = ABS_MT_TRACKING_ID;
-    if (ioctl(evdevFd, _IOC(_IOC_READ, 'E', 0x93, reqSize), &mtReq) == 0) {
-        for (int i = 0; i < numSlots; ++i) {
-            slots[i].trackingId = mtReq.values[i];
-            slots[i].active = (mtReq.values[i] >= 0);
-            slots[i].justStarted = slots[i].active;
-            if (slots[i].active) {
-                slots[i].prevRawX = slots[i].rawX;
-                slots[i].prevRawY = slots[i].rawY;
-                slots[i].hasSentOut = false;
-            }
         }
     }
 }
@@ -757,7 +633,6 @@ void process_packet(
     const bool hasMtSlot = caps.hasAbs[ABS_MT_SLOT];
 
     bool packetSetsTrackingId[kMaxSlots]{};
-
     for (const auto& ev : packet) {
         if (ev.type == EV_KEY && ev.code == BTN_TOUCH && !hasMtSlot) {
             slots[0].touchedInPacket = true;
@@ -943,6 +818,7 @@ void process_packet(
     write_events_reliable(ufd, outEvents.data(), outEvents.size());
     g_filtered_packets.fetch_add(1, std::memory_order_relaxed);
 }
+
 void* touch_worker_main(void* arg) {
     WorkerArgs* args = reinterpret_cast<WorkerArgs*>(arg);
     const int efd = args->evdevFd;

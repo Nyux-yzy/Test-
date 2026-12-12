@@ -84,7 +84,7 @@ fun NexoraHomeScreen(
     onOpenSystemSettings: () -> Unit = onOpenProfile,
     modifier: Modifier = Modifier
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val state by viewModel.homeUiState.collectAsStateWithLifecycle()
     val overlayState by FloatingOverlayBus.state.collectAsStateWithLifecycle()
     val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -207,7 +207,7 @@ fun NexoraHomeScreen(
             }
 
             item(key = "live_metrics_row") {
-                val telemetry = state.telemetry
+                val telemetry by viewModel.homeMetrics.collectAsStateWithLifecycle()
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)

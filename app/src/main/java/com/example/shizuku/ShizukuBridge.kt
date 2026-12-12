@@ -24,8 +24,6 @@ data class ShizukuStatus(
     val isServiceBound: Boolean = false,
     val uidLabel: String = "Não conectado",
     val installedPackageName: String? = null,
-    val isNativeMotorActive: Boolean = false,
-    val nativeMotorStatus: String = "Parado",
     val lastCommandResult: String? = null
 ) {
     val isReady: Boolean
@@ -76,8 +74,6 @@ object ShizukuBridge {
             _status.update {
                 it.copy(
                     isServiceBound = false,
-                    isNativeMotorActive = false,
-                    nativeMotorStatus = "Parado",
                 )
             }
         }
@@ -94,8 +90,6 @@ object ShizukuBridge {
             it.copy(
                 isBinderAlive = false,
                 isServiceBound = false,
-                isNativeMotorActive = false,
-                nativeMotorStatus = "Parado",
                 uidLabel = "Shizuku-Next parado"
             )
         }

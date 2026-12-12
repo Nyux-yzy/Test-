@@ -2139,8 +2139,6 @@ class NexoraFloatingService : Service() {
                         opPct = state.stableAimOpacity,
                         delayMs = state.stableAimDelayMs,
                         shizukuReady = shizukuSnap.isReady,
-                        nativeMotorActive = shizukuSnap.isNativeMotorActive,
-                        nativeMotorLabel = shizukuSnap.nativeMotorStatus
                     )
                 }
                 if (overlayVisible && state.isFocusAreaPanelOpen) {
@@ -2148,8 +2146,6 @@ class NexoraFloatingService : Service() {
                         sizeDp = state.focusCircleSizeDp,
                         opacityPct = state.focusCircleOpacity,
                         shizukuReady = shizukuSnap.isReady,
-                        nativeMotorActive = shizukuSnap.isNativeMotorActive,
-                        nativeMotorLabel = shizukuSnap.nativeMotorStatus
                     )
                 }
 
@@ -2271,8 +2267,6 @@ class NexoraFloatingService : Service() {
                         opPct = cur.stableAimOpacity,
                         delayMs = cur.stableAimDelayMs,
                         shizukuReady = it.isReady,
-                        nativeMotorActive = it.isNativeMotorActive,
-                        nativeMotorLabel = it.nativeMotorStatus
                     )
                 }
                 if (overlayVisible && cur.isFocusAreaPanelOpen) {
@@ -2280,8 +2274,6 @@ class NexoraFloatingService : Service() {
                         sizeDp = cur.focusCircleSizeDp,
                         opacityPct = cur.focusCircleOpacity,
                         shizukuReady = it.isReady,
-                        nativeMotorActive = it.isNativeMotorActive,
-                        nativeMotorLabel = it.nativeMotorStatus
                     )
                 }
                 if (overlayVisible && (cur.isMenuExpanded || cur.isDragAdjustOpen)) {

@@ -344,8 +344,8 @@ class GameSpaceViewModel(
         if (launchJob?.isActive == true) return
         launchJob = viewModelScope.launch {
             val savedPrefs = preferencesRepository.readInitialOverlayPrefs()
-            val savedSensiX = savedPrefs.sensiX.coerceIn(0.5f, 5.0f)
-            val savedSensiY = savedPrefs.sensiY.coerceIn(0.5f, 5.0f)
+            val savedSensiX = savedPrefs.sensiX.coerceIn(0.5f, 20.0f)
+            val savedSensiY = savedPrefs.sensiY.coerceIn(0.5f, 20.0f)
             if (pixel70) {
                 val result = ShizukuBridge.applyPixel70(profile.packageName)
                 if (result != "OK") {

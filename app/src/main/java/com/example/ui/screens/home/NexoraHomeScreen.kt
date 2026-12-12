@@ -265,8 +265,8 @@ fun NexoraHomeScreen(
                 val (curveLabel, x, y) = FloatingOverlayBus.state.collectSelection { overlay ->
                     Triple(
                         overlay.sensiCurveMode.label,
-                        overlay.sensiX.coerceIn(0.5f, 5.0f).takeIf { overlay.sensiEnabled },
-                        overlay.sensiY.coerceIn(0.5f, 5.0f).takeIf { overlay.sensiEnabled }
+                        overlay.sensiX.coerceIn(0.5f, 20.0f).takeIf { overlay.sensiEnabled },
+                        overlay.sensiY.coerceIn(0.5f, 20.0f).takeIf { overlay.sensiEnabled }
                     )
                 }
                 val sensiValue = remember(x, y) {

@@ -29,8 +29,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal const val FREE_FIRE_PACKAGE = "com.dts.freefireth"
-
 data class GameSpaceUiState(
     val telemetry: DeviceTelemetry = DeviceTelemetry(),
     val pinnedGames: List<GameProfile> = emptyList(),
@@ -348,8 +346,8 @@ class GameSpaceViewModel(
             val savedPrefs = preferencesRepository.readInitialOverlayPrefs()
             val savedSensiX = savedPrefs.sensiX.coerceIn(0.5f, 5.0f)
             val savedSensiY = savedPrefs.sensiY.coerceIn(0.5f, 5.0f)
-            if (pixel70 && profile.packageName == FREE_FIRE_PACKAGE) {
-                val result = ShizukuBridge.applyFreeFirePixel70()
+            if (pixel70) {
+                val result = ShizukuBridge.applyPixel70(profile.packageName)
                 if (result != "OK") {
                     _launchFeedback.value = result
                     return@launch

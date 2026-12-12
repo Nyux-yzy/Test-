@@ -297,9 +297,9 @@ fun NexoraSpaceConsoleScreen(
                             onLaunchGame = {
                                 selectedGame?.let { launchWithFloating(it) } ?: viewModel.openAddAppSheet()
                             },
-                            onLaunchPixel70 = selectedGame?.takeIf {
-                                it.packageName == FREE_FIRE_PACKAGE
-                            }?.let { profile -> { launchWithFloating(profile, pixel70 = true) } },
+                            onLaunchPixel70 = selectedGame?.let { profile ->
+                                { launchWithFloating(profile, pixel70 = true) }
+                            },
                             modifier = Modifier.weight(1f)
                         )
                     }

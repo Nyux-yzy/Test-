@@ -26,5 +26,5 @@ interface INexoraPrivilegedService {
     String stopNativeTouchMotor() = 30;
     String getNativeTouchMotorStatus() = 31;
     String updateSensitivityCurve(int curveMode, float midX, float midY, int smoothing, float deadzonePx) = 37;
-    String applyFreeFirePixel70() = 38;
+    String applyPixel70(String packageName) = 39;
 }

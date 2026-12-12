@@ -242,6 +242,8 @@ private fun NexoraAppShell(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val isHome = currentDestination?.hasRoute(NexoraDestination.Home::class) == true
+    val isGameLab = currentDestination?.hasRoute(NexoraDestination.GameLab::class) == true
+    val isSystem = currentDestination?.hasRoute(NexoraDestination.System::class) == true
     val isProfile = currentDestination?.hasRoute(NexoraDestination.Profile::class) == true
     val isGameSpaceIntro = currentDestination?.hasRoute(NexoraDestination.GameSpaceIntro::class) == true
     val isGameSpace = currentDestination?.hasRoute(NexoraDestination.GameSpace::class) == true
@@ -249,7 +251,7 @@ private fun NexoraAppShell(
         runCatching { backStackEntry?.toRoute<NexoraDestination.TexturaLeve>()?.fromGameSpace == true }
             .getOrDefault(false)
     val enforceGameSpaceLandscape = isGameSpace || isGameSpaceIntro || isTexturaFromGameSpace
-    val showFloatingPillBar = isHome || isProfile
+    val showFloatingPillBar = isHome || isGameLab || isSystem || isProfile
 
     LaunchedEffect(enforceGameSpaceLandscape) {
         activityContext.requestedOrientation = if (enforceGameSpaceLandscape) {
@@ -260,6 +262,8 @@ private fun NexoraAppShell(
     }
 
     val activeMainTab = when {
+        isGameLab -> NexoraMainTab.TOOLS
+        isSystem -> NexoraMainTab.SETTINGS
         isProfile -> NexoraMainTab.PROFILE
         else -> NexoraMainTab.HOME
     }
@@ -303,8 +307,10 @@ private fun NexoraAppShell(
 
     fun navigateToMainTab(tab: NexoraMainTab) {
         val target = when (tab) {
-            NexoraMainTab.PROFILE -> NexoraDestination.Profile
             NexoraMainTab.HOME -> NexoraDestination.Home
+            NexoraMainTab.TOOLS -> NexoraDestination.GameLab
+            NexoraMainTab.SETTINGS -> NexoraDestination.System
+            NexoraMainTab.PROFILE -> NexoraDestination.Profile
         }
         navController.navigate(target) {
             popUpTo(navController.graph.findStartDestination().id) {
@@ -364,11 +370,14 @@ private fun NexoraAppShell(
                                 navigateToMainTab(NexoraMainTab.PROFILE)
                             },
                             onOpenGameLab = {
-                                navController.navigate(NexoraDestination.GameLab)
+                                navigateToMainTab(NexoraMainTab.TOOLS)
                             },
                             onOpenSensitivityEngine = {
                                 gameLabVm.openSensitivityEngine()
-                                navController.navigate(NexoraDestination.GameLab)
+                                navigateToMainTab(NexoraMainTab.TOOLS)
+                            },
+                            onOpenSystemSettings = {
+                                navigateToMainTab(NexoraMainTab.SETTINGS)
                             }
                         )
                     }
@@ -376,7 +385,7 @@ private fun NexoraAppShell(
                         NexoraProfileScreen(
                             viewModel = systemVm,
                             onOpenSystemSettings = {
-                                navController.navigate(NexoraDestination.System)
+                                navigateToMainTab(NexoraMainTab.SETTINGS)
                             },
                             onOpenSetup = {
                                 navController.navigate(NexoraDestination.Setup)
@@ -420,9 +429,9 @@ private fun NexoraAppShell(
                         )
                     }
                     composable<NexoraDestination.GameLab> {
-                        SubScreenTopBarShell(
-                            title = "Game Lab",
-                            onBack = { navController.popBackStack() }
+                        MainTabScreenShell(
+                            onOpenSettings = { navigateToMainTab(NexoraMainTab.SETTINGS) },
+                            isSettingsActive = false
                         ) {
                             GameLabScreen(viewModel = gameLabVm)
                         }
@@ -436,9 +445,9 @@ private fun NexoraAppShell(
                         }
                     }
                     composable<NexoraDestination.System> {
-                        SubScreenTopBarShell(
-                            title = "Sistema",
-                            onBack = { navController.popBackStack() }
+                        MainTabScreenShell(
+                            onOpenSettings = { navigateToMainTab(NexoraMainTab.SETTINGS) },
+                            isSettingsActive = true
                         ) {
                             SystemScreen(
                                 viewModel = systemVm,
@@ -478,6 +487,29 @@ private fun NexoraAppShell(
 }
 
 @Composable
+private fun MainTabScreenShell(
+    onOpenSettings: () -> Unit,
+    isSettingsActive: Boolean,
+    content: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(bottom = 78.dp)
+    ) {
+        com.example.ui.components.NexoraTopBar(
+            onSettingsClick = onOpenSettings,
+            isSettingsActive = isSettingsActive,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+        )
+        Box(modifier = Modifier.weight(1f)) {
+            content()
+        }
+    }
+}
+
+@Composable
 private fun SubScreenTopBarShell(
     title: String,
     onBack: () -> Unit,
@@ -489,12 +521,12 @@ private fun SubScreenTopBarShell(
             .background(MaterialTheme.colorScheme.background)
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp))
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -502,9 +534,9 @@ private fun SubScreenTopBarShell(
             ) {
                 Surface(
                     onClick = onBack,
-                    shape = RoundedCornerShape(15.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Icon(
@@ -517,10 +549,10 @@ private fun SubScreenTopBarShell(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "NEXORA  /  CENTRAL DE CONTROLE",
+                        text = "NEXORA  /  CENTRAL",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Text(
                         text = title,
@@ -529,7 +561,7 @@ private fun SubScreenTopBarShell(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                NexoraOrbEmblem(size = 38.dp)
+                NexoraOrbEmblem(size = 42.dp)
             }
         }
         Box(modifier = Modifier.weight(1f)) {

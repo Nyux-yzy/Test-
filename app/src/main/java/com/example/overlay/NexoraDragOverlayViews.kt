@@ -21,12 +21,12 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private const val DRAG_BG_TOP = 0xEE0B0A14.toInt()
-private const val DRAG_BG_BOTTOM = 0xF50A0A14.toInt()
-private const val DRAG_ICE_CYAN = 0xFFB49AFF.toInt()
-private const val DRAG_ICE_BORDER = 0xFF6D5CC4.toInt()
-private const val DRAG_TEXT_WHITE = 0xFFF8FAFC.toInt()
-private const val DRAG_TEXT_MUTED = 0xFF94A3B8.toInt()
+private const val DRAG_BG_TOP = 0xEE060A18.toInt()
+private const val DRAG_BG_BOTTOM = 0xF5071024.toInt()
+private const val DRAG_ICE_CYAN = 0xFF24F3FF.toInt()
+private const val DRAG_ICE_BORDER = 0xFF1E4B94.toInt()
+private const val DRAG_TEXT_WHITE = 0xFFF3F8FF.toInt()
+private const val DRAG_TEXT_MUTED = 0xFF9BB0D4.toInt()
 
 /**
  * Chamfered translucent dark-navy card matching the Nexora "AJUSTES DE DRAG" panel.
@@ -426,9 +426,9 @@ class NexoraDragCircleView(
         if (r <= 4f) return
 
         fillPaint.color = when {
-            isEditMode -> 0xFFB49AFF.toInt()
-            isAssistEnabled -> 0xFFB49AFF.toInt()
-            else -> 0xFF94A3B8.toInt()
+            isEditMode -> 0xFF24F3FF.toInt()
+            isAssistEnabled -> 0xFF24F3FF.toInt()
+            else -> 0xFF9BB0D4.toInt()
         }
         fillPaint.alpha = (opacityFraction * (if (isEditMode) 48f else 28f)).roundToInt().coerceIn(8, 120)
         canvas.drawCircle(cx, cy, r, fillPaint)
@@ -492,11 +492,11 @@ class NexoraDragAdjustPanelController(
         if (enableBtn.tag != dragEnabled) {
             enableBtn.tag = dragEnabled
             enableBtn.text = if (dragEnabled) "ATIVO" else "OFF"
-            enableBtn.setTextColor(if (dragEnabled) 0xFFD0C3FF.toInt() else DRAG_TEXT_MUTED)
+            enableBtn.setTextColor(if (dragEnabled) 0xFF7DD3FC.toInt() else DRAG_TEXT_MUTED)
             enableBtn.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 8f * density
-                setColor(if (dragEnabled) 0xFF2A2345.toInt() else 0xFF151827.toInt())
+                setColor(if (dragEnabled) 0xFF0E2B57.toInt() else 0xFF091430.toInt())
                 setStroke((1f * density).roundToInt().coerceAtLeast(1), if (dragEnabled) DRAG_ICE_CYAN else DRAG_ICE_BORDER)
             }
         }
@@ -628,7 +628,7 @@ fun buildNexoraDragAdjustPanel(
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 10f * density
-            setColor(0xFF151827.toInt())
+            setColor(0xFF091430.toInt())
             setStroke(dp(1), DRAG_ICE_BORDER)
         }
     }

@@ -19,11 +19,11 @@ import androidx.core.view.WindowCompat
 
 private val NexoraDarkColorScheme = darkColorScheme(
     primary = ElectricCyan,
-    onPrimary = Color(0xFF041521),
+    onPrimary = Color(0xFF031320),
     primaryContainer = DeepCyanContainer,
     onPrimaryContainer = LightCyanInk,
     secondary = HyperMint,
-    onSecondary = Color(0xFF041521),
+    onSecondary = Color(0xFF031320),
     secondaryContainer = DeepMintContainer,
     onSecondaryContainer = LightMintInk,
     tertiary = ThermalAmber,
@@ -48,11 +48,11 @@ private val NexoraLightColorScheme = lightColorScheme(
     primary = CyanLightPrimary,
     onPrimary = Color.White,
     primaryContainer = CyanLightContainer,
-    onPrimaryContainer = Color(0xFF002933),
+    onPrimaryContainer = Color(0xFF002633),
     secondary = MintLightSecondary,
     onSecondary = Color.White,
     secondaryContainer = MintLightContainer,
-    onSecondaryContainer = Color(0xFF002916),
+    onSecondaryContainer = Color(0xFF07224A),
     tertiary = Color(0xFFB86B00),
     onTertiary = Color.White,
     error = Color(0xFFD6284F),
@@ -66,7 +66,7 @@ private val NexoraLightColorScheme = lightColorScheme(
     surfaceContainer = NexoraSurfaceLight,
     surfaceContainerHigh = NexoraCardLight,
     outline = NexoraOutlineLight,
-    outlineVariant = Color(0xFFE0E7F2)
+    outlineVariant = Color(0xFFD8E4F3)
 )
 
 val NexoraShapes = Shapes(

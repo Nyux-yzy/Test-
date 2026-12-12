@@ -23,20 +23,20 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-internal const val HUD_NAVY_TOP = 0xEE0B0A14.toInt()
-internal const val HUD_NAVY_BOTTOM = 0xF50A0A14.toInt()
-internal const val HUD_VIOLET = 0xFFB49AFF.toInt()
-internal const val HUD_VIOLET_GLOW = 0xFFD0C3FF.toInt()
-internal const val HUD_VIOLET_DIM = 0xAA5145A4.toInt()
-internal const val HUD_CYAN = 0xFF5EEAD4.toInt()
-internal const val HUD_CYAN_BRIGHT = 0xFFD0C3FF.toInt()
-internal const val HUD_MINT = 0xFF34D399.toInt()
+internal const val HUD_NAVY_TOP = 0xEE060A18.toInt()
+internal const val HUD_NAVY_BOTTOM = 0xF5071024.toInt()
+internal const val HUD_VIOLET = 0xFF24F3FF.toInt()
+internal const val HUD_VIOLET_GLOW = 0xFF7DD3FC.toInt()
+internal const val HUD_VIOLET_DIM = 0xAA1E56A8.toInt()
+internal const val HUD_CYAN = 0xFF38BDF8.toInt()
+internal const val HUD_CYAN_BRIGHT = 0xFF9DFBFF.toInt()
+internal const val HUD_MINT = 0xFF2CEAA3.toInt()
 internal const val HUD_CORAL = 0xFFFF4D6D.toInt()
 internal const val HUD_AMBER = 0xFFFBBF24.toInt()
-internal const val HUD_TEXT = 0xFFF8FAFC.toInt()
-internal const val HUD_TEXT_DIM = 0xFF94A3B8.toInt()
-internal const val HUD_HEX_FILL = 0xAA101622.toInt()
-internal const val HUD_HEX_ACTIVE = 0xCC281E4A.toInt()
+internal const val HUD_TEXT = 0xFFF3F8FF.toInt()
+internal const val HUD_TEXT_DIM = 0xFF9BB0D4.toInt()
+internal const val HUD_HEX_FILL = 0xAA091430.toInt()
+internal const val HUD_HEX_ACTIVE = 0xCC0E2B57.toInt()
 
 /**
  * Circular Nexora monogram bubble matching the violet-and-cyan HUD design.

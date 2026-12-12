@@ -117,10 +117,10 @@ fun VisualTokenStatusCard(
 
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = Color(0xFF10121C),
+        color = Color(0xFF091430),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, Color(0xFF1E2D3F), RoundedCornerShape(22.dp))
+            .border(1.dp, Color(0xFF1A3A75), RoundedCornerShape(22.dp))
             .testTag("profile_visual_token_card")
     ) {
         Column(
@@ -202,10 +202,10 @@ fun VisualTokenStatusCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF09131F),
+                    color = Color(0xFF060E23),
                     modifier = Modifier
                         .weight(1f)
-                        .border(1.dp, Color(0xFF1A2B3D), RoundedCornerShape(12.dp))
+                        .border(1.dp, Color(0xFF173366), RoundedCornerShape(12.dp))
                 ) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Conexão", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -214,10 +214,10 @@ fun VisualTokenStatusCard(
                 }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF09131F),
+                    color = Color(0xFF060E23),
                     modifier = Modifier
                         .weight(0.75f)
-                        .border(1.dp, Color(0xFF1A2B3D), RoundedCornerShape(12.dp))
+                        .border(1.dp, Color(0xFF173366), RoundedCornerShape(12.dp))
                 ) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Atividade", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -243,10 +243,10 @@ fun VisualTokenStatusCard(
 private fun IntegrationChip(label: String, active: Boolean) {
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = if (active) NexoraEmerald.copy(alpha = 0.14f) else Color(0xFF111923),
+        color = if (active) NexoraEmerald.copy(alpha = 0.14f) else Color(0xFF08142E),
         modifier = Modifier.border(
             1.dp,
-            if (active) NexoraEmerald.copy(alpha = 0.45f) else Color(0xFF343650),
+            if (active) NexoraEmerald.copy(alpha = 0.45f) else Color(0xFF1C3C78),
             RoundedCornerShape(10.dp)
         )
     ) {
@@ -400,10 +400,10 @@ fun SavedProfilesManagerCard(
 
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = Color(0xFF10121C),
+        color = Color(0xFF091430),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, Color(0xFF1E2D3F), RoundedCornerShape(22.dp))
+            .border(1.dp, Color(0xFF1A3A75), RoundedCornerShape(22.dp))
             .testTag("profile_saved_profiles_card")
     ) {
         Column(
@@ -434,12 +434,12 @@ fun SavedProfilesManagerCard(
                         newProfileName = "Perfil ${savedProfiles.size + 1}"
                         showCreateDialog = true
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = CircleShape,
                     modifier = Modifier.testTag("create_profile_btn")
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Criar")
+                    Text("Criar", fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -455,13 +455,13 @@ fun SavedProfilesManagerCard(
                         val isActive = prof.id == activeProfileId
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = if (isActive) Color(0xFF11263B) else Color(0xFF090E14),
+                            color = if (isActive) Color(0xFF0E2959) else Color(0xFF060E23),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
                                 .border(
                                     1.dp,
-                                    if (isActive) MaterialTheme.colorScheme.primary else Color(0xFF1B2838),
+                                    if (isActive) MaterialTheme.colorScheme.primary else Color(0xFF173366),
                                     RoundedCornerShape(16.dp)
                                 )
                                 .clickable {

@@ -20,15 +20,15 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private const val MOD_BG = 0xF00A0A14.toInt()
-private const val MOD_CARD = 0xFF151827.toInt()
-private const val MOD_VIOLET = 0xFFB49AFF.toInt()
-private const val MOD_VIOLET_GLOW = 0xFFD0C3FF.toInt()
-private const val MOD_VIOLET_BORDER = 0xFF6D5CC4.toInt()
-private const val MOD_CYAN = 0xFF5EEAD4.toInt()
-private const val MOD_GREEN = 0xFF34D399.toInt()
-private const val MOD_TEXT = 0xFFF8FAFC.toInt()
-private const val MOD_MUTED = 0xFF94A3B8.toInt()
+private const val MOD_BG = 0xF0060A18.toInt()
+private const val MOD_CARD = 0xFF091430.toInt()
+private const val MOD_VIOLET = 0xFF24F3FF.toInt()
+private const val MOD_VIOLET_GLOW = 0xFF7DD3FC.toInt()
+private const val MOD_VIOLET_BORDER = 0xFF1E4B94.toInt()
+private const val MOD_CYAN = 0xFF38BDF8.toInt()
+private const val MOD_GREEN = 0xFF2CEAA3.toInt()
+private const val MOD_TEXT = 0xFFF3F8FF.toInt()
+private const val MOD_MUTED = 0xFF9BB0D4.toInt()
 
 /**
  * Floating draggable Macro Trigger button (Trigger 1 or 2).

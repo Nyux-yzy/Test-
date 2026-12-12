@@ -2,42 +2,43 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Nexora dark palette
-val NexoraObsidian = Color(0xFF090A12)
-val NexoraSurfaceDark = Color(0xFF10121C)
-val NexoraCardDark = Color(0xFF151827)
-val NexoraCardElevatedDark = Color(0xFF1E2234)
-val NexoraOutlineDark = Color(0xFF343650)
-val NexoraOutlineSubtleDark = Color(0xFF24263B)
+// Nexora Midnight Navy & Electric Cyan palette
+val NexoraObsidian = Color(0xFF050917)
+val NexoraSurfaceDark = Color(0xFF071024)
+val NexoraCardDark = Color(0xFF091430)
+val NexoraCardElevatedDark = Color(0xFF0E1D45)
+val NexoraOutlineDark = Color(0xFF25549E)
+val NexoraOutlineSubtleDark = Color(0xFF173366)
 
-val ElectricCyan = Color(0xFFB49AFF)
-val DeepCyanContainer = Color(0xFF2D224A)
-val LightCyanInk = Color(0xFFEBE4FF)
+val ElectricCyan = Color(0xFF24F3FF)
+val DeepCyanContainer = Color(0xFF0E2B57)
+val LightCyanInk = Color(0xFFD8FBFF)
 
-val HyperMint = Color(0xFF5EEAD4)
-val DeepMintContainer = Color(0xFF123A3A)
-val LightMintInk = Color(0xFFD6FFF6)
+val HyperMint = Color(0xFF38BDF8)
+val DeepMintContainer = Color(0xFF0D2D4E)
+val LightMintInk = Color(0xFFD5F3FF)
 
-val NexoraEmerald = Color(0xFF34D399)
+val NexoraEmerald = Color(0xFF2CEAA3)
 val ThermalAmber = Color(0xFFFBBF24)
 val PeakCoral = Color(0xFFFF4D6D)
 
-val NexoraHeroBlueTop = Color(0xFF241D42)
-val NexoraHeroBlueBottom = Color(0xFF0E1018)
+val NexoraHeroBlueTop = Color(0xFF0D2459)
+val NexoraHeroBlueMid = Color(0xFF08163A)
+val NexoraHeroBlueBottom = Color(0xFF060E25)
 
-val TextPrimaryDark = Color(0xFFF4F2FF)
-val TextSecondaryDark = Color(0xFFA7A4BC)
+val TextPrimaryDark = Color(0xFFF3F8FF)
+val TextSecondaryDark = Color(0xFF9BB0D4)
 
 // Light Mode Companion Palette
-val NexoraFrost = Color(0xFFF7F6FC)
+val NexoraFrost = Color(0xFFF3F7FD)
 val NexoraSurfaceLight = Color(0xFFFFFFFF)
-val NexoraCardLight = Color(0xFFECEAF5)
-val NexoraOutlineLight = Color(0xFFCFCADF)
+val NexoraCardLight = Color(0xFFE7EFFA)
+val NexoraOutlineLight = Color(0xFFC0D1E9)
 
-val CyanLightPrimary = Color(0xFF7358D8)
-val CyanLightContainer = Color(0xFFECE7FF)
-val MintLightSecondary = Color(0xFF138C80)
-val MintLightContainer = Color(0xFFD8F4EF)
+val CyanLightPrimary = Color(0xFF007FA3)
+val CyanLightContainer = Color(0xFFD9F6FF)
+val MintLightSecondary = Color(0xFF1565C0)
+val MintLightContainer = Color(0xFFDCEBFF)
 
-val TextPrimaryLight = Color(0xFF181525)
-val TextSecondaryLight = Color(0xFF5E5A70)
+val TextPrimaryLight = Color(0xFF0B1528)
+val TextSecondaryLight = Color(0xFF4A5D7A)

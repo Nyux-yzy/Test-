@@ -759,7 +759,7 @@ class NexoraFloatingService : Service() {
         bottomToastPillView?.visibility = View.GONE
     }
 
-    private fun showBottomToastPill(message: String, dotColor: Int = 0xFFB49AFF.toInt()) {
+    private fun showBottomToastPill(message: String, dotColor: Int = 0xFF24F3FF.toInt()) {
         val pill = bottomToastPillView ?: return
         pill.showMessage(message, dotColor)
         pill.visibility = View.VISIBLE

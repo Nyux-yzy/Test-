@@ -127,7 +127,7 @@ fun GameSpaceIntroScreen(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 18.dp, end = 20.dp)
-                .border(1.dp, Color(0x66B49AFF), RoundedCornerShape(18.dp))
+                .border(1.dp, Color(0x6624F3FF), RoundedCornerShape(18.dp))
                 .testTag("intro_skip_button")
         ) {
             Text(

@@ -262,7 +262,7 @@ fun TexturaLeveScreen(
         }
     }
 
-    val cyanAccent = Color(0xFFB49AFF)
+    val cyanAccent = MaterialTheme.colorScheme.primary
 
     Box(
         modifier = modifier
@@ -621,7 +621,7 @@ private fun TextureComparisonPreviewCard(
                 Text(
                     text = "DEPOIS",
                     style = NexoraMonoStyles.metricSmall,
-                    color = Color(0xFFB49AFF),
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
@@ -798,7 +798,7 @@ private fun ModoLeveComparisonPreviewCard(
                 Text(
                     text = "DEPOIS",
                     style = NexoraMonoStyles.metricSmall,
-                    color = Color(0xFFB49AFF),
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
@@ -896,11 +896,11 @@ private fun TargetGameActivationBar(
     onSelectGame: (GameProfile) -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF0E131A),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFF091430),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, Color(0xFF1F2A37), RoundedCornerShape(16.dp))
+            .border(1.dp, Color(0xFF1A3A75), RoundedCornerShape(18.dp))
     ) {
         Row(
             modifier = Modifier
@@ -937,7 +937,7 @@ private fun TargetGameActivationBar(
                 Text(
                     text = "Trocar",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFFB49AFF),
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable {
@@ -975,11 +975,11 @@ private fun TexturaControlsPanel(
     )
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF0E131A),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFF091430),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, Color(0xFF1F2A37), RoundedCornerShape(16.dp))
+            .border(1.dp, Color(0xFF1A3A75), RoundedCornerShape(18.dp))
     ) {
         Row(
             modifier = Modifier
@@ -995,7 +995,7 @@ private fun TexturaControlsPanel(
                     modifier = Modifier
                         .weight(1f)
                         .height(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(13.dp))
                         .background(if (selected) cyanAccent else Color.Transparent)
                         .clickable { onChangeConfig(config.applyQuickPreset(preset)) }
                         .testTag("textura_preset_${preset.name}")
@@ -1004,7 +1004,7 @@ private fun TexturaControlsPanel(
                         text = preset.label,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) Color(0xFF17142A) else Color.White,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1237,11 +1237,11 @@ private fun ModoLeveControlsPanel(
     Spacer(Modifier.height(8.dp))
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF0E131A),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFF091430),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, Color(0xFF1F2A37), RoundedCornerShape(16.dp))
+            .border(1.dp, Color(0xFF1A3A75), RoundedCornerShape(18.dp))
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -1319,12 +1319,12 @@ private fun ToggleFeatureBox(
     testTag: String,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
     Surface(
         shape = shape,
-        color = Color(0xFF0E131A),
+        color = Color(0xFF091430),
         modifier = modifier
-            .border(1.dp, Color(0xFF1F2A37), shape)
+            .border(1.dp, Color(0xFF1A3A75), shape)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),

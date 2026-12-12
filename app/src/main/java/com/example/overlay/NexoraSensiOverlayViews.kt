@@ -22,15 +22,15 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private const val SENSI_BG_TOP = 0xF20A0A14.toInt()
-private const val SENSI_BG_BOTTOM = 0xF70A0A14.toInt()
-private const val SENSI_VIOLET = 0xFFB49AFF.toInt()
-private const val SENSI_VIOLET_BORDER = 0xFF6D5CC4.toInt()
-private const val SENSI_WHITE = 0xFFF8FAFC.toInt()
-private const val SENSI_MUTED = 0xFF94A3B8.toInt()
+private const val SENSI_BG_TOP = 0xF2060A18.toInt()
+private const val SENSI_BG_BOTTOM = 0xF7071024.toInt()
+private const val SENSI_VIOLET = 0xFF24F3FF.toInt()
+private const val SENSI_VIOLET_BORDER = 0xFF1E4B94.toInt()
+private const val SENSI_WHITE = 0xFFF3F8FF.toInt()
+private const val SENSI_MUTED = 0xFF9BB0D4.toInt()
 
 /**
- * Chamfered dark-navy card with top center notch flare and glowing violet border
+ * Chamfered dark-navy card with top center notch flare and glowing cyan border
  * matching the "SENSIBILIDADE" floating overlay design.
  */
 class NexoraSensiCardFrameLayout(context: Context) : FrameLayout(context) {
@@ -40,7 +40,7 @@ class NexoraSensiCardFrameLayout(context: Context) : FrameLayout(context) {
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 4.2f * density
-        color = 0x33B49AFF
+        color = 0x3324F3FF
     }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -292,7 +292,7 @@ class NexoraSensiZonePreviewView(
         style = Paint.Style.FILL
     }
     private val zoneVioletFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0x44B49AFF
+        color = 0x4424F3FF
         style = Paint.Style.FILL
     }
     private val zoneStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -458,7 +458,7 @@ class NexoraSensiCurveMiniView(
         style = Paint.Style.STROKE
     }
     private val fillPaintX = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0x26B49AFF
+        color = 0x2624F3FF
         style = Paint.Style.FILL
     }
     private val strokePaintX = Paint(Paint.ANTI_ALIAS_FLAG).apply {

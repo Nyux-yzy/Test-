@@ -38,21 +38,21 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private const val RES_PANEL_BG_TOP = 0xEE0B0A14.toInt()
-private const val RES_PANEL_BG_BOTTOM = 0xF50A0A14.toInt()
-private const val RES_PANEL_BORDER = 0xFFB49AFF.toInt()
-private const val RES_BOX_BG = 0xAA0A101B.toInt()
-private const val RES_BOX_ACTIVE_BG = 0xCC3B1328.toInt()
-private const val RES_BOX_BORDER = 0xFF51456B.toInt()
-private const val RES_BOX_ACTIVE_BORDER = 0xFFB49AFF.toInt()
-private const val RES_CYAN = 0xFFB49AFF.toInt()
-private const val RES_CYAN_SOLID = 0xFFB49AFF.toInt()
-private const val RES_GREEN = 0xFF34D399.toInt()
+private const val RES_PANEL_BG_TOP = 0xEE060A18.toInt()
+private const val RES_PANEL_BG_BOTTOM = 0xF5071024.toInt()
+private const val RES_PANEL_BORDER = 0xFF24F3FF.toInt()
+private const val RES_BOX_BG = 0xAA091430.toInt()
+private const val RES_BOX_ACTIVE_BG = 0xCC0E2B57.toInt()
+private const val RES_BOX_BORDER = 0xFF1E4B94.toInt()
+private const val RES_BOX_ACTIVE_BORDER = 0xFF24F3FF.toInt()
+private const val RES_CYAN = 0xFF24F3FF.toInt()
+private const val RES_CYAN_SOLID = 0xFF24F3FF.toInt()
+private const val RES_GREEN = 0xFF2CEAA3.toInt()
 private const val RES_AMBER = 0xFFFBBF24.toInt()
 private const val RES_WARN_CORAL = 0xFFE89A84.toInt()
 private const val RES_CLOSE_CORAL = 0xFFFF4D6D.toInt()
-private const val RES_TEXT = 0xFFF8FAFC.toInt()
-private const val RES_MUTED = 0xFF94A3B8.toInt()
+private const val RES_TEXT = 0xFFF3F8FF.toInt()
+private const val RES_MUTED = 0xFF9BB0D4.toInt()
 private const val RES_DIM = 0xFF64748B.toInt()
 
 private data class DevicePresetOption(
@@ -454,7 +454,7 @@ private class PhoneRatioGlyphView(context: Context) : View(context) {
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = 0x22B49AFF
+        color = 0x2224F3FF
     }
 
     override fun onDraw(canvas: Canvas) {

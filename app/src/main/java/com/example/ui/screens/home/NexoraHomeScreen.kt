@@ -1,5 +1,6 @@
 package com.example.ui.screens.home
 
+import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,15 +22,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -63,14 +64,15 @@ import com.example.overlay.FloatingOverlayBus
 import com.example.overlay.NexoraFloatingService
 import com.example.shizuku.ShizukuBridge
 import com.example.ui.components.GameAppIcon
-import com.example.ui.components.WhiteCircleArrowButton
+import com.example.ui.components.NexoraActionRowCard
 import com.example.ui.components.NexoraHeroBlueSurface
+import com.example.ui.components.NexoraMetricTile
 import com.example.ui.components.NexoraOrbEmblem
+import com.example.ui.components.NexoraTopBar
 import com.example.ui.screens.space.AddAppSheet
 import com.example.ui.screens.space.GameSpaceViewModel
-import com.example.ui.theme.NexoraEmerald
 import com.example.ui.theme.NexoraMonoStyles
-import android.provider.Settings
+import kotlin.math.roundToInt
 
 @Composable
 fun NexoraHomeScreen(
@@ -79,6 +81,7 @@ fun NexoraHomeScreen(
     onOpenProfile: () -> Unit,
     onOpenGameLab: () -> Unit = {},
     onOpenSensitivityEngine: () -> Unit = onOpenGameLab,
+    onOpenSystemSettings: () -> Unit = onOpenProfile,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -115,8 +118,8 @@ fun NexoraHomeScreen(
         state.pinnedGames.filter { it.packageName != lastPlayedGame?.packageName }
     }
 
-    val clampedX = Math.max(0.5f, Math.min(5.0f, overlayState.sensiX))
-    val clampedY = Math.max(0.5f, Math.min(5.0f, overlayState.sensiY))
+    val clampedX = overlayState.sensiX.coerceIn(0.5f, 5.0f)
+    val clampedY = overlayState.sensiY.coerceIn(0.5f, 5.0f)
 
     Box(
         modifier = modifier
@@ -125,48 +128,20 @@ fun NexoraHomeScreen(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Nexora command header
-            item(key = "home_header") {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "NEXORA  /  GAME CONTROL",
-                            style = NexoraMonoStyles.metricSmall,
-                            color = MaterialTheme.colorScheme.secondary,
-                            letterSpacing = 1.8.sp
-                        )
-                        Text(
-                            text = "Painel de jogo",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                    Surface(
-                        onClick = onOpenProfile,
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-                            .testTag("home_profile_shortcut")
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            Icon(
-                                imageVector = Icons.Outlined.Person,
-                                contentDescription = "Abrir Perfil",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
+            item(key = "home_topbar") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NexoraTopBar(onSettingsClick = onOpenSystemSettings)
+                    Text(
+                        text = "Painel de jogo",
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
                 }
             }
 
@@ -174,167 +149,132 @@ fun NexoraHomeScreen(
                 NexoraHeroBlueSurface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(26.dp))
+                        .clip(RoundedCornerShape(24.dp))
                         .clickable { onEnterGameSpace() }
                         .testTag("enter_game_space_card"),
-                    cornerRadius = 26.dp
+                    cornerRadius = 24.dp
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        NexoraOrbEmblem(size = 64.dp)
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Text(
-                                text = "SESSÃO NEXORA",
-                                style = NexoraMonoStyles.metricSmall,
-                                color = MaterialTheme.colorScheme.secondary,
-                                letterSpacing = 1.5.sp
-                            )
-                            Text(
-                                text = "Game Space",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Text(
-                                text = if (shizukuStatus.isReady) "Sistema conectado • pronto para jogar"
-                                else "Biblioteca, desempenho e controles em um só lugar",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFC9C5D8)
-                            )
-                        }
-                        WhiteCircleArrowButton(
-                            onClick = onEnterGameSpace,
-                            contentDescription = "Entrar no Game Space",
-                            testTag = "enter_game_space_button"
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            item(key = "touch_lab_shortcut") {
-                Surface(
-                    onClick = onOpenGameLab,
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
-                        .testTag("home_touch_lab_shortcut")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 20.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.TouchApp,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "TOUCH LAB",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Teste Drag & Stable na área de calibração",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = "Abrir Touch Lab",
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-
-            item(key = "sensi_status_strip") {
-                Surface(
-                    onClick = onOpenSensitivityEngine,
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(
-                            1.dp,
-                            if (overlayState.sensiEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                            else MaterialTheme.colorScheme.outlineVariant,
-                            RoundedCornerShape(16.dp)
-                        )
-                        .testTag("home_sensi_graphics_engine_card")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "SENSI NO FLUTUANTE",
-                                style = NexoraMonoStyles.metricSmall,
-                                color = MaterialTheme.colorScheme.secondary,
-                                letterSpacing = 1.0.sp
+                                text = "Status do Game Space",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFFBACDF0)
                             )
                             Text(
-                                text = "${overlayState.sensiCurveMode.label} • Ajuste apenas no floating",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = if (shizukuStatus.isReady) "Pronto para jogar" else "Equilibrado",
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontSize = 26.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            Spacer(Modifier.height(4.dp))
+                            Button(
+                                onClick = onEnterGameSpace,
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                contentPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .height(44.dp)
+                                    .testTag("enter_game_space_button")
+                            ) {
+                                Text(
+                                    text = "Entrar agora",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp
+                                )
+                            }
                         }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = if (overlayState.sensiEnabled) {
-                                    String.format("%.2fx • %.2fx", clampedX, clampedY)
-                                } else {
-                                    "STANDBY"
-                                },
-                                style = NexoraMonoStyles.metricSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (overlayState.sensiEnabled) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                contentDescription = "Ver Monitor de Sensibilidade",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+
+                        NexoraOrbEmblem(size = 96.dp)
                     }
                 }
             }
 
-            // "Biblioteca de jogos" Header + "Adicionar +"
-            item(key = "library_header") {
+            item(key = "live_metrics_row") {
+                val telemetry = state.telemetry
                 Row(
                     modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    NexoraMetricTile(
+                        icon = Icons.Outlined.Memory,
+                        label = "Memória",
+                        value = "${telemetry.ramUsagePercent}%",
+                        modifier = Modifier.weight(1f)
+                    )
+                    NexoraMetricTile(
+                        icon = Icons.Outlined.BatteryChargingFull,
+                        label = "Bateria",
+                        value = "${telemetry.batteryLevel}%",
+                        modifier = Modifier.weight(1f)
+                    )
+                    NexoraMetricTile(
+                        icon = Icons.Outlined.Storage,
+                        label = "Espaço livre",
+                        value = "${telemetry.storageFreeGb.roundToInt()} GB",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            item(key = "tools_header") {
+                Text(
+                    text = "Ferramentas",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 23.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+
+            item(key = "touch_lab_shortcut") {
+                NexoraActionRowCard(
+                    icon = Icons.Outlined.TouchApp,
+                    title = "Touch Lab",
+                    subtitle = "Teste Drag & Stable na calibração",
+                    onClick = onOpenGameLab,
+                    testTag = "home_touch_lab_shortcut"
+                )
+            }
+
+            item(key = "sensi_status_strip") {
+                val sensiValue = if (overlayState.sensiEnabled) {
+                    String.format("%.2fx • %.2fx", clampedX, clampedY)
+                } else {
+                    "STANDBY"
+                }
+                NexoraActionRowCard(
+                    icon = Icons.Outlined.Tune,
+                    title = "Sensi no Flutuante",
+                    subtitle = "${overlayState.sensiCurveMode.label} • $sensiValue",
+                    onClick = onOpenSensitivityEngine,
+                    testTag = "home_sensi_graphics_engine_card"
+                )
+            }
+
+            item(key = "library_header") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -344,12 +284,14 @@ fun NexoraHomeScreen(
                     ) {
                         Text(
                             text = "Biblioteca de jogos",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "${state.pinnedGames.size} / 10",
+                            text = "${state.pinnedGames.size}/10",
                             style = NexoraMonoStyles.metricSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -357,10 +299,10 @@ fun NexoraHomeScreen(
 
                     Surface(
                         onClick = viewModel::openAddAppSheet,
-                        shape = RoundedCornerShape(18.dp),
-                        color = Color(0xFF151827),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier
-                            .border(1.dp, Color(0xFF343650), RoundedCornerShape(18.dp))
+                            .border(1.dp, Color(0xFF1E4380), CircleShape)
                             .testTag("add_game_button")
                     ) {
                         Row(
@@ -384,7 +326,6 @@ fun NexoraHomeScreen(
                 }
             }
 
-            // "JOGADO POR ÚLTIMO" Featured Card matching Screenshot 3
             if (lastPlayedGame != null) {
                 item(key = "last_played_${lastPlayedGame.packageName}") {
                     LastPlayedHeroCard(
@@ -425,24 +366,23 @@ fun NexoraHomeScreen(
                             )
                             Button(
                                 onClick = viewModel::openAddAppSheet,
-                                shape = RoundedCornerShape(16.dp)
+                                shape = CircleShape
                             ) {
-                                Text("Adicionar Jogo")
+                                Text("Adicionar Jogo", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
                 }
             }
 
-            // "OUTROS" Section matching Screenshot 3
             if (otherGames.isNotEmpty()) {
                 item(key = "others_label") {
                     Text(
-                        text = "OUTROS",
+                        text = "OUTROS JOGOS",
                         style = NexoraMonoStyles.metricSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        letterSpacing = 2.sp,
-                        modifier = Modifier.padding(top = 4.dp)
+                        letterSpacing = 1.8.sp,
+                        modifier = Modifier.padding(top = 2.dp)
                     )
                 }
 
@@ -486,8 +426,8 @@ private fun LastPlayedHeroCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color(0xFF0C1219))
-            .border(1.dp, Color(0xFF213142), shape)
+            .background(Color(0xFF07112A))
+            .border(1.dp, Color(0xFF1E4380), shape)
             .clickable { onEdit() }
             .testTag("last_played_card_${profile.packageName}")
     ) {
@@ -497,7 +437,7 @@ private fun LastPlayedHeroCard(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .matchParentSize()
-                .alpha(0.24f)
+                .alpha(0.18f)
         )
         Box(
             modifier = Modifier
@@ -505,8 +445,8 @@ private fun LastPlayedHeroCard(
                 .background(
                     Brush.horizontalGradient(
                         colors = listOf(
-                            Color(0xEE080C11),
-                            Color(0xB80B131D)
+                            Color(0xF0071129),
+                            Color(0xCC0A193E)
                         )
                     )
                 )
@@ -527,7 +467,7 @@ private fun LastPlayedHeroCard(
                     text = "JOGADO POR ÚLTIMO",
                     style = NexoraMonoStyles.metricSmall,
                     color = MaterialTheme.colorScheme.primary,
-                    letterSpacing = 1.6.sp
+                    letterSpacing = 1.5.sp
                 )
                 Text(
                     text = profile.appName,
@@ -545,12 +485,12 @@ private fun LastPlayedHeroCard(
                 Spacer(modifier = Modifier.height(6.dp))
                 Button(
                     onClick = onPlay,
-                    shape = RoundedCornerShape(22.dp),
+                    shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp),
                     modifier = Modifier
                         .height(44.dp)
                         .testTag("launch_game_${profile.packageName}")
@@ -569,7 +509,7 @@ private fun LastPlayedHeroCard(
                 modifier = Modifier
                     .size(86.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .border(1.dp, Color(0xFF2D435B), RoundedCornerShape(20.dp))
+                    .border(1.dp, Color(0xFF2858A3), RoundedCornerShape(20.dp))
             ) {
                 GameAppIcon(
                     packageName = profile.packageName,
@@ -590,11 +530,11 @@ private fun OtherLibraryGameRow(
     val shape = RoundedCornerShape(20.dp)
     Surface(
         shape = shape,
-        color = Color(0xFF10121C),
+        color = Color(0xFF091430),
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .border(1.dp, Color(0xFF1A2533), shape)
+            .border(1.dp, Color(0xFF1A3A75), shape)
             .clickable { onClick() }
             .testTag("other_game_row_${profile.packageName}")
     ) {
@@ -629,8 +569,8 @@ private fun OtherLibraryGameRow(
             Surface(
                 onClick = onLaunch,
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                modifier = Modifier.size(40.dp)
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -645,7 +585,7 @@ private fun OtherLibraryGameRow(
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = "Configurar ${profile.appName}",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = Color(0xFFB3C7EC)
             )
         }
     }

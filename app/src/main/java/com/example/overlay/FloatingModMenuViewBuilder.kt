@@ -27,18 +27,18 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-private const val COL_BG = 0xEE0B0A14.toInt()
-private const val COL_CARD = 0xFF151827.toInt()
-private const val COL_CARD_ACTIVE = 0xFF2A2345.toInt()
-private const val COL_VIOLET = 0xFFB49AFF.toInt()
-private const val COL_VIOLET_GLOW = 0xFFD0C3FF.toInt()
-private const val COL_CYAN = 0xFF5EEAD4.toInt()
-private const val COL_MINT = 0xFF34D399.toInt()
+private const val COL_BG = 0xEE060A18.toInt()
+private const val COL_CARD = 0xFF091430.toInt()
+private const val COL_CARD_ACTIVE = 0xFF0E2B57.toInt()
+private const val COL_VIOLET = 0xFF24F3FF.toInt()
+private const val COL_VIOLET_GLOW = 0xFF7DD3FC.toInt()
+private const val COL_CYAN = 0xFF38BDF8.toInt()
+private const val COL_MINT = 0xFF2CEAA3.toInt()
 private const val COL_AMBER = 0xFFFBBF24.toInt()
 private const val COL_CORAL = 0xFFFF4D6D.toInt()
-private const val COL_TEXT = 0xFFF8FAFC.toInt()
-private const val COL_TEXT_DIM = 0xFF94A3B8.toInt()
-private const val COL_BORDER = 0xFF51456B.toInt()
+private const val COL_TEXT = 0xFFF3F8FF.toInt()
+private const val COL_TEXT_DIM = 0xFF9BB0D4.toInt()
+private const val COL_BORDER = 0xFF1E4B94.toInt()
 
 enum class BubbleDockEdge {
     LEFT,

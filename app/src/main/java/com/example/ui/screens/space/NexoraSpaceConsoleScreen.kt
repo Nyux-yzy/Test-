@@ -105,12 +105,13 @@ private enum class ConsoleRailTab(val icon: ImageVector, val label: String) {
     BATTERY(Icons.Rounded.BatteryChargingFull, "Bateria"),
 }
 
-private val CONSOLE_CYAN = Color(0xFF5EEAD4)
-private val CONSOLE_BG = Color(0xFF080711)
-private val CONSOLE_PANEL = Color(0xFF11101C)
-private val CONSOLE_BORDER = Color(0xFF302A43)
-private val CONSOLE_GREEN = Color(0xFF22C55E)
-private val CONSOLE_AMBER = Color(0xFFF59E0B)
+private val CONSOLE_CYAN = Color(0xFF24F3FF)
+private val CONSOLE_SKY = Color(0xFF38BDF8)
+private val CONSOLE_BG = Color(0xFF050917)
+private val CONSOLE_PANEL = Color(0xFF091430)
+private val CONSOLE_BORDER = Color(0xFF1A3A75)
+private val CONSOLE_GREEN = Color(0xFF2CEAA3)
+private val CONSOLE_AMBER = Color(0xFFFBBF24)
 
 @Composable
 fun NexoraSpaceConsoleScreen(
@@ -194,7 +195,7 @@ fun NexoraSpaceConsoleScreen(
                 modifier = Modifier
                     .width(if (isCompactPortrait) 58.dp else 164.dp)
                     .fillMaxHeight()
-                    .background(Color(0xFF0D0B17))
+                    .background(Color(0xFF071024))
                     .padding(vertical = 12.dp)
             ) {
                 NexoraOrbEmblem(size = if (isCompactPortrait) 40.dp else 46.dp)
@@ -210,7 +211,7 @@ fun NexoraSpaceConsoleScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (selected) Color(0xFF241C3A) else Color.Transparent)
+                                .background(if (selected) Color(0xFF0E2B57) else Color.Transparent)
                                 .clickable { activeTab = tab }
                                 .testTag("console_rail_${tab.name}")
                                 .padding(horizontal = if (isCompactPortrait) 0.dp else 10.dp, vertical = 8.dp)
@@ -226,7 +227,7 @@ fun NexoraSpaceConsoleScreen(
                             Icon(
                                 imageVector = tab.icon,
                                 contentDescription = tab.label,
-                                tint = if (selected) CONSOLE_CYAN else Color(0xFF7C7891),
+                                tint = if (selected) CONSOLE_CYAN else Color(0xFF8AA4CF),
                                 modifier = Modifier.size(22.dp)
                             )
                             if (!isCompactPortrait) {
@@ -235,7 +236,7 @@ fun NexoraSpaceConsoleScreen(
                                     text = tab.label,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) Color.White else Color(0xFF9C97AF)
+                                    color = if (selected) Color.White else Color(0xFF9FB4D8)
                                 )
                             }
                         }
@@ -245,7 +246,7 @@ fun NexoraSpaceConsoleScreen(
                 Surface(
                     onClick = onExitConsole,
                     shape = CircleShape,
-                    color = Color(0xFF151827),
+                    color = Color(0xFF091430),
                     modifier = Modifier
                         .size(if (isCompactPortrait) 38.dp else 44.dp)
                         .border(1.dp, CONSOLE_BORDER, CircleShape)
@@ -585,7 +586,7 @@ private fun DesempenhoConsoleTab(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 PerfMetricBox("CPU", "${telemetry.cpuLoadPercent}%", "—", CONSOLE_CYAN, Modifier.weight(1f))
-                PerfMetricBox("GPU", "${telemetry.gpuLoadPercent}%", "—", Color(0xFFD0C3FF), Modifier.weight(1f))
+                PerfMetricBox("GPU", "${telemetry.gpuLoadPercent}%", "—", CONSOLE_SKY, Modifier.weight(1f))
                 PerfMetricBox("RAM", "${telemetry.ramUsagePercent}%", String.format("%.1fG livres", telemetry.ramAvailableMb / 1024f), CONSOLE_GREEN, Modifier.weight(1f))
                 PerfMetricBox("FPS", "${telemetry.displayRefreshRateHz}", "Tela ${telemetry.displayRefreshRateHz} Hz", CONSOLE_AMBER, Modifier.weight(1f))
             }
@@ -611,7 +612,7 @@ private fun DesempenhoConsoleTab(
                         Text("HISTÓRICO EM TEMPO REAL", style = NexoraMonoStyles.metricSmall, color = Color(0xFF7D8FA3))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("● CPU", style = NexoraMonoStyles.metricSmall, color = CONSOLE_CYAN)
-                            Text("● GPU", style = NexoraMonoStyles.metricSmall, color = Color(0xFFD0C3FF))
+                            Text("● GPU", style = NexoraMonoStyles.metricSmall, color = CONSOLE_SKY)
                             Text("● RAM", style = NexoraMonoStyles.metricSmall, color = CONSOLE_GREEN)
                         }
                     }
@@ -813,7 +814,7 @@ private fun RollingMultiSeriesChart(
         }
 
         drawSeries(cpuHistory, CONSOLE_CYAN)
-        drawSeries(gpuHistory, Color(0xFFD0C3FF))
+        drawSeries(gpuHistory, CONSOLE_SKY)
         drawSeries(ramHistory, CONSOLE_GREEN)
     }
 }

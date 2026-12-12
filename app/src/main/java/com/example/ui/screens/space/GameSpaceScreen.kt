@@ -392,10 +392,6 @@ private fun GameProfileCard(
                     text = "${profile.targetFps} FPS",
                     accent = MaterialTheme.colorScheme.primary
                 )
-                ProfileTagBadge(
-                    text = "${profile.resolutionScale}% Render",
-                    accent = MaterialTheme.colorScheme.secondary
-                )
             }
 
             Row(

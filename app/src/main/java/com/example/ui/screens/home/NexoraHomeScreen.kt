@@ -497,7 +497,7 @@ private fun LastPlayedHeroCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${profile.targetFps} FPS • ${profile.modeEnum.label} • ${profile.resolutionScale}%",
+                    text = "${profile.targetFps} FPS • ${profile.modeEnum.label}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -579,7 +579,7 @@ private fun OtherLibraryGameRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${profile.modeEnum.label} • ${profile.targetFps} FPS • ${profile.resolutionScale}%",
+                    text = "${profile.modeEnum.label} • ${profile.targetFps} FPS",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

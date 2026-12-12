@@ -585,7 +585,8 @@ class FloatingModMenuViewBuilder(
         addRow(
             settingsTile("▣", "Economia de bateria", Settings.ACTION_BATTERY_SAVER_SETTINGS),
             settingsTile("▤", "Apps instalados", Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS),
-            settingsTile("▥", "Uso de dados", Settings.ACTION_DATA_USAGE_SETTINGS)
+            settingsTile("▥", "Uso de dados", Settings.ACTION_DATA_USAGE_SETTINGS),
+            tile(NexoraHexIcon.MONITOR, "Monitor") { toggleDrawer(HudDrawerSection.MONITOR) }
         )
         row.addView(grid, LinearLayout.LayoutParams(0, -2, 4f))
         parent.addView(row, LinearLayout.LayoutParams(-1, -2))
@@ -594,8 +595,10 @@ class FloatingModMenuViewBuilder(
     private fun settingsTile(icon: String, label: String, action: String): View =
         TextView(context).apply {
             text = "$icon  $label"
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
             gravity = Gravity.CENTER
-            minimumHeight = dp(38)
+            minimumHeight = dp(42)
             setPadding(dp(3), dp(3), dp(3), dp(3))
             setTextColor(COL_TEXT)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)

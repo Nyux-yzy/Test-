@@ -748,7 +748,7 @@ fun SystemScreen(
             title = { Text("Política de Privacidade") },
             text = {
                 Text(
-                    "• Processamento local: perfis, mapeamentos de toque, e preferências de sensibilidade são armazenados localmente no seu aparelho.\n" +
+                    "• Processamento local: perfis, mapeamentos de toque e preferências de sensibilidade são armazenados localmente no seu aparelho.\n" +
                         "• Sem coleta externa de credenciais: o Token Visual exibido no perfil é apenas um identificador de sessão local e não expõe dados sensíveis.\n" +
                         "• Permissões sob demanda: Sobreposição, Acesso de Uso, Shizuku-Next e Notificações são solicitadas somente quando você ativa a função correspondente."
                 )

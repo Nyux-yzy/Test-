@@ -1197,7 +1197,7 @@ private fun ConsoleGameShowcaseCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${profile.targetFps} FPS • ${profile.resolutionScale}% Render",
+                    text = "${profile.targetFps} FPS",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF8C9BB0)
                 )

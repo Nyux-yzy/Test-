@@ -202,7 +202,7 @@ fun SetupPermissionsScreen(
                         }
 
                         Text(
-                            text = "Ative as permissões abaixo antes de entrar para liberar o Mod Menu pelo Game Space, e a Sensi 5.00x nos jogos.",
+                            text = "Ative as permissões abaixo antes de entrar para liberar o Mod Menu pelo Game Space e a Sensi 5.00x nos jogos.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

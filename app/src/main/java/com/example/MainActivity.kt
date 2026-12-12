@@ -143,7 +143,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            // Crash-safety recovery: if the service was killed mid-game, restore native motors, sensitivity & resolution
+            // Crash-safety recovery: restore sensitivity and resolution after an interrupted game session.
             if (!FloatingOverlayBus.state.value.isServiceRunning) {
                 ShizukuBridge.bindIfAuthorized()
                 repeat(12) {
@@ -151,7 +151,6 @@ class MainActivity : ComponentActivity() {
                     kotlinx.coroutines.delay(150L)
                 }
                 if (ShizukuBridge.status.value.isReady) {
-                    ShizukuBridge.stopNativeTouchMotor()
                     ShizukuBridge.resetSensitivity()
                     if (snap.isResolutionOverridden) {
                         ShizukuBridge.resetResolutionAndDensity()

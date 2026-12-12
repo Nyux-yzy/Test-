@@ -26,7 +26,7 @@ enum class TouchMode(val label: String) {
     GHOST_TOUCH("Toque Fantasma"),
     DRAG_STABLE("Drag & Stable"),
     SENSITIVITY_CURVE("Curva de sensibilidade"),
-    COMMANDS("Códigos")
+    COMMANDS("Ajustes")
 }
 
 enum class StressLevel(val label: String, val particleCount: Int) {

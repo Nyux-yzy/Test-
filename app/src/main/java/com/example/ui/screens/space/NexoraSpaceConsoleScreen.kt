@@ -87,7 +87,6 @@ import com.example.data.model.BackgroundAppMemoryItem
 import com.example.data.model.DeviceTelemetry
 import com.example.data.model.GameProfile
 import com.example.overlay.NexoraFloatingService
-import com.example.shizuku.SessionTouchProfile
 import com.example.shizuku.ShizukuBridge
 import com.example.ui.components.GameAppIcon
 import com.example.ui.components.NexoraOrbEmblem
@@ -104,10 +103,8 @@ import kotlin.math.roundToInt
 private enum class ConsoleRailTab(val icon: ImageVector, val label: String) {
     GAMES(Icons.Rounded.SportsEsports, "Jogos"),
     TOUCH(Icons.Rounded.Tune, "Toque"),
-    MIRA(Icons.Rounded.CheckCircle, "Mira Clean"),
     PERFORMANCE(Icons.Rounded.Speed, "Desempenho"),
     BATTERY(Icons.Rounded.BatteryChargingFull, "Bateria"),
-    SCRIPTS(Icons.Rounded.GridView, "Scripts"),
 }
 
 private val CONSOLE_CYAN = Color(0xFF24F3FF)
@@ -311,25 +308,12 @@ fun NexoraSpaceConsoleScreen(
                         )
                     }
 
-                    ConsoleRailTab.TOUCH, ConsoleRailTab.MIRA, ConsoleRailTab.SCRIPTS -> {
+                    ConsoleRailTab.TOUCH -> {
                         Column(
                             modifier = Modifier.weight(1f).fillMaxWidth()
                                 .verticalScroll(rememberScrollState()).padding(bottom = 16.dp)
                         ) {
-                            when (activeTab) {
-                                ConsoleRailTab.TOUCH -> TouchCommandLibrary(
-                                    groups = listOf("Touch"),
-                                    profiles = listOf(SessionTouchProfile.OFF, SessionTouchProfile.TOUCH)
-                                )
-                                ConsoleRailTab.MIRA -> TouchCommandLibrary(
-                                    groups = listOf("Mira Clean"),
-                                    profiles = listOf(SessionTouchProfile.OFF, SessionTouchProfile.MIRA_CLEAN)
-                                )
-                                else -> TouchCommandLibrary(
-                                    groups = listOf("AIM_SUPER", "TouchIosLite"),
-                                    profiles = emptyList()
-                                )
-                            }
+                            TouchCommandLibrary()
                         }
                     }
 
@@ -396,7 +380,7 @@ private fun ConsoleHeaderBar(
                 ConsoleRailTab.GAMES -> "Escolher jogo"
                 ConsoleRailTab.PERFORMANCE -> "Desempenho"
                 ConsoleRailTab.BATTERY -> "Bateria"
-                ConsoleRailTab.TOUCH, ConsoleRailTab.MIRA, ConsoleRailTab.SCRIPTS -> activeTab.label
+                ConsoleRailTab.TOUCH -> activeTab.label
             },
             style = if (isCompact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
@@ -461,7 +445,7 @@ private fun ConsoleHeaderBar(
                         )
                     }
                 }
-                ConsoleRailTab.TOUCH, ConsoleRailTab.MIRA, ConsoleRailTab.SCRIPTS -> Unit
+                ConsoleRailTab.TOUCH -> Unit
             }
 
             if (!isCompact && shizukuReady) {

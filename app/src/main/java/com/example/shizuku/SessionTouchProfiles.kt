@@ -8,32 +8,26 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-internal enum class SessionTouchProfile(val label: String, val settings: Map<String, String>) {
-    OFF("Desligado", emptyMap()),
-    MIRA_CLEAN("Mira Clean", mapOf("long_press_timeout" to "150", "window_animation_scale" to "0.0")),
-    TOUCH("Touch", mapOf(
-        "long_press_timeout" to "120",
-        "window_animation_scale" to "0.0",
-        "transition_animation_scale" to "0.0"
-    )),
-    MIRA_1("Mira Clean 1", mapOf("long_press_timeout" to "150")),
-    MIRA_3("Mira Clean 3", mapOf("window_animation_scale" to "0.0")),
-    TOUCH_1("Touch 1", mapOf("long_press_timeout" to "120")),
-    TOUCH_4("Touch 4", mapOf("window_animation_scale" to "0.0", "transition_animation_scale" to "0.0")),
-    AIM_SUPER("AIM_SUPER", mapOf("long_press_timeout" to "300", "pointer_speed" to "7")),
-    TOUCH_IOS_LITE("TouchIosLite", mapOf("long_press_timeout" to "100"));
-
-    companion object {
-        fun fromAsset(group: String, name: String): SessionTouchProfile? = when (group to name) {
-            "Mira Clean" to "mira código 1" -> MIRA_1
-            "Mira Clean" to "mira código 3" -> MIRA_3
-            "Touch" to "touch código 1" -> TOUCH_1
-            "Touch" to "touch código 4" -> TOUCH_4
-            "AIM_SUPER" to "SUPER_AIMING.sh" -> AIM_SUPER
-            "TouchIosLite" to "LiteSensi.sh" -> TOUCH_IOS_LITE
-            else -> null
-        }
-    }
+internal enum class SessionTouchSetting(
+    val title: String,
+    val keys: List<String>,
+    val options: Map<String, String>
+) {
+    ANIMATION(
+        "Escala de animação",
+        listOf("window_animation_scale", "transition_animation_scale", "animator_duration_scale"),
+        linkedMapOf("0.0" to "Desativada", "0.5" to "0,5×", "1.0" to "1×", "2.0" to "2×")
+    ),
+    LONG_PRESS(
+        "Tempo de toque longo",
+        listOf("long_press_timeout"),
+        listOf(100, 120, 150, 300, 400, 500).associate { it.toString() to "$it ms" }
+    ),
+    POINTER(
+        "Velocidade do ponteiro",
+        listOf("pointer_speed"),
+        (-7..7).associate { it.toString() to if (it > 0) "+$it" else it.toString() }
+    )
 }
 
 internal object SessionTouchProfiles {
@@ -42,22 +36,46 @@ internal object SessionTouchProfiles {
     private fun prefs(context: Context) =
         context.getSharedPreferences("session_touch_profiles", Context.MODE_PRIVATE)
 
-    fun selected(context: Context): SessionTouchProfile {
-        val name = prefs(context).getString("profile", null)
-        return SessionTouchProfile.entries.firstOrNull { it.name == name } ?: SessionTouchProfile.OFF
+    fun selected(context: Context, setting: SessionTouchSetting): String? {
+        val preferences = prefs(context)
+        if (preferences.contains(setting.name)) {
+            return preferences.getString(setting.name, null)?.takeIf { it in setting.options }
+        }
+
+        // Preserve the selected adjustment for installs upgrading from the preset list.
+        return when (setting) {
+            SessionTouchSetting.ANIMATION -> when (preferences.getString("profile", null)) {
+                "MIRA_CLEAN", "MIRA_3", "TOUCH", "TOUCH_4" -> "0.0"
+                else -> null
+            }
+            SessionTouchSetting.LONG_PRESS -> when (preferences.getString("profile", null)) {
+                "MIRA_CLEAN", "MIRA_1" -> "150"
+                "TOUCH", "TOUCH_1" -> "120"
+                "AIM_SUPER" -> "300"
+                "TOUCH_IOS_LITE" -> "100"
+                else -> null
+            }
+            SessionTouchSetting.POINTER -> "7".takeIf { preferences.getString("profile", null) == "AIM_SUPER" }
+        }
     }
 
-    fun select(context: Context, profile: SessionTouchProfile) {
-        prefs(context).edit().putString("profile", profile.name).apply()
+    fun select(context: Context, setting: SessionTouchSetting, value: String?) {
+        require(value == null || value in setting.options)
+        prefs(context).edit().putString(setting.name, value.orEmpty()).apply()
     }
 
-    suspend fun prepare(context: Context): SessionTouchProfile = withContext(Dispatchers.IO) {
+    suspend fun prepare(context: Context): Map<String, String> = withContext(Dispatchers.IO) {
         lock.withLock {
             restoreLocked(context)
-            val profile = selected(context)
-            if (profile != SessionTouchProfile.OFF) {
+            val profile = buildMap {
+                for (setting in SessionTouchSetting.entries) {
+                    val value = selected(context, setting) ?: continue
+                    for (key in setting.keys) put(key, value)
+                }
+            }
+            if (profile.isNotEmpty()) {
                 val snapshot = JSONObject()
-                for (key in profile.settings.keys) {
+                for (key in profile.keys) {
                     snapshot.put(key, ShizukuBridge.readSessionTouchSetting(key))
                 }
                 check(prefs(context).edit().putString("backup", snapshot.toString()).commit())
@@ -66,11 +84,11 @@ internal object SessionTouchProfiles {
         }
     }
 
-    suspend fun apply(context: Context, profile: SessionTouchProfile) =
+    suspend fun apply(context: Context, profile: Map<String, String>) =
         withContext(Dispatchers.IO + NonCancellable) {
             lock.withLock {
                 try {
-                    for ((key, value) in profile.settings) {
+                    for ((key, value) in profile) {
                         ShizukuBridge.writeSessionTouchSetting(key, value)
                     }
                 } catch (error: Exception) {

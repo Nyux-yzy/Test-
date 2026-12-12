@@ -723,7 +723,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
     private fun sessionTouchNamespace(key: String): String = when (key) {
         "long_press_timeout" -> "secure"
         "pointer_speed" -> "system"
-        "window_animation_scale", "transition_animation_scale" -> "global"
+        "window_animation_scale", "transition_animation_scale", "animator_duration_scale" -> "global"
         else -> throw IllegalArgumentException("Ajuste de sessão desconhecido.")
     }
 

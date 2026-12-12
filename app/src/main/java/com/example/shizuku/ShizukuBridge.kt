@@ -251,6 +251,16 @@ object ShizukuBridge {
         return privilegedService
     }
 
+    internal suspend fun readSessionTouchSetting(key: String): String = withContext(Dispatchers.IO) {
+        checkNotNull(ensureServiceBound()) { "Conecte o Shizuku para aplicar ou restaurar o perfil." }
+            .readSessionTouchSetting(key)
+    }
+
+    internal suspend fun writeSessionTouchSetting(key: String, value: String) = withContext(Dispatchers.IO) {
+        checkNotNull(ensureServiceBound()) { "Conecte o Shizuku para aplicar ou restaurar o perfil." }
+            .writeSessionTouchSetting(key, value)
+    }
+
     suspend fun applyPixel70(packageName: String): String = withContext(Dispatchers.IO) {
         val service = ensureServiceBound()
             ?: return@withContext "Conecte o Shizuku para usar Pixel 70%."

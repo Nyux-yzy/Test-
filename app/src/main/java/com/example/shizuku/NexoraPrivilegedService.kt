@@ -706,6 +706,26 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
     private fun String.angleEntries(): List<String> =
         if (isEmpty() || this == "null") emptyList() else split(',')
 
+    override fun readSessionTouchSetting(key: String): String =
+        runPixelCommand("settings", "get", sessionTouchNamespace(key), key)
+
+    override fun writeSessionTouchSetting(key: String, value: String) {
+        val namespace = sessionTouchNamespace(key)
+        if (value == "null") {
+            runPixelCommand("settings", "delete", namespace, key)
+        } else {
+            require(value.toFloatOrNull()?.isFinite() == true)
+            runPixelCommand("settings", "put", namespace, key, value)
+        }
+        check(readSessionTouchSetting(key) == value) { "O Android não confirmou $key." }
+    }
+
+    private fun sessionTouchNamespace(key: String): String = when (key) {
+        "long_press_timeout" -> "secure"
+        "window_animation_scale", "transition_animation_scale" -> "global"
+        else -> throw IllegalArgumentException("Ajuste de sessão desconhecido.")
+    }
+
     private fun runPixelCommand(vararg args: String): String {
         val process = ProcessBuilder(*args).redirectErrorStream(true).start()
         val output = process.inputStream.bufferedReader().use { it.readText().trim() }

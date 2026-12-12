@@ -39,6 +39,7 @@ import com.example.engine.DeviceTelemetryEngine
 import com.example.engine.NetworkPingEngine
 import com.example.engine.UsageAccessHelper
 import com.example.engine.NexoraTouchEngineApi
+import com.example.shizuku.SessionTouchProfiles
 import com.example.shizuku.ShizukuBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -323,6 +324,7 @@ class NexoraFloatingService : Service() {
 
     private var pendingGameStart: Job? = null
     private var sessionCleanupJob: Job? = null
+    private var sessionSetupJob: Job? = null
 
     private fun activateLaunchedGame(intent: Intent) {
         if (!Settings.canDrawOverlays(this)) {
@@ -356,9 +358,17 @@ class NexoraFloatingService : Service() {
         }
 
         // Apply the saved touch and system preferences for the game session.
-        serviceScope.launch {
+        sessionSetupJob = serviceScope.launch {
             initialPrefsJob?.join()
             if (!isGameSessionActive()) return@launch
+            val profile = try {
+                SessionTouchProfiles.prepare(applicationContext)
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                android.util.Log.w("NexoraFloating", "Falha no perfil de toque", error)
+                null
+            }
             val gfx = preferencesRepository.gameSystemConfig.first()
             if (gfx.refreshRateHz > 0) {
                 FloatingOverlayBus.update { it.copy(sessionHzOverride = gfx.refreshRateHz) }
@@ -399,6 +409,15 @@ class NexoraFloatingService : Service() {
                 )
                 ShizukuBridge.setStableAimTuning(cur.stableAimEnabled, cur.stableAimPercent)
             }
+            if (profile != null && isGameSessionActive()) {
+                try {
+                    SessionTouchProfiles.apply(applicationContext, profile)
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    android.util.Log.w("NexoraFloating", "Falha ao aplicar perfil de toque", error)
+                }
+            }
             lastNativeMotorSignature = ""
             lastNativeCurveSignature = ""
             lastObservedTouchBusSignature = ""
@@ -435,6 +454,7 @@ class NexoraFloatingService : Service() {
                         true
                     }
                     if (confirmed == true) {
+                        if (sessionGamePackage.isNotBlank()) finishGameSession(keepFloating = true)
                         sessionCleanupJob?.join()
                         activateLaunchedGame(intent)
                     } else if (!FloatingOverlayBus.state.value.isServiceRunning) {
@@ -448,7 +468,7 @@ class NexoraFloatingService : Service() {
                     return START_NOT_STICKY
                 }
                 isShuttingDown = false
-                sessionGamePackage = ""
+                if (sessionGamePackage.isNotBlank()) finishGameSession(keepFloating = true)
                 ensureWindowsCreated()
                 FloatingOverlayBus.update {
                     it.copy(
@@ -468,7 +488,7 @@ class NexoraFloatingService : Service() {
                     return START_NOT_STICKY
                 }
                 isShuttingDown = false
-                sessionGamePackage = ""
+                if (sessionGamePackage.isNotBlank()) finishGameSession(keepFloating = true)
                 ensureWindowsCreated()
                 FloatingOverlayBus.update {
                     it.copy(
@@ -488,7 +508,7 @@ class NexoraFloatingService : Service() {
                     return START_NOT_STICKY
                 }
                 isShuttingDown = false
-                sessionGamePackage = ""
+                if (sessionGamePackage.isNotBlank()) finishGameSession(keepFloating = true)
                 ensureWindowsCreated()
                 FloatingOverlayBus.update {
                     it.copy(
@@ -585,9 +605,12 @@ class NexoraFloatingService : Service() {
         }
         if (!keepFloating) hideAllOverlayWindowsImmediately()
 
+        val setup = sessionSetupJob
+        sessionSetupJob = null
         val previousCleanup = sessionCleanupJob
         sessionCleanupJob = cleanupScope.launch(NonCancellable) {
             previousCleanup?.join()
+            setup?.join()
             runCatching { ShizukuBridge.stopNativeTouchMotor() }
             if (wasRecording) {
                 runCatching { ShizukuBridge.stopScreenRecording() }
@@ -609,6 +632,8 @@ class NexoraFloatingService : Service() {
                 }
             }
             runCatching { preferencesRepository.setResolutionOverridden(false) }
+            runCatching { SessionTouchProfiles.restore(applicationContext) }
+                .onFailure { android.util.Log.w("NexoraFloating", "Restauração do perfil pendente", it) }
         }
         if (!keepFloating) stopSelf()
     }

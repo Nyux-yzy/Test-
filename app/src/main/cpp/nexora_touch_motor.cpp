@@ -87,11 +87,17 @@ struct SlotState {
     float outScrY = 0.0f;
 
     void resetAll() {
+        // Keep the last known raw position as the next trajectory baseline.
+        prevRawX = rawX;
+        prevRawY = rawY;
+        outRawX = rawX;
+        outRawY = rawY;
         active = false;
         justStarted = false;
         hasSentOut = false;
         touchedInPacket = false;
         trackingId = -1;
+        // outScrX/Y and the geometry snapshot are intentionally retained.
     }
 };
 
@@ -423,6 +429,26 @@ void write_events_reliable(int ufd, const struct input_event* events, size_t cou
     }
 }
 
+// Rotation transforms operate on normalized coordinates. Each inverse case is
+// the exact algebraic inverse of its corresponding forward case.
+inline void apply_rotation_forward(float nx, float ny, int rotation, float& sx, float& sy) {
+    switch (rotation & 3) {
+        case 1: sx = ny;       sy = 1.0f - nx; break;
+        case 2: sx = 1.0f-nx; sy = 1.0f - ny; break;
+        case 3: sx = 1.0f-ny; sy = nx;        break;
+        default:sx = nx;      sy = ny;        break;
+    }
+}
+
+inline void apply_rotation_inverse(float sx, float sy, int rotation, float& nx, float& ny) {
+    switch (rotation & 3) {
+        case 1: nx = 1.0f - sy; ny = sx;        break;
+        case 2: nx = 1.0f - sx; ny = 1.0f - sy; break;
+        case 3: nx = sy;        ny = 1.0f - sx; break;
+        default:nx = sx;        ny = sy;        break;
+    }
+}
+
 void raw_to_screen(
     int32_t rawX,
     int32_t rawY,
@@ -438,30 +464,12 @@ void raw_to_screen(
 
     const float spanX = static_cast<float>(std::max<int32_t>(1, maxX - minX));
     const float spanY = static_cast<float>(std::max<int32_t>(1, maxY - minY));
-
     const float nx = clampf_val(static_cast<float>(rawX - minX) / spanX, 0.0f, 1.0f);
     const float ny = clampf_val(static_cast<float>(rawY - minY) / spanY, 0.0f, 1.0f);
 
-    float sxNorm = nx;
-    float syNorm = ny;
-    switch (cfg.rotation & 3) {
-        case 1:
-            sxNorm = ny;
-            syNorm = 1.0f - nx;
-            break;
-        case 2:
-            sxNorm = 1.0f - nx;
-            syNorm = 1.0f - ny;
-            break;
-        case 3:
-            sxNorm = 1.0f - ny;
-            syNorm = nx;
-            break;
-        default:
-            sxNorm = nx;
-            syNorm = ny;
-            break;
-    }
+    float sxNorm = 0.0f;
+    float syNorm = 0.0f;
+    apply_rotation_forward(nx, ny, cfg.rotation, sxNorm, syNorm);
 
     const float w = static_cast<float>(std::max(1, cfg.screenW - 1));
     const float h = static_cast<float>(std::max(1, cfg.screenH - 1));
@@ -482,32 +490,14 @@ void screen_to_raw(
     const float sxNorm = clampf_val(scrX / w, 0.0f, 1.0f);
     const float syNorm = clampf_val(scrY / h, 0.0f, 1.0f);
 
-    float nx = sxNorm;
-    float ny = syNorm;
-    switch (cfg.rotation & 3) {
-        case 1:
-            nx = 1.0f - syNorm;
-            ny = sxNorm;
-            break;
-        case 2:
-            nx = 1.0f - sxNorm;
-            ny = 1.0f - syNorm;
-            break;
-        case 3:
-            nx = syNorm;
-            ny = 1.0f - sxNorm;
-            break;
-        default:
-            nx = sxNorm;
-            ny = syNorm;
-            break;
-    }
+    float nx = 0.0f;
+    float ny = 0.0f;
+    apply_rotation_inverse(sxNorm, syNorm, cfg.rotation, nx, ny);
 
     const int32_t minX = caps.absInfo[ABS_MT_POSITION_X].minimum;
     const int32_t maxX = caps.absInfo[ABS_MT_POSITION_X].maximum;
     const int32_t minY = caps.absInfo[ABS_MT_POSITION_Y].minimum;
     const int32_t maxY = caps.absInfo[ABS_MT_POSITION_Y].maximum;
-
     const float spanX = static_cast<float>(std::max<int32_t>(1, maxX - minX));
     const float spanY = static_cast<float>(std::max<int32_t>(1, maxY - minY));
 
@@ -527,7 +517,12 @@ void compute_slot_trajectory(
     const float maxScrX = static_cast<float>(std::max(1, cfg.screenW - 1));
     const float maxScrY = static_cast<float>(std::max(1, cfg.screenH - 1));
 
-    if (slot.justStarted || !slot.hasSentOut) {
+    const bool geometryChanged = slot.hasSentOut &&
+        (slot.screenW != cfg.screenW || slot.screenH != cfg.screenH || slot.rotation != cfg.rotation);
+
+    // A new geometry starts a fresh baseline. Never reinterpret the previous output
+    // with a different rotation or screen size in the middle of a contact.
+    if (slot.justStarted || !slot.hasSentOut || geometryChanged) {
         slot.justStarted = false;
         slot.prevRawX = slot.rawX;
         slot.prevRawY = slot.rawY;
@@ -541,21 +536,17 @@ void compute_slot_trajectory(
         return;
     }
 
-    // Reproject the previous and current output samples using the current screen geometry/rotation.
     float prevScrX = 0.0f;
     float prevScrY = 0.0f;
     raw_to_screen(slot.prevRawX, slot.prevRawY, caps, cfg, prevScrX, prevScrY);
-    if (slot.screenW != cfg.screenW || slot.screenH != cfg.screenH || slot.rotation != cfg.rotation) {
-        raw_to_screen(slot.outRawX, slot.outRawY, caps, cfg, slot.outScrX, slot.outScrY);
-    }
-    slot.screenW = cfg.screenW;
-    slot.screenH = cfg.screenH;
-    slot.rotation = cfg.rotation;
 
-    const float stepDx = rawScrX - prevScrX;
-    const float stepDy = rawScrY - prevScrY;
     const float scaleX = cfg.sensiEnabled ? cfg.sensiX : 1.0f;
     const float scaleY = cfg.sensiEnabled ? cfg.sensiY : 1.0f;
+    const float stepDeadzone = std::max(0.25f, static_cast<float>(cfg.screenW) / 2160.0f);
+    float stepDx = rawScrX - prevScrX;
+    float stepDy = rawScrY - prevScrY;
+    if (std::fabs(stepDx) < stepDeadzone) stepDx = 0.0f;
+    if (std::fabs(stepDy) < stepDeadzone) stepDy = 0.0f;
 
     slot.outScrX = clampf_val(slot.outScrX + stepDx * scaleX, 0.0f, maxScrX);
     slot.outScrY = clampf_val(slot.outScrY + stepDy * scaleY, 0.0f, maxScrY);
@@ -605,6 +596,16 @@ void seed_initial_slots(int evdevFd, const TouchDeviceCaps& caps, SlotState* slo
             slots[i].active = (mtReq.values[i] >= 0);
             slots[i].justStarted = slots[i].active;
         }
+    }
+
+    // Seed both baselines from the queried hardware point so a resync cannot
+    // inject the stale delta that was accumulated before SYN_DROPPED.
+    for (int i = 0; i < kMaxSlots; ++i) {
+        slots[i].prevRawX = slots[i].rawX;
+        slots[i].prevRawY = slots[i].rawY;
+        slots[i].outRawX = slots[i].rawX;
+        slots[i].outRawY = slots[i].rawY;
+        slots[i].hasSentOut = false;
     }
 }
 

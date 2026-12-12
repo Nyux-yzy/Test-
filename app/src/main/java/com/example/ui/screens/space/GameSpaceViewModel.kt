@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -390,22 +391,32 @@ class GameSpaceViewModel(
         }
     }
 
+    fun setModoLeveEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setModoLeveConfig(enabled, 70)
+        }
+    }
+
     fun launchGame(profile: GameProfile, startFloating: () -> Boolean = { false }) {
         viewModelScope.launch {
             val savedPrefs = preferencesRepository.readInitialOverlayPrefs()
             val savedSensiX = savedPrefs.sensiX.coerceIn(0.5f, 5.0f)
             val savedSensiY = savedPrefs.sensiY.coerceIn(0.5f, 5.0f)
-            val modoLeveOn = uiState.value.modoLeveEnabled
-            val levePct = uiState.value.modoLeveScalePct
-            val gfx = savedPrefs.graphicsConsoleConfig
+            val modoLeveOn = preferencesRepository.modoLeveEnabled.first()
+            val savedGraphics = savedPrefs.graphicsConsoleConfig
+            val gfx = if (modoLeveOn) savedGraphics.applyPreset("ULTRA_BAIXO") else savedGraphics
             val tex = savedPrefs.texturaLeveConfig
             val effectiveScale = when {
-                modoLeveOn -> levePct / 100f
+                modoLeveOn -> gfx.gameScalePct / 100f
                 tex.enabled -> tex.detailLevel.scalePct / 100f
                 gfx.gameScalePct in 30..99 -> gfx.gameScalePct / 100f
                 else -> 1.0f
             }
             val shizukuReady = ShizukuBridge.status.value.isReady
+            if (modoLeveOn && !shizukuReady) {
+                _launchFeedback.value = "Ative o Shizuku para usar o Modo Leve 70%."
+                return@launch
+            }
             if (shizukuReady) {
                 val modeCode = when (gfx.gameMode) {
                     "STANDARD" -> 1

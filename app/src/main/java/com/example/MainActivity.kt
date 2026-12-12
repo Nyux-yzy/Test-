@@ -411,14 +411,6 @@ private fun NexoraAppShell(
                     composable<NexoraDestination.GameSpace> {
                         NexoraSpaceConsoleScreen(
                             viewModel = gameSpaceVm,
-                            onOpenTexturaLeve = { pkg ->
-                                navController.navigate(
-                                    NexoraDestination.TexturaLeve(
-                                        packageName = pkg,
-                                        fromGameSpace = true
-                                    )
-                                )
-                            },
                             onExitConsole = {
                                 if (!navController.popBackStack()) {
                                     navController.navigate(NexoraDestination.Home) {

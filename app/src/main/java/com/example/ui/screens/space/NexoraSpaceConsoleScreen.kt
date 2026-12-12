@@ -116,7 +116,6 @@ private val CONSOLE_AMBER = Color(0xFFFBBF24)
 @Composable
 fun NexoraSpaceConsoleScreen(
     viewModel: GameSpaceViewModel,
-    onOpenTexturaLeve: (String) -> Unit,
     onExitConsole: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -296,7 +295,7 @@ fun NexoraSpaceConsoleScreen(
                             onSelectGame = { selectedPackage = it.packageName },
                             onEditGame = ::launchWithFloating,
                             onAddGame = viewModel::openAddAppSheet,
-                            onOpenTexturaLeve = { onOpenTexturaLeve(selectedGame?.packageName.orEmpty()) },
+                            onToggleModoLeve = viewModel::setModoLeveEnabled,
                             onLaunchGame = {
                                 selectedGame?.let(::launchWithFloating) ?: viewModel.openAddAppSheet()
                             },
@@ -474,7 +473,7 @@ private fun EscolherJogoTab(
     onSelectGame: (GameProfile) -> Unit,
     onEditGame: (GameProfile) -> Unit,
     onAddGame: () -> Unit,
-    onOpenTexturaLeve: () -> Unit,
+    onToggleModoLeve: (Boolean) -> Unit,
     onLaunchGame: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -553,7 +552,8 @@ private fun EscolherJogoTab(
             telemetry = state.telemetry,
             selectedGame = selectedGame,
             isCompact = isCompact,
-            onOpenTexturaLeve = onOpenTexturaLeve,
+            modoLeveEnabled = state.modoLeveEnabled,
+            onToggleModoLeve = onToggleModoLeve,
             onLaunch = onLaunchGame
         )
     }
@@ -1240,7 +1240,8 @@ private fun ConsoleBottomTelemetryDock(
     telemetry: DeviceTelemetry,
     selectedGame: GameProfile?,
     isCompact: Boolean,
-    onOpenTexturaLeve: () -> Unit,
+    modoLeveEnabled: Boolean,
+    onToggleModoLeve: (Boolean) -> Unit,
     onLaunch: () -> Unit
 ) {
     val shape = RoundedCornerShape(22.dp)
@@ -1270,14 +1271,14 @@ private fun ConsoleBottomTelemetryDock(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Surface(
-                        onClick = onOpenTexturaLeve,
+                        onClick = { onToggleModoLeve(!modoLeveEnabled) },
                         shape = RoundedCornerShape(16.dp),
                         color = Color(0xFF0E151E),
                         modifier = Modifier
                             .weight(1f)
                             .height(46.dp)
                             .border(1.dp, Color(0xFF233549), RoundedCornerShape(16.dp))
-                            .testTag("console_textura_leve_btn")
+                            .testTag("console_modo_leve_btn")
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1286,7 +1287,7 @@ private fun ConsoleBottomTelemetryDock(
                         ) {
                             Icon(Icons.Rounded.GridView, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Textura Leve", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+                            Text(if (modoLeveEnabled) "Modo Leve 70% · ON" else "Modo Leve 70%", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
                         }
                     }
                     Button(
@@ -1325,13 +1326,13 @@ private fun ConsoleBottomTelemetryDock(
                 }
 
                 Surface(
-                    onClick = onOpenTexturaLeve,
+                    onClick = { onToggleModoLeve(!modoLeveEnabled) },
                     shape = RoundedCornerShape(16.dp),
                     color = Color(0xFF0E151E),
                     modifier = Modifier
                         .height(46.dp)
                         .border(1.dp, Color(0xFF233549), RoundedCornerShape(16.dp))
-                        .testTag("console_textura_leve_btn")
+                        .testTag("console_modo_leve_btn")
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1340,7 +1341,7 @@ private fun ConsoleBottomTelemetryDock(
                     ) {
                         Icon(Icons.Rounded.GridView, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Textura Leve", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                        Text(if (modoLeveEnabled) "Modo Leve 70% · ON" else "Modo Leve 70%", style = MaterialTheme.typography.labelLarge, color = Color.White)
                     }
                 }
 

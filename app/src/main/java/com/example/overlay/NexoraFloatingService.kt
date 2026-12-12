@@ -411,7 +411,8 @@ class NexoraFloatingService : Service() {
             initialPrefsJob?.join()
             if (!isGameSessionActive()) return@launch
             val savedRes = preferencesRepository.savedResolutionState.first()
-            if (savedRes.currentWidthPx >= 480 && savedRes.currentHeightPx >= 480 &&
+            if (!preferencesRepository.modoLeveEnabled.first() &&
+                savedRes.currentWidthPx >= 480 && savedRes.currentHeightPx >= 480 &&
                 (savedRes.currentWidthPx != savedRes.baselineWidthPx ||
                     savedRes.currentHeightPx != savedRes.baselineHeightPx ||
                     savedRes.currentDensityDpi != savedRes.baselineDensityDpi)
@@ -1001,17 +1002,22 @@ class NexoraFloatingService : Service() {
         if (!ShizukuBridge.status.value.isReady) {
             return
         }
-        val gfx = preferencesRepository.graphicsConsoleConfig.first()
+        val modoLeveOn = preferencesRepository.modoLeveEnabled.first()
+        val savedGraphics = preferencesRepository.graphicsConsoleConfig.first()
+        val gfx = if (modoLeveOn) savedGraphics.applyPreset("ULTRA_BAIXO") else savedGraphics
+        val preset = if (modoLeveOn) gfx.graphicsPreset else cur.graphicsPreset
+        val lod = if (modoLeveOn) gfx.textureLodBias else cur.textureLodBias
+        val driver = if (modoLeveOn) gfx.driverMode else cur.gpuDriverMode
         val pkg = sessionGamePackage.ifBlank { cur.activeGamePackage }
         val modeCode = when {
             cur.performanceMode.equals("Economia", ignoreCase = true) || gfx.gameMode == "BATTERY" -> 3
             cur.performanceMode.startsWith("Turbo", ignoreCase = true) || gfx.gameMode == "PERFORMANCE" -> 2
             else -> 1
         }
-        val effectiveScale = cur.reducedGraphicsScale.coerceIn(0.30f, 1.0f)
-        val sig = "$pkg|${cur.graphicsPreset}|${gfx.fpsLimit}|${(effectiveScale * 100f).roundToInt()}|" +
+        val effectiveScale = if (modoLeveOn) gfx.gameScalePct / 100f else cur.reducedGraphicsScale.coerceIn(0.30f, 1.0f)
+        val sig = "$pkg|$preset|${gfx.fpsLimit}|${(effectiveScale * 100f).roundToInt()}|" +
             "$modeCode|${cur.msaa4x}|${cur.colorSaturation}|${cur.colorMode}|" +
-            "${cur.textureLodBias}|${cur.gpuDriverMode}|${cur.disableVsync}|" +
+            "$lod|$driver|${cur.disableVsync}|" +
             "${cur.texturaCrispPixels}|${cur.texturaSteppedDistance}|${cur.texturaForceGpu}|${cur.texturaPreserveSensiAndHud}"
 
         if (sig == lastNativeGraphicsSignature && ShizukuBridge.status.value.isServiceBound) {
@@ -1019,15 +1025,15 @@ class NexoraFloatingService : Service() {
         }
         val res = ShizukuBridge.updateNativeGraphicsMotor(
             packageName = pkg,
-            presetKey = cur.graphicsPreset,
+            presetKey = preset,
             fpsLimit = gfx.fpsLimit,
             downscaleFactor = effectiveScale,
             gameModeCode = modeCode,
             msaa4x = cur.msaa4x,
             colorSaturation = cur.colorSaturation,
             colorMode = cur.colorMode,
-            textureLodBias = cur.textureLodBias,
-            driverMode = cur.gpuDriverMode,
+            textureLodBias = lod,
+            driverMode = driver,
             disableVsync = cur.disableVsync,
             crispPixels = cur.texturaCrispPixels,
             steppedDistance = cur.texturaSteppedDistance,

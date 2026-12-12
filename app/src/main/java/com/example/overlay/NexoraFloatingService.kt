@@ -424,15 +424,16 @@ class NexoraFloatingService : Service() {
             ACTION_GAME_LAUNCHED -> {
                 val target = intent.getStringExtra(EXTRA_GAME_PACKAGE).orEmpty()
                 pendingGameStart = serviceScope.launch {
-                    val confirmed = kotlinx.coroutines.withTimeoutOrNull(12_000L) {
+                    val confirmed = kotlinx.coroutines.withTimeoutOrNull(25_000L) {
                         while (true) {
                             val foreground = if (ShizukuBridge.status.value.isReady)
                                 ShizukuBridge.getForegroundPackage() else null
-                            val observed = foreground?.takeIf { it.isNotBlank() } ?: withContext(Dispatchers.IO) {
-                                UsageAccessHelper.queryRecentForegroundPackage(applicationContext)
+                            if (target.isNotBlank() && foreground == target) break
+                            val recent = withContext(Dispatchers.IO) {
+                                UsageAccessHelper.queryRecentForegroundPackage(applicationContext, lookbackMs = 2_000L)
                             }
-                            if (target.isNotBlank() && observed == target) break
-                            delay(250L)
+                            if (target.isNotBlank() && recent == target) break
+                            delay(500L)
                         }
                         true
                     }
@@ -517,12 +518,14 @@ class NexoraFloatingService : Service() {
             var transientSystemUiPolls = 0
             while (isActive) {
                 delay(600L)
-                if (isShuttingDown) continue
+                if (isShuttingDown || pendingGameStart?.isActive == true) continue
                 val state = FloatingOverlayBus.state.value
                 if (!state.isServiceRunning) continue
 
                 val fgPkg = (if (ShizukuBridge.status.value.isReady) ShizukuBridge.getForegroundPackage() else null)
-                    ?: UsageAccessHelper.queryRecentForegroundPackage(applicationContext)
+                    ?: withContext(Dispatchers.IO) {
+                        UsageAccessHelper.queryRecentForegroundPackage(applicationContext)
+                    }
                 if (fgPkg.isNullOrBlank()) {
                     if (sessionGamePackage.isNotBlank() &&
                         (sessionGameSeenInForeground || System.currentTimeMillis() - sessionLaunchTimestampMs > 4500L)) {

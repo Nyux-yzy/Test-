@@ -64,10 +64,11 @@ class InstalledAppsScanner(private val context: Context) {
         return (appInfo.flags and ApplicationInfo.FLAG_IS_GAME) != 0
     }
 
-    fun launchPackage(packageName: String): Boolean {
+    fun launchPackage(packageName: String, beforeLaunch: () -> Unit = {}): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return runCatching {
+            beforeLaunch()
             context.startActivity(intent)
             true
         }.getOrDefault(false)

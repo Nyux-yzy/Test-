@@ -929,8 +929,8 @@ void update_config_values(
     g_cfg.rotation = static_cast<int>(rotation) & 3;
 
     g_cfg.sensiEnabled = (sensiEnabled == JNI_TRUE);
-    g_cfg.sensiX = clampf_val(sensiX, 0.5f, 5.0f);
-    g_cfg.sensiY = clampf_val(sensiY, 0.5f, 5.0f);
+    g_cfg.sensiX = clampf_val(sensiX, 0.5f, 20.0f);
+    g_cfg.sensiY = clampf_val(sensiY, 0.5f, 20.0f);
 }
 
 std::string start_motor_internal() {

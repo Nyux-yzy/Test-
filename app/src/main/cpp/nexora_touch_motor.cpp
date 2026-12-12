@@ -15,6 +15,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/time.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -47,6 +48,16 @@ inline bool test_bit(const unsigned long* arr, int bit) {
     return (arr[bit / kBitsPerLong] >> (bit % kBitsPerLong)) & 1UL;
 }
 
+inline int64_t now_monotonic_us() {
+    struct timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return static_cast<int64_t>(ts.tv_sec) * 1000000LL + static_cast<int64_t>(ts.tv_nsec) / 1000LL;
+}
+
+inline float sanitize_float(float v, float fallback) {
+    return std::isfinite(v) ? v : fallback;
+}
+
 inline float clampf_val(float v, float lo, float hi) {
     if (!std::isfinite(v)) return lo;
     return (v < lo) ? lo : (v > hi ? hi : v);
@@ -61,9 +72,35 @@ struct MotorConfig {
     int screenH = 2400;
     int rotation = 0; // 0..3
 
+    bool dragEnabled = false;
+    int dragPercent = 0;
+    float dragCxPx = 0.0f;
+    float dragCyPx = 0.0f;
+    float dragRadiusPx = 0.0f;
+
+    bool stableEnabled = false;
+    int stablePercent = 0;
+    int stableDelayMs = 0;
+    float stableCxPx = 0.0f;
+    float stableCyPx = 0.0f;
+    float stableRadiusPx = 0.0f;
+
+    bool focusEnabled = false;
+    float focusCxPx = 0.0f;
+    float focusCyPx = 0.0f;
+    float focusRadiusPx = 0.0f;
+
+    int touchAreaMode = 2; // 0=FULL_SCREEN, 1=LEFT_SIDE, 2=RIGHT_SIDE, 3=FOCUS_CIRCLE
     bool sensiEnabled = true;
+    bool sensiAccel = true;
     float sensiX = 1.25f;
     float sensiY = 1.45f;
+
+    int curveMode = 0; // 0=LINEAR, 1=CATMULL_ROM, 2=EXPONENTIAL, 3=NEAREST
+    float curveMidX = 1.25f;
+    float curveMidY = 1.45f;
+    int curveSmoothing = 15; // 0..100
+    float curveDeadzonePx = 0.0f; // 0..4 px
 };
 
 struct SlotState {
@@ -78,26 +115,42 @@ struct SlotState {
     int32_t outRawX = 0;
     int32_t outRawY = 0;
 
-    int32_t prevRawX = 0;
-    int32_t prevRawY = 0;
-    int screenW = 0;
-    int screenH = 0;
-    int rotation = 0;
+    float startScrX = 0.0f;
+    float startScrY = 0.0f;
+    float prevRawScrX = 0.0f;
+    float prevRawScrY = 0.0f;
+    float prevWorkScrX = 0.0f;
+    float prevWorkScrY = 0.0f;
+    float emaScrX = 0.0f;
+    float emaScrY = 0.0f;
     float outScrX = 0.0f;
     float outScrY = 0.0f;
+    float smoothedSpeedPxPerMs = 0.0f;
+    int64_t downTimeUs = 0;
+    int64_t lastTimeUs = 0;
+
+    bool inDrag = false;
+    bool inStable = false;
+    bool inFocus = false;
+    bool inSensiZone = false;
+    bool pendingAutoEmit = false;
+
+    bool isCaptured() const {
+        return inDrag || inStable || inFocus || inSensiZone;
+    }
 
     void resetAll() {
-        // Keep the last known raw position as the next trajectory baseline.
-        prevRawX = rawX;
-        prevRawY = rawY;
-        outRawX = rawX;
-        outRawY = rawY;
         active = false;
         justStarted = false;
         hasSentOut = false;
         touchedInPacket = false;
+        pendingAutoEmit = false;
         trackingId = -1;
-        // outScrX/Y and the geometry snapshot are intentionally retained.
+        smoothedSpeedPxPerMs = 0.0f;
+        inDrag = false;
+        inStable = false;
+        inFocus = false;
+        inSensiZone = false;
     }
 };
 
@@ -130,6 +183,8 @@ std::atomic<bool> g_grabbed{false};
 std::atomic<int> g_evdev_fd{-1};
 std::atomic<int> g_uinput_fd{-1};
 std::atomic<int64_t> g_filtered_packets{0};
+std::atomic<int64_t> g_captured_touches{0};
+std::atomic<int64_t> g_passthrough_touches{0};
 
 pthread_t g_worker_thread{};
 bool g_thread_joined = true;
@@ -429,26 +484,6 @@ void write_events_reliable(int ufd, const struct input_event* events, size_t cou
     }
 }
 
-// Rotation transforms operate on normalized coordinates. Each inverse case is
-// the exact algebraic inverse of its corresponding forward case.
-inline void apply_rotation_forward(float nx, float ny, int rotation, float& sx, float& sy) {
-    switch (rotation & 3) {
-        case 1: sx = ny;       sy = 1.0f - nx; break;
-        case 2: sx = 1.0f-nx; sy = 1.0f - ny; break;
-        case 3: sx = 1.0f-ny; sy = nx;        break;
-        default:sx = nx;      sy = ny;        break;
-    }
-}
-
-inline void apply_rotation_inverse(float sx, float sy, int rotation, float& nx, float& ny) {
-    switch (rotation & 3) {
-        case 1: nx = 1.0f - sy; ny = sx;        break;
-        case 2: nx = 1.0f - sx; ny = 1.0f - sy; break;
-        case 3: nx = sy;        ny = 1.0f - sx; break;
-        default:nx = sx;        ny = sy;        break;
-    }
-}
-
 void raw_to_screen(
     int32_t rawX,
     int32_t rawY,
@@ -464,15 +499,33 @@ void raw_to_screen(
 
     const float spanX = static_cast<float>(std::max<int32_t>(1, maxX - minX));
     const float spanY = static_cast<float>(std::max<int32_t>(1, maxY - minY));
+
     const float nx = clampf_val(static_cast<float>(rawX - minX) / spanX, 0.0f, 1.0f);
     const float ny = clampf_val(static_cast<float>(rawY - minY) / spanY, 0.0f, 1.0f);
 
-    float sxNorm = 0.0f;
-    float syNorm = 0.0f;
-    apply_rotation_forward(nx, ny, cfg.rotation, sxNorm, syNorm);
+    float sxNorm = nx;
+    float syNorm = ny;
+    switch (cfg.rotation & 3) {
+        case 1:
+            sxNorm = ny;
+            syNorm = 1.0f - nx;
+            break;
+        case 2:
+            sxNorm = 1.0f - nx;
+            syNorm = 1.0f - ny;
+            break;
+        case 3:
+            sxNorm = 1.0f - ny;
+            syNorm = nx;
+            break;
+        default:
+            sxNorm = nx;
+            syNorm = ny;
+            break;
+    }
 
-    const float w = static_cast<float>(std::max(1, cfg.screenW - 1));
-    const float h = static_cast<float>(std::max(1, cfg.screenH - 1));
+    const float w = static_cast<float>(std::max(1, cfg.screenW));
+    const float h = static_cast<float>(std::max(1, cfg.screenH));
     outScrX = sxNorm * w;
     outScrY = syNorm * h;
 }
@@ -485,19 +538,37 @@ void screen_to_raw(
     int32_t& outRawX,
     int32_t& outRawY
 ) {
-    const float w = static_cast<float>(std::max(1, cfg.screenW - 1));
-    const float h = static_cast<float>(std::max(1, cfg.screenH - 1));
+    const float w = static_cast<float>(std::max(1, cfg.screenW));
+    const float h = static_cast<float>(std::max(1, cfg.screenH));
     const float sxNorm = clampf_val(scrX / w, 0.0f, 1.0f);
     const float syNorm = clampf_val(scrY / h, 0.0f, 1.0f);
 
-    float nx = 0.0f;
-    float ny = 0.0f;
-    apply_rotation_inverse(sxNorm, syNorm, cfg.rotation, nx, ny);
+    float nx = sxNorm;
+    float ny = syNorm;
+    switch (cfg.rotation & 3) {
+        case 1:
+            nx = 1.0f - syNorm;
+            ny = sxNorm;
+            break;
+        case 2:
+            nx = 1.0f - sxNorm;
+            ny = 1.0f - syNorm;
+            break;
+        case 3:
+            nx = syNorm;
+            ny = 1.0f - sxNorm;
+            break;
+        default:
+            nx = sxNorm;
+            ny = syNorm;
+            break;
+    }
 
     const int32_t minX = caps.absInfo[ABS_MT_POSITION_X].minimum;
     const int32_t maxX = caps.absInfo[ABS_MT_POSITION_X].maximum;
     const int32_t minY = caps.absInfo[ABS_MT_POSITION_Y].minimum;
     const int32_t maxY = caps.absInfo[ABS_MT_POSITION_Y].maximum;
+
     const float spanX = static_cast<float>(std::max<int32_t>(1, maxX - minX));
     const float spanY = static_cast<float>(std::max<int32_t>(1, maxY - minY));
 
@@ -505,53 +576,332 @@ void screen_to_raw(
     outRawY = clamp_i32(minY + static_cast<int32_t>(lroundf(ny * spanY)), minY, maxY);
 }
 
+inline bool is_inside_circle(float px, float py, float cx, float cy, float radius) {
+    if (!std::isfinite(px) || !std::isfinite(py) ||
+        !std::isfinite(cx) || !std::isfinite(cy) ||
+        !std::isfinite(radius) || radius <= 1.0f) {
+        return false;
+    }
+    const float dx = px - cx;
+    const float dy = py - cy;
+    return (dx * dx + dy * dy) <= (radius * radius);
+}
+
+inline float evaluate_sensitivity_curve(
+    int curveMode,
+    float uNorm,
+    float midGain,
+    float peakGain,
+    bool accelEnabled
+) {
+    const float x = clampf_val(uNorm, 0.0f, 1.0f);
+    const float peak = clampf_val(peakGain, 0.5f, 5.0f);
+    if (!accelEnabled && curveMode == 0) {
+        return peak;
+    }
+
+    const float startFrac = (curveMode == 0) ? 0.68f : 0.48f;
+    float startGain;
+    float orderedMid;
+    if (peak >= 1.0f) {
+        startGain = clampf_val(1.0f + (peak - 1.0f) * startFrac, 1.0f, peak);
+        orderedMid = clampf_val(midGain, startGain, peak);
+    } else {
+        startGain = clampf_val(1.0f - (1.0f - peak) * startFrac, peak, 1.0f);
+        orderedMid = clampf_val(midGain, peak, startGain);
+    }
+
+    if (curveMode == 0) {
+        return clampf_val(startGain + (peak - startGain) * x, 0.5f, 5.0f);
+    }
+
+    const bool first = (x <= 0.5f);
+    const float t = first ? (x * 2.0f) : ((x - 0.5f) * 2.0f);
+    const float left = first ? startGain : orderedMid;
+    const float right = first ? orderedMid : peak;
+    const float segMin = std::min(left, right);
+    const float segMax = std::max(left, right);
+
+    float result = left + (right - left) * t;
+    switch (curveMode) {
+        case 1: {
+            const float m0 = first ? ((orderedMid - startGain) * 0.85f) : ((peak - startGain) * 0.50f);
+            const float m1 = first ? ((peak - startGain) * 0.50f) : ((peak - orderedMid) * 0.85f);
+            const float t2 = t * t;
+            const float t3 = t2 * t;
+            result = (2.0f * t3 - 3.0f * t2 + 1.0f) * left +
+                (t3 - 2.0f * t2 + t) * m0 +
+                (-2.0f * t3 + 3.0f * t2) * right +
+                (t3 - t2) * m1;
+            result = clampf_val(result, segMin, segMax);
+            break;
+        }
+        case 2: {
+            const float power = first ? 1.45f : 1.32f;
+            const float eased = powf(clampf_val(t, 0.0f, 1.0f), power);
+            result = left + (right - left) * eased;
+            break;
+        }
+        case 3:
+            result = (t < 0.5f) ? left : right;
+            break;
+        default:
+            result = clampf_val(startGain + (peak - startGain) * x, 0.5f, 5.0f);
+            break;
+    }
+    return clampf_val(result, 0.5f, 5.0f);
+}
+
+// Retorna deslocamento vertical em pixels de tela (negativo = sobe, 0 = sem auto-hold)
+float compute_auto_hold_dy(
+    const SlotState& slot,
+    const MotorConfig& cfg,
+    int64_t nowUs,
+    float dtMs,
+    float manualSpeedY
+) {
+    const float safeDtMs = clampf_val(dtMs, 0.0f, 50.0f);
+    if (safeDtMs <= 0.1f) return 0.0f;
+
+    const int64_t elapsedMs = (nowUs - slot.downTimeUs) / 1000LL;
+    const float h = static_cast<float>(std::max(100, cfg.screenH));
+
+    if (slot.inDrag && cfg.dragEnabled && cfg.dragPercent > 0) {
+        if (elapsedMs < 18LL) return 0.0f;
+        if (manualSpeedY > 0.30f) return 0.0f;
+
+        const float dragFrac = clampf_val(static_cast<float>(cfg.dragPercent) / 100.0f, 0.0f, 1.0f);
+        const float phaseFactor = (elapsedMs < 240LL) ? 1.22f : ((elapsedMs < 650LL) ? 0.78f : 0.52f);
+        float stableBalance = 1.0f;
+        if (slot.inStable && cfg.stableEnabled && cfg.stablePercent > 0) {
+            const float stFrac = clampf_val(static_cast<float>(cfg.stablePercent) / 100.0f, 0.0f, 1.0f);
+            stableBalance = 1.0f - 0.25f * stFrac;
+        }
+        const float sensiMul = cfg.sensiEnabled
+            ? clampf_val(0.85f + 0.15f * cfg.sensiY, 0.85f, 1.45f)
+            : 1.0f;
+
+        const float upPxPerSec = h * (0.11f + 0.54f * dragFrac) * phaseFactor * stableBalance * sensiMul;
+        return -(upPxPerSec * (safeDtMs / 1000.0f));
+    }
+
+    return 0.0f;
+}
+
+void advance_auto_hold_slot(
+    SlotState& slot,
+    const TouchDeviceCaps& caps,
+    const MotorConfig& cfg,
+    int64_t nowUs
+) {
+    if (!slot.active || !slot.hasSentOut || !slot.inDrag) return;
+
+    const float dtMs = clampf_val(static_cast<float>(nowUs - slot.lastTimeUs) / 1000.0f, 0.0f, 50.0f);
+    slot.lastTimeUs = nowUs;
+
+    const float autoDy = compute_auto_hold_dy(slot, cfg, nowUs, dtMs, 0.0f);
+    if (fabsf(autoDy) < 0.0001f) return;
+
+    const float maxScrY = static_cast<float>(std::max(1, cfg.screenH - 1));
+    slot.outScrY = clampf_val(slot.outScrY + autoDy, 0.0f, maxScrY);
+
+    const int32_t prevRawX = slot.outRawX;
+    const int32_t prevRawY = slot.outRawY;
+    screen_to_raw(slot.outScrX, slot.outScrY, caps, cfg, slot.outRawX, slot.outRawY);
+    if (slot.outRawX != prevRawX || slot.outRawY != prevRawY) {
+        slot.pendingAutoEmit = true;
+    }
+}
+
 void compute_slot_trajectory(
     SlotState& slot,
     const TouchDeviceCaps& caps,
-    const MotorConfig& cfg
+    const MotorConfig& cfg,
+    int64_t packetTimeUs
 ) {
     float rawScrX = 0.0f;
     float rawScrY = 0.0f;
     raw_to_screen(slot.rawX, slot.rawY, caps, cfg, rawScrX, rawScrY);
 
-    const float maxScrX = static_cast<float>(std::max(1, cfg.screenW - 1));
-    const float maxScrY = static_cast<float>(std::max(1, cfg.screenH - 1));
-
-    const bool geometryChanged = slot.hasSentOut &&
-        (slot.screenW != cfg.screenW || slot.screenH != cfg.screenH || slot.rotation != cfg.rotation);
-
-    // A new geometry starts a fresh baseline. Never reinterpret the previous output
-    // with a different rotation or screen size in the middle of a contact.
-    if (slot.justStarted || !slot.hasSentOut || geometryChanged) {
+    if (slot.justStarted) {
         slot.justStarted = false;
-        slot.prevRawX = slot.rawX;
-        slot.prevRawY = slot.rawY;
-        slot.screenW = cfg.screenW;
-        slot.screenH = cfg.screenH;
-        slot.rotation = cfg.rotation;
-        slot.outScrX = clampf_val(rawScrX, 0.0f, maxScrX);
-        slot.outScrY = clampf_val(rawScrY, 0.0f, maxScrY);
-        screen_to_raw(slot.outScrX, slot.outScrY, caps, cfg, slot.outRawX, slot.outRawY);
-        slot.hasSentOut = true;
+        slot.startScrX = rawScrX;
+        slot.startScrY = rawScrY;
+        slot.prevRawScrX = rawScrX;
+        slot.prevRawScrY = rawScrY;
+        slot.prevWorkScrX = rawScrX;
+        slot.prevWorkScrY = rawScrY;
+        slot.emaScrX = rawScrX;
+        slot.emaScrY = rawScrY;
+        slot.outScrX = rawScrX;
+        slot.outScrY = rawScrY;
+        slot.smoothedSpeedPxPerMs = 0.0f;
+        slot.downTimeUs = packetTimeUs;
+        slot.lastTimeUs = packetTimeUs;
+        slot.hasSentOut = false;
+        slot.pendingAutoEmit = false;
+
+        slot.inDrag = cfg.dragEnabled && cfg.dragPercent > 0 &&
+            is_inside_circle(rawScrX, rawScrY, cfg.dragCxPx, cfg.dragCyPx, cfg.dragRadiusPx);
+
+        slot.inStable = cfg.stableEnabled && cfg.stablePercent > 0 &&
+            is_inside_circle(rawScrX, rawScrY, cfg.stableCxPx, cfg.stableCyPx, cfg.stableRadiusPx);
+
+        slot.inFocus = cfg.focusEnabled && cfg.sensiEnabled &&
+            is_inside_circle(rawScrX, rawScrY, cfg.focusCxPx, cfg.focusCyPx, cfg.focusRadiusPx);
+
+        const bool sensiNonNeutral = cfg.sensiEnabled && (
+            fabsf(cfg.sensiX - 1.0f) > 0.02f ||
+            fabsf(cfg.sensiY - 1.0f) > 0.02f ||
+            cfg.curveMode != 0 ||
+            cfg.sensiAccel
+        );
+        slot.inSensiZone = false;
+        if (sensiNonNeutral) {
+            const float halfW = static_cast<float>(cfg.screenW) * 0.5f;
+            switch (cfg.touchAreaMode) {
+                case 0:
+                    slot.inSensiZone = true;
+                    break;
+                case 1:
+                    slot.inSensiZone = (rawScrX <= halfW);
+                    break;
+                case 2:
+                    slot.inSensiZone = (rawScrX >= halfW);
+                    break;
+                default:
+                    slot.inSensiZone = false;
+                    break;
+            }
+        }
+
+        if (slot.isCaptured()) {
+            g_captured_touches.fetch_add(1, std::memory_order_relaxed);
+        } else {
+            g_passthrough_touches.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
+
+    if (!slot.isCaptured()) {
+        slot.outRawX = slot.rawX;
+        slot.outRawY = slot.rawY;
+        slot.prevRawScrX = rawScrX;
+        slot.prevRawScrY = rawScrY;
+        slot.lastTimeUs = packetTimeUs;
         return;
     }
 
-    float prevScrX = 0.0f;
-    float prevScrY = 0.0f;
-    raw_to_screen(slot.prevRawX, slot.prevRawY, caps, cfg, prevScrX, prevScrY);
+    const float dtMs = std::max(1.0f, static_cast<float>(packetTimeUs - slot.lastTimeUs) / 1000.0f);
+    const int64_t elapsedMs = (packetTimeUs - slot.downTimeUs) / 1000LL;
+    const float stepDx = rawScrX - slot.prevRawScrX;
+    const float stepDy = rawScrY - slot.prevRawScrY;
+    const float stepDist = hypotf(stepDx, stepDy);
+    const float speedPxPerMs = stepDist / dtMs;
+    const float manualSpeedY = stepDy / dtMs;
 
-    constexpr float sensitivityBoost = 2.0f;
-    const float scaleX = cfg.sensiEnabled ? cfg.sensiX * sensitivityBoost : 1.0f;
-    const float scaleY = cfg.sensiEnabled ? cfg.sensiY * sensitivityBoost : 1.0f;
-    float stepDx = rawScrX - prevScrX;
-    float stepDy = rawScrY - prevScrY;
+    float workScrX = rawScrX;
+    float workScrY = rawScrY;
 
-    slot.outScrX = clampf_val(slot.outScrX + stepDx * scaleX, 0.0f, maxScrX);
-    slot.outScrY = clampf_val(slot.outScrY + stepDy * scaleY, 0.0f, maxScrY);
+    if (slot.inStable) {
+        const float stableFrac = clampf_val(static_cast<float>(cfg.stablePercent) / 100.0f, 0.0f, 1.0f);
+        const bool delayElapsed = (elapsedMs >= static_cast<int64_t>(cfg.stableDelayMs));
+        if (!slot.hasSentOut || !delayElapsed) {
+            slot.emaScrX = rawScrX;
+            slot.emaScrY = rawScrY;
+        } else {
+            // Resposta leve e sem travamento em movimentos curtos ou lentos
+            const float microDeadband = 0.25f + stableFrac * 0.65f;
+            float targetX = rawScrX;
+            float targetY = rawScrY;
+            const float totDx = fabsf(slot.emaScrX - slot.startScrX);
+            const float totDy = fabsf(slot.emaScrY - slot.startScrY);
+            if (totDy > totDx * 1.35f && fabsf(stepDx) > fabsf(stepDy) * 0.4f) {
+                targetX = slot.prevRawScrX + stepDx * (1.0f - 0.20f * stableFrac);
+            }
+            if (stepDist < microDeadband && speedPxPerMs < 0.12f) {
+                const float suppress = 1.0f - stableFrac * 0.30f;
+                targetX = slot.emaScrX + (targetX - slot.emaScrX) * suppress;
+                targetY = slot.emaScrY + (targetY - slot.emaScrY) * suppress;
+            }
+            const float minAlpha = 1.0f - 0.35f * stableFrac;
+            const float speedFactor = clampf_val((speedPxPerMs - 0.10f) / 1.20f, 0.0f, 1.0f);
+            const float alpha = minAlpha + (1.0f - minAlpha) * speedFactor;
+
+            slot.emaScrX += alpha * (targetX - slot.emaScrX);
+            slot.emaScrY += alpha * (targetY - slot.emaScrY);
+        }
+        workScrX = slot.emaScrX;
+        workScrY = slot.emaScrY;
+    }
+
+    float dStepX = workScrX - slot.prevWorkScrX;
+    float dStepY = workScrY - slot.prevWorkScrY;
+
+    if (cfg.sensiEnabled && cfg.curveDeadzonePx > 0.05f && stepDist < cfg.curveDeadzonePx && !slot.inDrag) {
+        const float dzRatio = clampf_val(stepDist / cfg.curveDeadzonePx, 0.0f, 1.0f);
+        const float dzFactor = 0.70f + 0.30f * dzRatio;
+        dStepX *= dzFactor;
+        dStepY *= dzFactor;
+    }
+
+    const float smoothFrac = clampf_val(static_cast<float>(cfg.curveSmoothing) / 100.0f, 0.0f, 0.92f);
+    const float speedAlpha = 1.0f - smoothFrac * 0.78f;
+    slot.smoothedSpeedPxPerMs = slot.hasSentOut
+        ? (slot.smoothedSpeedPxPerMs + speedAlpha * (speedPxPerMs - slot.smoothedSpeedPxPerMs))
+        : speedPxPerMs;
+
+    float scaleX = 1.0f;
+    float scaleY = 1.0f;
+    const bool applySensi = cfg.sensiEnabled && (slot.inFocus || slot.inSensiZone);
+    if (applySensi) {
+        const float uNorm = clampf_val(slot.smoothedSpeedPxPerMs / 1.75f, 0.0f, 1.0f);
+        scaleX = evaluate_sensitivity_curve(cfg.curveMode, uNorm, cfg.curveMidX, cfg.sensiX, cfg.sensiAccel);
+        scaleY = evaluate_sensitivity_curve(cfg.curveMode, uNorm, cfg.curveMidY, cfg.sensiY, cfg.sensiAccel);
+    }
+
+    float accelMult = 1.0f;
+    if (applySensi && cfg.sensiAccel && slot.smoothedSpeedPxPerMs > 0.45f) {
+        accelMult = 1.0f + clampf_val((slot.smoothedSpeedPxPerMs - 0.45f) / 2.2f, 0.0f, 1.0f) * 0.22f;
+    }
+
+    float dragXGain = 1.0f;
+    float dragYGain = 1.0f;
+    if (slot.inDrag) {
+        const float dragFrac = clampf_val(static_cast<float>(cfg.dragPercent) / 100.0f, 0.0f, 1.0f);
+        if (dStepY < 0.0f) {
+            dragYGain = 1.0f + dragFrac * 1.15f;
+            dragXGain = 1.0f - dragFrac * 0.18f;
+        } else if (dStepY > 0.0f) {
+            // Evita amplificar movimento para baixo no arrasto
+            dragYGain = 1.0f - dragFrac * 0.25f;
+        }
+    }
+
+    const float totalScaleX = clampf_val(scaleX * accelMult * dragXGain, 0.5f, 5.5f);
+    const float totalScaleY = clampf_val(scaleY * accelMult * dragYGain, 0.5f, 6.2f);
+
+    const float maxScrX = static_cast<float>(std::max(1, cfg.screenW - 1));
+    const float maxScrY = static_cast<float>(std::max(1, cfg.screenH - 1));
+    if (!slot.hasSentOut) {
+        slot.outScrX = clampf_val(slot.startScrX, 0.0f, maxScrX);
+        slot.outScrY = clampf_val(slot.startScrY, 0.0f, maxScrY);
+    } else {
+        const float autoHoldDy = compute_auto_hold_dy(slot, cfg, packetTimeUs, dtMs, manualSpeedY);
+        const float deltaY = dStepY * totalScaleY + autoHoldDy;
+        slot.outScrX = clampf_val(slot.outScrX + dStepX * totalScaleX, 0.0f, maxScrX);
+        // Não permite que o deslocamento resultante empurre para baixo de forma indesejada
+        const float nextY = (deltaY > 0.0f && manualSpeedY <= 0.05f) ? slot.outScrY : (slot.outScrY + deltaY);
+        slot.outScrY = clampf_val(nextY, 0.0f, maxScrY);
+    }
 
     screen_to_raw(slot.outScrX, slot.outScrY, caps, cfg, slot.outRawX, slot.outRawY);
-    slot.prevRawX = slot.rawX;
-    slot.prevRawY = slot.rawY;
+    slot.prevRawScrX = rawScrX;
+    slot.prevRawScrY = rawScrY;
+    slot.prevWorkScrX = workScrX;
+    slot.prevWorkScrY = workScrY;
+    slot.lastTimeUs = packetTimeUs;
+    slot.hasSentOut = true;
+    slot.pendingAutoEmit = false;
 }
 
 struct WorkerArgs {
@@ -592,18 +942,7 @@ void seed_initial_slots(int evdevFd, const TouchDeviceCaps& caps, SlotState* slo
         for (int i = 0; i < numSlots; ++i) {
             slots[i].trackingId = mtReq.values[i];
             slots[i].active = (mtReq.values[i] >= 0);
-            slots[i].justStarted = slots[i].active;
         }
-    }
-
-    // Seed both baselines from the queried hardware point so a resync cannot
-    // inject the stale delta that was accumulated before SYN_DROPPED.
-    for (int i = 0; i < kMaxSlots; ++i) {
-        slots[i].prevRawX = slots[i].rawX;
-        slots[i].prevRawY = slots[i].rawY;
-        slots[i].outRawX = slots[i].rawX;
-        slots[i].outRawY = slots[i].rawY;
-        slots[i].hasSentOut = false;
     }
 }
 
@@ -629,6 +968,7 @@ void process_packet(
     }
 
     int slotCursor = scanSlot;
+    const int64_t packetTimeUs = now_monotonic_us();
     const bool hasMtSlot = caps.hasAbs[ABS_MT_SLOT];
 
     bool packetSetsTrackingId[kMaxSlots]{};
@@ -692,18 +1032,20 @@ void process_packet(
     for (int i = 0; i < kMaxSlots; ++i) {
         if (!slots[i].active) continue;
         if (slots[i].touchedInPacket || slots[i].justStarted) {
-            compute_slot_trajectory(slots[i], caps, cfgSnapshot);
+            compute_slot_trajectory(slots[i], caps, cfgSnapshot, packetTimeUs);
+        } else if (slots[i].inDrag) {
+            advance_auto_hold_slot(slots[i], caps, cfgSnapshot, packetTimeUs);
         }
     }
 
     outEvents.clear();
-    bool emittedSlotXY[kMaxSlots]{};
+    bool emittedCapturedXY[kMaxSlots]{};
     bool emittedTrackingId[kMaxSlots]{};
     int curSlot = emitSlot;
 
-    auto flushSlotXYIfNeeded = [&](int s, const struct timeval& tv, bool allowSlotSwitch) {
-        if (s < 0 || s >= kMaxSlots || !slots[s].active ||
-            !slots[s].touchedInPacket || emittedSlotXY[s]) {
+    auto flushCapturedSlotXYIfNeeded = [&](int s, const struct timeval& tv, bool allowSlotSwitch) {
+        if (s < 0 || s >= kMaxSlots || !slots[s].active || !slots[s].isCaptured() ||
+            !slots[s].touchedInPacket || emittedCapturedXY[s]) {
             return;
         }
         if (packetSetsTrackingId[s] && !emittedTrackingId[s]) {
@@ -748,10 +1090,52 @@ void process_packet(
             ey.value = slots[0].outRawY;
             outEvents.push_back(ey);
         }
-        emittedSlotXY[s] = true;
+        emittedCapturedXY[s] = true;
     };
 
-    auto restoreScanSlot = [&](const struct timeval& tv) {
+    auto flushPendingAutoHoldSlots = [&](const struct timeval& tv) {
+        for (int s = 0; s < kMaxSlots; ++s) {
+            if (!slots[s].active || !slots[s].pendingAutoEmit) continue;
+            if (hasMtSlot) {
+                if (curSlot != s) {
+                    struct input_event es{};
+                    es.time = tv;
+                    es.type = EV_ABS;
+                    es.code = ABS_MT_SLOT;
+                    es.value = s;
+                    outEvents.push_back(es);
+                    curSlot = s;
+                }
+                struct input_event ex{};
+                ex.time = tv;
+                ex.type = EV_ABS;
+                ex.code = ABS_MT_POSITION_X;
+                ex.value = slots[s].outRawX;
+                outEvents.push_back(ex);
+
+                struct input_event ey{};
+                ey.time = tv;
+                ey.type = EV_ABS;
+                ey.code = ABS_MT_POSITION_Y;
+                ey.value = slots[s].outRawY;
+                outEvents.push_back(ey);
+            } else if (s == 0) {
+                struct input_event ex{};
+                ex.time = tv;
+                ex.type = EV_ABS;
+                ex.code = ABS_X;
+                ex.value = slots[0].outRawX;
+                outEvents.push_back(ex);
+
+                struct input_event ey{};
+                ey.time = tv;
+                ey.type = EV_ABS;
+                ey.code = ABS_Y;
+                ey.value = slots[0].outRawY;
+                outEvents.push_back(ey);
+            }
+            slots[s].pendingAutoEmit = false;
+        }
         if (hasMtSlot && curSlot != scanSlot) {
             struct input_event er{};
             er.time = tv;
@@ -768,7 +1152,7 @@ void process_packet(
             if (ev.code == ABS_MT_SLOT) {
                 const int nextSlot = clamp_i32(ev.value, 0, kMaxSlots - 1);
                 if (nextSlot != curSlot) {
-                    flushSlotXYIfNeeded(curSlot, ev.time, false);
+                    flushCapturedSlotXYIfNeeded(curSlot, ev.time, false);
                 }
                 curSlot = nextSlot;
                 outEvents.push_back(ev);
@@ -784,28 +1168,29 @@ void process_packet(
                 continue;
             }
             if (ev.code == ABS_MT_POSITION_X || ev.code == ABS_MT_POSITION_Y) {
-                if (slots[curSlot].active) {
-                    if (!emittedSlotXY[curSlot] &&
+                if (slots[curSlot].active && slots[curSlot].isCaptured()) {
+                    if (!emittedCapturedXY[curSlot] &&
                         (!packetSetsTrackingId[curSlot] || emittedTrackingId[curSlot])) {
-                        flushSlotXYIfNeeded(curSlot, ev.time, false);
+                        flushCapturedSlotXYIfNeeded(curSlot, ev.time, false);
                     }
                     continue;
                 }
             }
-            if ((ev.code == ABS_X || ev.code == ABS_Y) && !hasMtSlot && slots[0].active) {
-                if (!emittedSlotXY[0]) {
-                    flushSlotXYIfNeeded(0, ev.time, false);
+            if ((ev.code == ABS_X || ev.code == ABS_Y) && !hasMtSlot &&
+                slots[0].active && slots[0].isCaptured()) {
+                if (!emittedCapturedXY[0]) {
+                    flushCapturedSlotXYIfNeeded(0, ev.time, false);
                 }
                 continue;
             }
         } else if (ev.type == EV_SYN && ev.code == SYN_REPORT) {
-            flushSlotXYIfNeeded(curSlot, ev.time, false);
+            flushCapturedSlotXYIfNeeded(curSlot, ev.time, false);
             for (int s = 0; s < kMaxSlots; ++s) {
-                if (!emittedSlotXY[s] && slots[s].active && slots[s].touchedInPacket) {
-                    flushSlotXYIfNeeded(s, ev.time, true);
+                if (!emittedCapturedXY[s] && slots[s].active && slots[s].isCaptured() && slots[s].touchedInPacket) {
+                    flushCapturedSlotXYIfNeeded(s, ev.time, true);
                 }
             }
-            restoreScanSlot(ev.time);
+            flushPendingAutoHoldSlots(ev.time);
             outEvents.push_back(ev);
             continue;
         }
@@ -816,6 +1201,96 @@ void process_packet(
 
     write_events_reliable(ufd, outEvents.data(), outEvents.size());
     g_filtered_packets.fetch_add(1, std::memory_order_relaxed);
+}
+
+void emit_auto_hold_tick(
+    int ufd,
+    const TouchDeviceCaps& caps,
+    SlotState* slots,
+    int scanSlot,
+    int& emitSlot,
+    std::vector<struct input_event>& tickEvents
+) {
+    MotorConfig cfgSnapshot;
+    {
+        std::lock_guard<std::mutex> lock(g_cfg_mutex);
+        cfgSnapshot = g_cfg;
+    }
+
+    const int64_t nowUs = now_monotonic_us();
+    struct timeval tv{};
+    gettimeofday(&tv, nullptr);
+
+    const bool hasMtSlot = caps.hasAbs[ABS_MT_SLOT];
+    tickEvents.clear();
+
+    for (int s = 0; s < kMaxSlots; ++s) {
+        if (!slots[s].active || !slots[s].hasSentOut || !slots[s].inDrag) continue;
+
+        advance_auto_hold_slot(slots[s], caps, cfgSnapshot, nowUs);
+        if (!slots[s].pendingAutoEmit) continue;
+
+        if (hasMtSlot) {
+            if (emitSlot != s) {
+                struct input_event es{};
+                es.time = tv;
+                es.type = EV_ABS;
+                es.code = ABS_MT_SLOT;
+                es.value = s;
+                tickEvents.push_back(es);
+                emitSlot = s;
+            }
+            struct input_event ex{};
+            ex.time = tv;
+            ex.type = EV_ABS;
+            ex.code = ABS_MT_POSITION_X;
+            ex.value = slots[s].outRawX;
+            tickEvents.push_back(ex);
+
+            struct input_event ey{};
+            ey.time = tv;
+            ey.type = EV_ABS;
+            ey.code = ABS_MT_POSITION_Y;
+            ey.value = slots[s].outRawY;
+            tickEvents.push_back(ey);
+        } else if (s == 0) {
+            struct input_event ex{};
+            ex.time = tv;
+            ex.type = EV_ABS;
+            ex.code = ABS_X;
+            ex.value = slots[0].outRawX;
+            tickEvents.push_back(ex);
+
+            struct input_event ey{};
+            ey.time = tv;
+            ey.type = EV_ABS;
+            ey.code = ABS_Y;
+            ey.value = slots[0].outRawY;
+            tickEvents.push_back(ey);
+        }
+        slots[s].pendingAutoEmit = false;
+    }
+
+    if (!tickEvents.empty()) {
+        if (hasMtSlot && emitSlot != scanSlot) {
+            struct input_event er{};
+            er.time = tv;
+            er.type = EV_ABS;
+            er.code = ABS_MT_SLOT;
+            er.value = scanSlot;
+            tickEvents.push_back(er);
+            emitSlot = scanSlot;
+        }
+        struct input_event syn{};
+        syn.time = tv;
+        syn.type = EV_SYN;
+        syn.code = SYN_REPORT;
+        syn.value = 0;
+        tickEvents.push_back(syn);
+
+        write_events_reliable(ufd, tickEvents.data(), tickEvents.size());
+        g_filtered_packets.fetch_add(1, std::memory_order_relaxed);
+    }
 }
 
 void* touch_worker_main(void* arg) {
@@ -837,6 +1312,8 @@ void* touch_worker_main(void* arg) {
     packet.reserve(32);
     std::vector<struct input_event> outEvents;
     outEvents.reserve(64);
+    std::vector<struct input_event> tickEvents;
+    tickEvents.reserve(24);
 
     struct input_event buf[64]{};
     struct pollfd pfd{};
@@ -844,13 +1321,25 @@ void* touch_worker_main(void* arg) {
     pfd.events = POLLIN;
 
     while (g_running.load(std::memory_order_acquire)) {
-        const int pr = poll(&pfd, 1, 80);
+        bool anyAutoHoldActive = false;
+        for (int i = 0; i < kMaxSlots; ++i) {
+            if (slots[i].active && slots[i].hasSentOut && slots[i].inDrag) {
+                anyAutoHoldActive = true;
+                break;
+            }
+        }
+        int pr = poll(&pfd, 1, anyAutoHoldActive ? 8 : 80);
         if (pr < 0) {
             if (errno == EINTR) continue;
             LOGW("poll failed errno=%d", errno);
             break;
         }
-        if (pr == 0) continue;
+        if (pr == 0) {
+            if (anyAutoHoldActive) {
+                emit_auto_hold_tick(ufd, caps, slots, scanSlot, emitSlot, tickEvents);
+            }
+            continue;
+        }
 
         if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) {
             LOGW("poll hangup/error revents=%d", pfd.revents);
@@ -917,7 +1406,24 @@ void update_config_values(
     jint screenW,
     jint screenH,
     jint rotation,
+    jboolean dragEnabled,
+    jint dragPercent,
+    jfloat dragCxPx,
+    jfloat dragCyPx,
+    jfloat dragRadiusPx,
+    jboolean stableEnabled,
+    jint stablePercent,
+    jint stableDelayMs,
+    jfloat stableCxPx,
+    jfloat stableCyPx,
+    jfloat stableRadiusPx,
+    jboolean focusEnabled,
+    jfloat focusCxPx,
+    jfloat focusCyPx,
+    jfloat focusRadiusPx,
+    jint touchAreaMode,
     jboolean sensiEnabled,
+    jboolean sensiAccel,
     jfloat sensiX,
     jfloat sensiY
 ) {
@@ -926,7 +1432,27 @@ void update_config_values(
     g_cfg.screenH = std::max(100, static_cast<int>(screenH));
     g_cfg.rotation = static_cast<int>(rotation) & 3;
 
+    g_cfg.dragEnabled = (dragEnabled == JNI_TRUE);
+    g_cfg.dragPercent = std::max(0, std::min(100, static_cast<int>(dragPercent)));
+    g_cfg.dragCxPx = sanitize_float(dragCxPx, 0.0f);
+    g_cfg.dragCyPx = sanitize_float(dragCyPx, 0.0f);
+    g_cfg.dragRadiusPx = clampf_val(dragRadiusPx, 0.0f, 10000.0f);
+
+    g_cfg.stableEnabled = (stableEnabled == JNI_TRUE);
+    g_cfg.stablePercent = std::max(0, std::min(100, static_cast<int>(stablePercent)));
+    g_cfg.stableDelayMs = std::max(0, std::min(300, static_cast<int>(stableDelayMs)));
+    g_cfg.stableCxPx = sanitize_float(stableCxPx, 0.0f);
+    g_cfg.stableCyPx = sanitize_float(stableCyPx, 0.0f);
+    g_cfg.stableRadiusPx = clampf_val(stableRadiusPx, 0.0f, 10000.0f);
+
+    g_cfg.focusEnabled = (focusEnabled == JNI_TRUE);
+    g_cfg.focusCxPx = sanitize_float(focusCxPx, 0.0f);
+    g_cfg.focusCyPx = sanitize_float(focusCyPx, 0.0f);
+    g_cfg.focusRadiusPx = clampf_val(focusRadiusPx, 0.0f, 10000.0f);
+
+    g_cfg.touchAreaMode = std::max(0, std::min(3, static_cast<int>(touchAreaMode)));
     g_cfg.sensiEnabled = (sensiEnabled == JNI_TRUE);
+    g_cfg.sensiAccel = (sensiAccel == JNI_TRUE);
     g_cfg.sensiX = clampf_val(sensiX, 0.5f, 5.0f);
     g_cfg.sensiY = clampf_val(sensiY, 0.5f, 5.0f);
 }
@@ -1024,28 +1550,34 @@ Java_com_example_shizuku_NexoraTouchMotorBridge_nativeStartOrUpdateMotor(
     jint screenW,
     jint screenH,
     jint rotation,
-    jboolean /* dragEnabled */,
-    jint /* dragPercent */,
-    jfloat /* dragCxPx */,
-    jfloat /* dragCyPx */,
-    jfloat /* dragRadiusPx */,
-    jboolean /* stableEnabled */,
-    jint /* stablePercent */,
-    jint /* stableDelayMs */,
-    jfloat /* stableCxPx */,
-    jfloat /* stableCyPx */,
-    jfloat /* stableRadiusPx */,
-    jboolean /* focusEnabled */,
-    jfloat /* focusCxPx */,
-    jfloat /* focusCyPx */,
-    jfloat /* focusRadiusPx */,
-    jint /* touchAreaMode */,
+    jboolean dragEnabled,
+    jint dragPercent,
+    jfloat dragCxPx,
+    jfloat dragCyPx,
+    jfloat dragRadiusPx,
+    jboolean stableEnabled,
+    jint stablePercent,
+    jint stableDelayMs,
+    jfloat stableCxPx,
+    jfloat stableCyPx,
+    jfloat stableRadiusPx,
+    jboolean focusEnabled,
+    jfloat focusCxPx,
+    jfloat focusCyPx,
+    jfloat focusRadiusPx,
+    jint touchAreaMode,
     jboolean sensiEnabled,
-    jboolean /* sensiAccel */,
+    jboolean sensiAccel,
     jfloat sensiX,
     jfloat sensiY
 ) {
-    update_config_values(screenW, screenH, rotation, sensiEnabled, sensiX, sensiY);
+    update_config_values(
+        screenW, screenH, rotation,
+        dragEnabled, dragPercent, dragCxPx, dragCyPx, dragRadiusPx,
+        stableEnabled, stablePercent, stableDelayMs, stableCxPx, stableCyPx, stableRadiusPx,
+        focusEnabled, focusCxPx, focusCyPx, focusRadiusPx,
+        touchAreaMode, sensiEnabled, sensiAccel, sensiX, sensiY
+    );
 
     MotorConfig cfgSnapshot;
     {
@@ -1053,10 +1585,20 @@ Java_com_example_shizuku_NexoraTouchMotorBridge_nativeStartOrUpdateMotor(
         cfgSnapshot = g_cfg;
     }
 
-    const bool sensiActive = cfgSnapshot.sensiEnabled &&
-        (cfgSnapshot.sensiX != 1.0f || cfgSnapshot.sensiY != 1.0f);
+    const bool sensiZoneActive = cfgSnapshot.sensiEnabled && (
+        fabsf(cfgSnapshot.sensiX - 1.0f) > 0.02f ||
+        fabsf(cfgSnapshot.sensiY - 1.0f) > 0.02f ||
+        cfgSnapshot.curveMode != 0 ||
+        cfgSnapshot.sensiAccel
+    ) && (cfgSnapshot.touchAreaMode != 3 || (cfgSnapshot.focusEnabled && cfgSnapshot.focusRadiusPx > 1.0f));
 
-    if (!sensiActive) {
+    const bool anyModifierActive =
+        (cfgSnapshot.dragEnabled && cfgSnapshot.dragPercent > 0 && cfgSnapshot.dragRadiusPx > 1.0f) ||
+        (cfgSnapshot.stableEnabled && cfgSnapshot.stablePercent > 0 && cfgSnapshot.stableRadiusPx > 1.0f) ||
+        (cfgSnapshot.focusEnabled && cfgSnapshot.sensiEnabled && cfgSnapshot.focusRadiusPx > 1.0f) ||
+        sensiZoneActive;
+
+    if (!anyModifierActive) {
         std::string stopped = stop_motor_internal();
         return env->NewStringUTF(("STANDBY:" + stopped).c_str());
     }
@@ -1069,13 +1611,30 @@ JNIEXPORT jstring JNICALL
 Java_com_example_shizuku_NexoraTouchMotorBridge_nativeUpdateSensitivityCurve(
     JNIEnv* env,
     jobject /* thiz */,
-    jint /* curveMode */,
-    jfloat /* midX */,
-    jfloat /* midY */,
-    jint /* smoothing */,
-    jfloat /* deadzonePx */
+    jint curveMode,
+    jfloat midX,
+    jfloat midY,
+    jint smoothing,
+    jfloat deadzonePx
 ) {
-    return env->NewStringUTF("CURVA_DESATIVADA");
+    const int m = clamp_i32(static_cast<int>(curveMode), 0, 3);
+    const float mx = clampf_val(midX, 0.5f, 5.0f);
+    const float my = clampf_val(midY, 0.5f, 5.0f);
+    const int sm = clamp_i32(static_cast<int>(smoothing), 0, 100);
+    const float dz = clampf_val(deadzonePx, 0.0f, 4.0f);
+
+    {
+        std::lock_guard<std::mutex> lock(g_cfg_mutex);
+        g_cfg.curveMode = m;
+        g_cfg.curveMidX = mx;
+        g_cfg.curveMidY = my;
+        g_cfg.curveSmoothing = sm;
+        g_cfg.curveDeadzonePx = dz;
+    }
+
+    char buf[128];
+    snprintf(buf, sizeof(buf), "CURVA_OK:mode=%d|midX=%.2f|midY=%.2f|sm=%d", m, mx, my, sm);
+    return env->NewStringUTF(buf);
 }
 
 JNIEXPORT jstring JNICALL
@@ -1098,15 +1657,18 @@ Java_com_example_shizuku_NexoraTouchMotorBridge_nativeGetStatus(
         std::lock_guard<std::mutex> lock(g_cfg_mutex);
         snap = g_cfg;
     }
-    char buf[256];
+    char buf[320];
     snprintf(
         buf,
         sizeof(buf),
-        "%s|pkts=%lld|sensi=%.2fx%.2f",
+        "%s|pkts=%lld|cap=%lld|pass=%lld|curve=%d|mid=%.2fx%.2f",
         st.c_str(),
         static_cast<long long>(g_filtered_packets.load(std::memory_order_relaxed)),
-        snap.sensiX,
-        snap.sensiY
+        static_cast<long long>(g_captured_touches.load(std::memory_order_relaxed)),
+        static_cast<long long>(g_passthrough_touches.load(std::memory_order_relaxed)),
+        snap.curveMode,
+        snap.curveMidX,
+        snap.curveMidY
     );
     return env->NewStringUTF(buf);
 }

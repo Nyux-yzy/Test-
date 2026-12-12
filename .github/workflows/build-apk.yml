@@ -75,9 +75,11 @@ jobs:
           fi
           echo 'EMULATOR_AVAILABLE=true' >> "$GITHUB_ENV"
           sudo chmod a+rw /dev/kvm
-          sdkmanager 'emulator' 'platform-tools' 'system-images;android-35;google_apis;x86_64'
-          echo no | avdmanager create avd -n nexora-test -k 'system-images;android-35;google_apis;x86_64' --force
-          nohup emulator -avd nexora-test -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          tools_dir="$(dirname "$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f -print -quit)")"
+          test -x "$tools_dir/sdkmanager"
+          "$tools_dir/sdkmanager" 'emulator' 'platform-tools' 'system-images;android-35;google_apis;x86_64'
+          echo no | "$tools_dir/avdmanager" create avd -n nexora-test -k 'system-images;android-35;google_apis;x86_64' --force
+          nohup "$ANDROID_HOME/emulator/emulator" -avd nexora-test -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
       - name: Compile both release APKs
         run: |
           key="$RUNNER_TEMP/nexora-validation.jks"
@@ -92,6 +94,7 @@ jobs:
       - name: Verify Home and compare release builds
         if: env.EMULATOR_AVAILABLE == 'true'
         run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
           timeout 180 adb wait-for-device
           timeout 180 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
           adb shell input keyevent 82

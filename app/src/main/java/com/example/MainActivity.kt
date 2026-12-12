@@ -49,6 +49,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -255,7 +256,7 @@ private fun NexoraAppShell(
 
     val gameSpaceVm: GameSpaceViewModel = viewModel(factory = vmFactory)
     val gameLabVm: GameLabViewModel = viewModel(factory = vmFactory)
-    val audioHudVm: AudioHudViewModel = viewModel(factory = vmFactory)
+    val shellViewModelOwner = checkNotNull(LocalViewModelStoreOwner.current)
     val systemVm: SystemViewModel = viewModel(factory = vmFactory)
 
     fun navigateToMainTab(tab: NexoraMainTab) {
@@ -378,6 +379,10 @@ private fun NexoraAppShell(
                         }
                     }
                     composable<NexoraDestination.AudioHud> {
+                        val audioHudVm: AudioHudViewModel = viewModel(
+                            viewModelStoreOwner = shellViewModelOwner,
+                            factory = vmFactory
+                        )
                         SubScreenTopBarShell(
                             title = "Áudio EQ & HUD",
                             onBack = { navController.popBackStack() }

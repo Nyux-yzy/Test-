@@ -76,9 +76,15 @@ class GameSpaceViewModel(
 
     private val lastPingMs = MutableStateFlow<Int?>(null)
 
+    val pinnedGames: StateFlow<List<GameProfile>> = gameRepository.pinnedGames.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
     private val baseFlow = combine(
         _telemetry,
-        gameRepository.pinnedGames,
+        pinnedGames,
         _installedApps,
         _isScanning,
         _isBoosting

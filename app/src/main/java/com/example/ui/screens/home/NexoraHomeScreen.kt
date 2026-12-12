@@ -87,7 +87,7 @@ fun NexoraHomeScreen(
     modifier: Modifier = Modifier
 ) {
     val state = viewModel.uiState
-    val pinnedGames = state.collectSelection { it.pinnedGames }
+    val pinnedGames = viewModel.pinnedGames.collectAsStateWithLifecycle().value
     val feedback = state.collectSelection { it.launchFeedbackMessage }
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -262,22 +262,21 @@ fun NexoraHomeScreen(
             }
 
             item(key = "sensi_status_strip") {
-                val sensiSubtitle = FloatingOverlayBus.state.collectSelection { overlay ->
-                    val value = if (overlay.sensiEnabled) {
-                        String.format(
-                            "%.2fx • %.2fx",
-                            overlay.sensiX.coerceIn(0.5f, 5.0f),
-                            overlay.sensiY.coerceIn(0.5f, 5.0f)
-                        )
-                    } else {
-                        "STANDBY"
-                    }
-                    "${overlay.sensiCurveMode.label} • $value"
+                val (curveLabel, x, y) = FloatingOverlayBus.state.collectSelection { overlay ->
+                    Triple(
+                        overlay.sensiCurveMode.label,
+                        overlay.sensiX.coerceIn(0.5f, 5.0f).takeIf { overlay.sensiEnabled },
+                        overlay.sensiY.coerceIn(0.5f, 5.0f).takeIf { overlay.sensiEnabled }
+                    )
+                }
+                val sensiValue = remember(x, y) {
+                    if (x != null && y != null) String.format("%.2fx • %.2fx", x, y)
+                    else "STANDBY"
                 }
                 NexoraActionRowCard(
                     icon = Icons.Outlined.Tune,
                     title = "Sensi no Flutuante",
-                    subtitle = sensiSubtitle,
+                    subtitle = "$curveLabel • $sensiValue",
                     onClick = onOpenSensitivityEngine,
                     testTag = "home_sensi_graphics_engine_card"
                 )

@@ -1718,8 +1718,6 @@ class FloatingModMenuViewBuilder(
             circleSizeDp = state.dragCircleSizeDp,
             opacityPercent = state.dragCircleOpacity,
             shizukuReady = shizuku.isReady,
-            nativeMotorActive = shizuku.isNativeMotorActive,
-            nativeMotorLabel = shizuku.nativeMotorStatus
         )
     }
 

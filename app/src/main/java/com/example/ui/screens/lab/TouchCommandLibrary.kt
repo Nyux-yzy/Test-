@@ -37,11 +37,14 @@ private val commandGroups = listOf("Mira Clean", "Touch", "AIM_SUPER", "TouchIos
 private const val commandAssetDirectory = "touch_commands"
 
 @Composable
-internal fun TouchCommandLibrary() {
+internal fun TouchCommandLibrary(
+    groups: List<String> = commandGroups,
+    profiles: List<SessionTouchProfile> = SessionTouchProfile.entries
+) {
     val context = LocalContext.current
     var profileName by rememberSaveable { mutableStateOf(SessionTouchProfiles.selected(context).name) }
-    var group by rememberSaveable { mutableStateOf(commandGroups.first()) }
-    var selectedFile by rememberSaveable { mutableStateOf<String?>(null) }
+    var group by rememberSaveable(groups) { mutableStateOf(groups.first()) }
+    var selectedFile by rememberSaveable(groups) { mutableStateOf<String?>(null) }
     val listedGroup by produceState<Pair<String, List<String>>?>(null, group) {
         value = group to withContext(Dispatchers.IO) {
             try {
@@ -53,37 +56,42 @@ internal fun TouchCommandLibrary() {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Perfil ao abrir um jogo", style = MaterialTheme.typography.titleMedium)
-        Text("Aplica tempo de toque longo e animações via Shizuku. Restaura os valores ao sair.")
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            SessionTouchProfile.entries.forEach { profile ->
-                FilterChip(
-                    selected = profileName == profile.name,
-                    onClick = {
-                        SessionTouchProfiles.select(context, profile)
-                        profileName = profile.name
-                    },
-                    label = { Text(profile.label) }
-                )
+        if (profiles.isNotEmpty()) {
+            Text("Perfil ao abrir um jogo", style = MaterialTheme.typography.titleMedium)
+            Text("Aplica tempo de toque longo e animações via Shizuku. Restaura os valores ao sair.")
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                profiles.forEach { profile ->
+                    FilterChip(
+                        selected = profileName == profile.name,
+                        onClick = {
+                            SessionTouchProfiles.select(context, profile)
+                            profileName = profile.name
+                        },
+                        label = { Text(profile.label) }
+                    )
+                }
             }
+            Text("Selecionado: ${SessionTouchProfile.valueOf(profileName).label}")
         }
         Text(
             "Comandos originais para consulta e cópia. O efeito depende do aparelho e das permissões.",
             style = MaterialTheme.typography.bodyMedium
         )
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            commandGroups.forEach { name ->
-                FilterChip(
-                    selected = group == name,
-                    onClick = { group = name },
-                    label = { Text(name) }
-                )
+        if (groups.size > 1) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                groups.forEach { name ->
+                    FilterChip(
+                        selected = group == name,
+                        onClick = { group = name },
+                        label = { Text(name) }
+                    )
+                }
             }
         }
 

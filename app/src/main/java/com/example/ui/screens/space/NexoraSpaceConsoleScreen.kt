@@ -32,18 +32,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +56,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,7 +68,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -86,9 +82,11 @@ import com.example.data.model.BackgroundAppMemoryItem
 import com.example.data.model.DeviceTelemetry
 import com.example.data.model.GameProfile
 import com.example.overlay.NexoraFloatingService
+import com.example.shizuku.SessionTouchProfile
 import com.example.shizuku.ShizukuBridge
 import com.example.ui.components.GameAppIcon
 import com.example.ui.components.NexoraOrbEmblem
+import com.example.ui.screens.lab.TouchCommandLibrary
 import com.example.ui.theme.NexoraEmerald
 import com.example.ui.theme.NexoraMonoStyles
 import kotlinx.coroutines.delay
@@ -98,10 +96,13 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private enum class ConsoleRailTab(val icon: ImageVector, val label: String) {
-    GAMES(Icons.Rounded.SportsEsports, "Jogos"),
-    PERFORMANCE(Icons.Rounded.Speed, "Desempenho"),
-    BATTERY(Icons.Rounded.BatteryChargingFull, "Bateria"),
+private enum class ConsoleRailTab(val label: String) {
+    GAMES("Jogos"),
+    TOUCH("Toque"),
+    MIRA("Mira Clean"),
+    PERFORMANCE("Desempenho"),
+    BATTERY("Bateria"),
+    SCRIPTS("Scripts"),
 }
 
 private val CONSOLE_CYAN = Color(0xFF24F3FF)
@@ -125,7 +126,7 @@ fun NexoraSpaceConsoleScreen(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var activeTab by remember { mutableStateOf(ConsoleRailTab.GAMES) }
+    var activeTab by rememberSaveable { mutableStateOf(ConsoleRailTab.GAMES) }
     var selectedPackage by remember { mutableStateOf("") }
     var clockText by remember { mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
 
@@ -185,78 +186,41 @@ fun NexoraSpaceConsoleScreen(
         val isCompactPortrait = maxWidth < 540.dp
         val isShortLandscape = maxHeight < 420.dp
 
-        Row(modifier = Modifier.fillMaxSize()) {
-            // Left Vertical Sidebar Rail matching video 00:03-00:12
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                    .width(if (isCompactPortrait) 58.dp else 164.dp)
-                    .fillMaxHeight()
-                    .background(Color(0xFF071024))
-                    .padding(vertical = 12.dp)
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().background(Color(0xFF071024))
+                    .padding(horizontal = 12.dp, vertical = if (isShortLandscape) 4.dp else 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                NexoraOrbEmblem(size = if (isCompactPortrait) 40.dp else 46.dp)
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ConsoleRailTab.entries.forEach { tab ->
-                        val selected = activeTab == tab
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (selected) Color(0xFF0E2B57) else Color.Transparent)
-                                .clickable { activeTab = tab }
-                                .testTag("console_rail_${tab.name}")
-                                .padding(horizontal = if (isCompactPortrait) 0.dp else 10.dp, vertical = 8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(3.dp)
-                                    .height(30.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(if (selected) CONSOLE_CYAN else Color.Transparent)
-                            )
-                            Spacer(modifier = Modifier.width(if (isCompactPortrait) 5.dp else 10.dp))
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label,
-                                tint = if (selected) CONSOLE_CYAN else Color(0xFF8AA4CF),
-                                modifier = Modifier.size(22.dp)
-                            )
-                            if (!isCompactPortrait) {
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = tab.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) Color.White else Color(0xFF9FB4D8)
-                                )
+                NexoraOrbEmblem(size = if (isShortLandscape) 30.dp else 36.dp)
+                Text(
+                    "Game Space",
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(onClick = onExitConsole, modifier = Modifier.testTag("console_exit_button")) {
+                    Text("Sair")
+                }
+            }
+            if (isCompactPortrait) {
+                Column(Modifier.padding(horizontal = 10.dp)) {
+                    ConsoleRailTab.entries.chunked(3).forEach { tabs ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            tabs.forEach { tab ->
+                                ConsoleSectionChip(tab, activeTab, { activeTab = tab }, Modifier.weight(1f))
                             }
                         }
                     }
                 }
-
-                Surface(
-                    onClick = onExitConsole,
-                    shape = CircleShape,
-                    color = Color(0xFF091430),
-                    modifier = Modifier
-                        .size(if (isCompactPortrait) 38.dp else 44.dp)
-                        .border(1.dp, CONSOLE_BORDER, CircleShape)
-                        .testTag("console_exit_button")
+            } else {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.PowerSettingsNew,
-                            contentDescription = "Sair do Game Space",
-                            tint = Color(0xFF8B9AB0),
-                            modifier = Modifier.size(20.dp)
-                        )
+                    items(ConsoleRailTab.entries) { tab ->
+                        ConsoleSectionChip(tab, activeTab, { activeTab = tab })
                     }
                 }
             }
@@ -304,6 +268,28 @@ fun NexoraSpaceConsoleScreen(
                         )
                     }
 
+                    ConsoleRailTab.TOUCH, ConsoleRailTab.MIRA, ConsoleRailTab.SCRIPTS -> {
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                                .verticalScroll(rememberScrollState()).padding(bottom = 16.dp)
+                        ) {
+                            when (activeTab) {
+                                ConsoleRailTab.TOUCH -> TouchCommandLibrary(
+                                    groups = listOf("Touch"),
+                                    profiles = listOf(SessionTouchProfile.OFF, SessionTouchProfile.TOUCH)
+                                )
+                                ConsoleRailTab.MIRA -> TouchCommandLibrary(
+                                    groups = listOf("Mira Clean"),
+                                    profiles = listOf(SessionTouchProfile.OFF, SessionTouchProfile.MIRA_CLEAN)
+                                )
+                                else -> TouchCommandLibrary(
+                                    groups = listOf("AIM_SUPER", "TouchIosLite"),
+                                    profiles = emptyList()
+                                )
+                            }
+                        }
+                    }
+
                     ConsoleRailTab.PERFORMANCE -> {
                         DesempenhoConsoleTab(
                             state = state,
@@ -346,6 +332,21 @@ fun NexoraSpaceConsoleScreen(
 }
 
 @Composable
+private fun ConsoleSectionChip(
+    tab: ConsoleRailTab,
+    activeTab: ConsoleRailTab,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    FilterChip(
+        selected = tab == activeTab,
+        onClick = onClick,
+        label = { Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        modifier = modifier.testTag("console_rail_${tab.name}")
+    )
+}
+
+@Composable
 private fun ConsoleHeaderBar(
     activeTab: ConsoleRailTab,
     telemetry: DeviceTelemetry,
@@ -367,6 +368,7 @@ private fun ConsoleHeaderBar(
                 ConsoleRailTab.GAMES -> "Escolher jogo"
                 ConsoleRailTab.PERFORMANCE -> "Desempenho"
                 ConsoleRailTab.BATTERY -> "Bateria"
+                ConsoleRailTab.TOUCH, ConsoleRailTab.MIRA, ConsoleRailTab.SCRIPTS -> activeTab.label
             },
             style = if (isCompact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
@@ -431,6 +433,7 @@ private fun ConsoleHeaderBar(
                         )
                     }
                 }
+                ConsoleRailTab.TOUCH, ConsoleRailTab.MIRA, ConsoleRailTab.SCRIPTS -> Unit
             }
 
             if (!isCompact && shizukuReady) {

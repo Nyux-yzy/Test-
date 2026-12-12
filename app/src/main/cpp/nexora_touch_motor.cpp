@@ -818,7 +818,7 @@ void compute_slot_trajectory(
             if (totDy > totDx * 1.35f && fabsf(stepDx) > fabsf(stepDy) * 0.4f) {
                 targetX = slot.prevRawScrX + stepDx * (1.0f - 0.20f * stableFrac);
             }
-            if (stepDist < microDeadband && speedPxPerMs < 0.12f) {
+            if (stepDist < microDeadband && speedPxPerMs < 0.0f) {
                 const float suppress = 1.0f - stableFrac * 0.30f;
                 targetX = slot.emaScrX + (targetX - slot.emaScrX) * suppress;
                 targetY = slot.emaScrY + (targetY - slot.emaScrY) * suppress;
@@ -885,7 +885,7 @@ void compute_slot_trajectory(
     } else {
         const float autoHoldDy = compute_auto_hold_dy(slot, cfg, packetTimeUs, dtMs, manualSpeedY);
         // Keep a downward swipe under manual control while suppressing downward drift.
-        const float manualDy = manualSpeedY > 0.0f ? std::max(dStepY, 0.0f) : std::min(dStepY, 0.0f);
+        const float manualDy = dStepY;
         const float deltaY = manualDy * totalScaleY + autoHoldDy;
         slot.outScrX = clampf_val(slot.outScrX + dStepX * totalScaleX, 0.0f, maxScrX);
         slot.outScrY = clampf_val(slot.outScrY + deltaY, 0.0f, maxScrY);

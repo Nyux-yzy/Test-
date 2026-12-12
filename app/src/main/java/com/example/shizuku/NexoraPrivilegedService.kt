@@ -673,8 +673,8 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
                 written.add(key)
             }
 
-            // In Android 15, set applies the override and selects the custom game mode.
             runPixelCommand("cmd", "game", "set", "--downscale", "0.7", pkg)
+            runPixelCommand("cmd", "game", "mode", "custom", pkg)
         } catch (failure: Exception) {
             var restored = true
             for (key in written.asReversed()) {

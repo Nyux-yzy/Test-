@@ -1,0 +1,4 @@
+settings put global input_boost_enabled 1
+settings put global input_boost_freq 3800000
+settings put global ro.min_pointer_dur 0
+settings put secure long_press_timeout 120

@@ -1,0 +1,3 @@
+cmd device_config put activity_manager high_fps_config on
+cmd device_config put activity_manager fpsbooster_enable 1
+settings put global sustained_performance_mode 1

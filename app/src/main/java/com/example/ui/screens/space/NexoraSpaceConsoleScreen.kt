@@ -164,8 +164,8 @@ fun NexoraSpaceConsoleScreen(
         state.pinnedGames.firstOrNull { it.packageName == selectedPackage } ?: state.pinnedGames.firstOrNull()
     }
 
-    fun launchWithFloating(profile: GameProfile) {
-        viewModel.launchGame(profile) {
+    fun launchWithFloating(profile: GameProfile, pixel70: Boolean = false) {
+        viewModel.launchGame(profile, pixel70 = pixel70) {
             if (Settings.canDrawOverlays(context)) {
                 NexoraFloatingService.startForGameLaunch(
                     context = context,
@@ -292,11 +292,14 @@ fun NexoraSpaceConsoleScreen(
                             isCompact = isCompactPortrait,
                             isShortLandscape = isShortLandscape,
                             onSelectGame = { selectedPackage = it.packageName },
-                            onEditGame = ::launchWithFloating,
+                            onEditGame = { launchWithFloating(it) },
                             onAddGame = viewModel::openAddAppSheet,
                             onLaunchGame = {
-                                selectedGame?.let(::launchWithFloating) ?: viewModel.openAddAppSheet()
+                                selectedGame?.let { launchWithFloating(it) } ?: viewModel.openAddAppSheet()
                             },
+                            onLaunchPixel70 = selectedGame?.takeIf {
+                                it.packageName == FREE_FIRE_PACKAGE
+                            }?.let { profile -> { launchWithFloating(profile, pixel70 = true) } },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -466,6 +469,7 @@ private fun EscolherJogoTab(
     onEditGame: (GameProfile) -> Unit,
     onAddGame: () -> Unit,
     onLaunchGame: () -> Unit,
+    onLaunchPixel70: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -541,6 +545,7 @@ private fun EscolherJogoTab(
             telemetry = state.telemetry,
             selectedGame = selectedGame,
             isCompact = isCompact,
+            onLaunchPixel70 = onLaunchPixel70,
             onLaunch = onLaunchGame
         )
     }
@@ -1220,6 +1225,7 @@ private fun ConsoleBottomTelemetryDock(
     telemetry: DeviceTelemetry,
     selectedGame: GameProfile?,
     isCompact: Boolean,
+    onLaunchPixel70: (() -> Unit)?,
     onLaunch: () -> Unit
 ) {
     val shape = RoundedCornerShape(22.dp)
@@ -1248,6 +1254,11 @@ private fun ConsoleBottomTelemetryDock(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (onLaunchPixel70 != null) {
+                        OutlinedButton(onClick = onLaunchPixel70) {
+                            Text("Pixel 70%", maxLines = 1)
+                        }
+                    }
                     Button(
                         onClick = onLaunch,
                         shape = RoundedCornerShape(16.dp),
@@ -1281,6 +1292,16 @@ private fun ConsoleBottomTelemetryDock(
                     DockMetric("PING", telemetry.lastPingMs?.let { "${it} ms" } ?: "--", Color.White)
                     DockMetric("DESEMPENHO", selectedGame?.modeEnum?.label ?: "Normal", CONSOLE_CYAN)
                     DockMetric("BATERIA", "${telemetry.batteryLevel}%", Color.White)
+                }
+
+                if (onLaunchPixel70 != null) {
+
+                    OutlinedButton(onClick = onLaunchPixel70) {
+
+                        Text("Pixel 70%", maxLines = 1)
+
+                    }
+
                 }
 
                 Button(

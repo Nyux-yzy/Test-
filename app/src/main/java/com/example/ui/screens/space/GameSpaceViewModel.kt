@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal const val FREE_FIRE_PACKAGE = "com.dts.freefireth"
+
 data class GameSpaceUiState(
     val telemetry: DeviceTelemetry = DeviceTelemetry(),
     val pinnedGames: List<GameProfile> = emptyList(),
@@ -334,11 +336,25 @@ class GameSpaceViewModel(
         }
     }
 
-    fun launchGame(profile: GameProfile, startFloating: () -> Boolean = { false }) {
-        viewModelScope.launch {
+    private var launchJob: Job? = null
+
+    fun launchGame(
+        profile: GameProfile,
+        pixel70: Boolean = false,
+        startFloating: () -> Boolean = { false }
+    ) {
+        if (launchJob?.isActive == true) return
+        launchJob = viewModelScope.launch {
             val savedPrefs = preferencesRepository.readInitialOverlayPrefs()
             val savedSensiX = savedPrefs.sensiX.coerceIn(0.5f, 5.0f)
             val savedSensiY = savedPrefs.sensiY.coerceIn(0.5f, 5.0f)
+            if (pixel70 && profile.packageName == FREE_FIRE_PACKAGE) {
+                val result = ShizukuBridge.applyFreeFirePixel70()
+                if (result != "OK") {
+                    _launchFeedback.value = result
+                    return@launch
+                }
+            }
             if (!appsScanner.launchPackage(profile.packageName)) {
                 _launchFeedback.value = "Não foi possível abrir ${profile.appName} neste dispositivo."
                 return@launch

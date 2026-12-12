@@ -251,6 +251,13 @@ object ShizukuBridge {
         return privilegedService
     }
 
+    suspend fun applyFreeFirePixel70(): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound()
+            ?: return@withContext "Conecte o Shizuku para usar Pixel 70%."
+        runCatching { service.applyFreeFirePixel70() }
+            .getOrElse { "Erro no Shizuku: ${it.message}" }
+    }
+
     suspend fun applyHighSensitivity(
         sensiX: Float,
         sensiY: Float,

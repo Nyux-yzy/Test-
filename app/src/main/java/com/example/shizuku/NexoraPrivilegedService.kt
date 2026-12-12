@@ -639,6 +639,77 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         return path
     }
 
+    @Synchronized
+    override fun applyFreeFirePixel70(): String {
+        val pkg = "com.dts.freefireth"
+        val keys = listOf(
+            "angle_gl_driver_selection_pkgs",
+            "angle_gl_driver_selection_values",
+            "angle_egl_features"
+        )
+        val before = mutableMapOf<String, String>()
+        val written = mutableListOf<String>()
+        try {
+            keys.forEach { key ->
+                before[key] = runPixelCommand("settings", "get", "global", key)
+            }
+            val packages = before.getValue(keys[0]).angleEntries().toMutableList()
+            val drivers = before.getValue(keys[1]).angleEntries().toMutableList()
+            val features = before.getValue(keys[2]).angleEntries().toMutableList()
+            check(packages.size == drivers.size) { "As listas do ANGLE estão desalinhadas." }
+            var index = packages.indexOf(pkg)
+            if (index < 0) {
+                index = packages.size
+                packages.add(pkg)
+                drivers.add("angle")
+            }
+            drivers[index] = "angle"
+            while (features.size <= index) features.add("")
+            features[index] = "forceNearestFiltering:forceNearestMipFiltering:forceTextureLodOffset4"
+
+            val values = listOf(packages, drivers, features)
+            keys.zip(values).forEach { (key, entries) ->
+                runPixelCommand("settings", "put", "global", key, entries.joinToString(","))
+                written.add(key)
+            }
+
+            // In Android 15, set applies the override and selects the custom game mode.
+            runPixelCommand("cmd", "game", "set", "--downscale", "0.7", pkg)
+        } catch (failure: Exception) {
+            var restored = true
+            for (key in written.asReversed()) {
+                val previous = before.getValue(key)
+                val result = runCatching {
+                    if (previous == "null") {
+                        runPixelCommand("settings", "delete", "global", key)
+                    } else {
+                        runPixelCommand("settings", "put", "global", key, previous)
+                    }
+                }
+                if (result.isFailure) restored = false
+            }
+            val details = failure.message ?: "Falha ao aplicar as configurações."
+            return if (restored) "Pixel 70%: $details"
+            else "Pixel 70%: $details A restauração do ANGLE ficou incompleta."
+        }
+
+        return runCatching { runPixelCommand("am", "force-stop", pkg) }
+            .fold(
+                onSuccess = { "OK" },
+                onFailure = { "Pixel 70% aplicado. Feche o Free Fire e tente abrir novamente." }
+            )
+    }
+
+    private fun String.angleEntries(): List<String> =
+        if (isEmpty() || this == "null") emptyList() else split(',')
+
+    private fun runPixelCommand(vararg args: String): String {
+        val process = ProcessBuilder(*args).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().use { it.readText().trim() }
+        check(process.waitFor() == 0) { output.ifBlank { "Falha em ${args.first()}." } }
+        return output
+    }
+
     override fun forceStopPackage(packageName: String?): String {
         val pkg = resolveTargetPackage(packageName) ?: return "Pacote inválido"
         if (pkg == BuildConfig.APPLICATION_ID) return "Ignorado"

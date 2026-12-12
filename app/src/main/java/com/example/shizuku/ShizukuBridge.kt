@@ -251,10 +251,10 @@ object ShizukuBridge {
         return privilegedService
     }
 
-    suspend fun applyFreeFirePixel70(): String = withContext(Dispatchers.IO) {
+    suspend fun applyPixel70(packageName: String): String = withContext(Dispatchers.IO) {
         val service = ensureServiceBound()
             ?: return@withContext "Conecte o Shizuku para usar Pixel 70%."
-        runCatching { service.applyFreeFirePixel70() }
+        runCatching { service.applyPixel70(packageName) }
             .getOrElse { "Erro no Shizuku: ${it.message}" }
     }
 

@@ -640,8 +640,11 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
     }
 
     @Synchronized
-    override fun applyFreeFirePixel70(): String {
-        val pkg = "com.dts.freefireth"
+    override fun applyPixel70(packageName: String?): String {
+        val pkg = packageName?.takeIf {
+            it.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")) &&
+                it != BuildConfig.APPLICATION_ID
+        } ?: return "Pacote inválido para Pixel 70%."
         val keys = listOf(
             "angle_gl_driver_selection_pkgs",
             "angle_gl_driver_selection_values",

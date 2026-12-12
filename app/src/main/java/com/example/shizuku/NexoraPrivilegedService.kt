@@ -184,63 +184,6 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
 
     override fun setStableAimTuning(enabled: Boolean, stablePercent: Int): String = "DESATIVADO"
 
-    override fun updateNativeTouchMotor(
-        screenW: Int,
-        screenH: Int,
-        rotation: Int,
-        dragEnabled: Boolean,
-        dragPercent: Int,
-        dragCxPx: Float,
-        dragCyPx: Float,
-        dragRadiusPx: Float,
-        stableEnabled: Boolean,
-        stablePercent: Int,
-        stableDelayMs: Int,
-        stableCxPx: Float,
-        stableCyPx: Float,
-        stableRadiusPx: Float,
-        focusEnabled: Boolean,
-        focusCxPx: Float,
-        focusCyPx: Float,
-        focusRadiusPx: Float,
-        touchAreaMode: Int,
-        sensiEnabled: Boolean,
-        sensiAccel: Boolean,
-        sensiX: Float,
-        sensiY: Float
-    ): String {
-        curSensiX = sensiX.coerceIn(0.5f, 20.0f)
-        curSensiY = sensiY.coerceIn(0.5f, 20.0f)
-        curSensiEnabled = sensiEnabled
-        curAcceleration = sensiAccel
-
-        return NexoraTouchMotorBridge.startOrUpdateMotor(
-            screenW = screenW,
-            screenH = screenH,
-            rotation = rotation,
-            dragEnabled = dragEnabled,
-            dragPercent = dragPercent,
-            dragCxPx = dragCxPx,
-            dragCyPx = dragCyPx,
-            dragRadiusPx = dragRadiusPx,
-            stableEnabled = stableEnabled,
-            stablePercent = stablePercent,
-            stableDelayMs = stableDelayMs,
-            stableCxPx = stableCxPx,
-            stableCyPx = stableCyPx,
-            stableRadiusPx = stableRadiusPx,
-            focusEnabled = focusEnabled,
-            focusCxPx = focusCxPx,
-            focusCyPx = focusCyPx,
-            focusRadiusPx = focusRadiusPx,
-            touchAreaMode = touchAreaMode,
-            sensiEnabled = sensiEnabled,
-            sensiAccel = sensiAccel,
-            sensiX = curSensiX,
-            sensiY = curSensiY
-        )
-    }
-
     override fun updateSensitivityCurve(
         curveMode: Int,
         midX: Float,
@@ -254,21 +197,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         curCurveSmoothing = smoothing.coerceIn(0, 100)
         curCurveDeadzonePx = deadzonePx.coerceIn(0f, 4f)
 
-        return NexoraTouchMotorBridge.updateSensitivityCurve(
-            curveMode = curCurveMode,
-            midX = curCurveMidX,
-            midY = curCurveMidY,
-            smoothing = curCurveSmoothing,
-            deadzonePx = curCurveDeadzonePx
-        )
-    }
-
-    override fun stopNativeTouchMotor(): String {
-        return NexoraTouchMotorBridge.stopMotor()
-    }
-
-    override fun getNativeTouchMotorStatus(): String {
-        return NexoraTouchMotorBridge.getStatus()
+        return "OK"
     }
 
     private fun findTouchscreenDeviceId(): Int {
@@ -393,8 +322,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
     }
 
     private fun applyUnifiedTouchCalibration(): Pair<Int, String> {
-        val nativeRunning = NexoraTouchMotorBridge.isRunning()
-        val calKey = "$nativeRunning:$curSensiEnabled:$curSensiX:$curSensiY:$curCurveMidX:$curCurveMidY:" +
+        val calKey = "$curSensiEnabled:$curSensiX:$curSensiY:$curCurveMidX:$curCurveMidY:" +
             "$curAcceleration:$curTouchBoost"
         if (calKey == lastAppliedCalibrationKey) {
             return lastAppliedPointerSpeed to lastAppliedSpeedOut
@@ -407,20 +335,6 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         // Always keep pressure and size scales neutral so touchscreens do not misclassify fingers
         execCommand(listOf("setprop", "touch.pressure.scale", "1.0"))
         execCommand(listOf("setprop", "touch.size.scale", "1.0"))
-
-        if (nativeRunning) {
-            // Native kernel-level uinput motor handles Sensi X/Y and curve processing.
-            // Keep system pointer_speed at neutral 0 and safe touch thresholds to avoid double scaling or broken taps.
-            val outSpeed = execCommand(listOf("settings", "put", "system", "pointer_speed", "0"))
-            execCommand(listOf("settings", "put", "system", "touch_slop", "6"))
-            execCommand(listOf("setprop", "view.touch_slop", "6"))
-            execCommand(listOf("settings", "put", "system", "tap_timeout", "64"))
-            execCommand(listOf("setprop", "windowsmgr.max_events_per_sec", "240"))
-            lastAppliedCalibrationKey = calKey
-            lastAppliedPointerSpeed = 0
-            lastAppliedSpeedOut = outSpeed
-            return 0 to outSpeed
-        }
 
         val baseX = if (curSensiEnabled) curSensiX.coerceIn(0.5f, 20.0f) else 1.0f
         val baseY = if (curSensiEnabled) curSensiY.coerceIn(0.5f, 20.0f) else 1.0f

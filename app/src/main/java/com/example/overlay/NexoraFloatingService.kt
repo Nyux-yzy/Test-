@@ -209,8 +209,6 @@ class NexoraFloatingService : Service() {
     private var sessionGamePackage: String = ""
     private var originalVolume: Float? = null
     private var originalBrightness: Pair<Int, Int>? = null
-    private var sessionGameSeenInForeground: Boolean = false
-    private var sessionLaunchTimestampMs: Long = 0L
     private var sessionAppliedSystemAnimOrPerf: Boolean = false
     private var initialPrefsJob: Job? = null
     private var isShuttingDown: Boolean = false
@@ -324,6 +322,7 @@ class NexoraFloatingService : Service() {
     }
 
     private var pendingGameStart: Job? = null
+    private var sessionCleanupJob: Job? = null
 
     private fun activateLaunchedGame(intent: Intent) {
         if (!Settings.canDrawOverlays(this)) {
@@ -335,8 +334,6 @@ class NexoraFloatingService : Service() {
         val launchedPkg = intent.getStringExtra(EXTRA_GAME_PACKAGE).orEmpty()
         val launchedName = intent.getStringExtra(EXTRA_GAME_NAME).orEmpty()
         sessionGamePackage = launchedPkg
-        sessionGameSeenInForeground = true
-        sessionLaunchTimestampMs = System.currentTimeMillis()
         macroPositioningMode = false
 
         val expandNow = FloatingOverlayBus.state.value.autoExpandOnGameOpen
@@ -437,7 +434,12 @@ class NexoraFloatingService : Service() {
                         }
                         true
                     }
-                    if (confirmed == true) activateLaunchedGame(intent) else stopSelf(startId)
+                    if (confirmed == true) {
+                        sessionCleanupJob?.join()
+                        activateLaunchedGame(intent)
+                    } else if (!FloatingOverlayBus.state.value.isServiceRunning) {
+                        stopSelf(startId)
+                    }
                 }
             }
             ACTION_EXPAND -> {
@@ -447,8 +449,6 @@ class NexoraFloatingService : Service() {
                 }
                 isShuttingDown = false
                 sessionGamePackage = ""
-                sessionGameSeenInForeground = false
-                sessionLaunchTimestampMs = System.currentTimeMillis()
                 ensureWindowsCreated()
                 FloatingOverlayBus.update {
                     it.copy(
@@ -469,8 +469,6 @@ class NexoraFloatingService : Service() {
                 }
                 isShuttingDown = false
                 sessionGamePackage = ""
-                sessionGameSeenInForeground = false
-                sessionLaunchTimestampMs = System.currentTimeMillis()
                 ensureWindowsCreated()
                 FloatingOverlayBus.update {
                     it.copy(
@@ -491,8 +489,6 @@ class NexoraFloatingService : Service() {
                 }
                 isShuttingDown = false
                 sessionGamePackage = ""
-                sessionGameSeenInForeground = false
-                sessionLaunchTimestampMs = System.currentTimeMillis()
                 ensureWindowsCreated()
                 FloatingOverlayBus.update {
                     it.copy(
@@ -507,93 +503,43 @@ class NexoraFloatingService : Service() {
         return START_NOT_STICKY
     }
 
-    /**
-     * Watches foreground app ONLY for active session exit:
-     * - When launched via Game Space (`sessionGamePackage.isNotBlank()`), exits & restores resolution as soon as user leaves the game.
-     * - When opened in-app without a launched game (`sessionGamePackage.isBlank()`), closes if user leaves Nexora app.
-     */
     private fun startSessionForegroundExitWatcher() {
         serviceScope.launch {
             var consecutiveExitMisses = 0
             var transientSystemUiPolls = 0
             while (isActive) {
                 delay(600L)
-                if (isShuttingDown || pendingGameStart?.isActive == true) continue
-                val state = FloatingOverlayBus.state.value
-                if (!state.isServiceRunning) continue
+                val target = sessionGamePackage
+                if (target.isBlank() || isShuttingDown || pendingGameStart?.isActive == true) {
+                    consecutiveExitMisses = 0
+                    transientSystemUiPolls = 0
+                    continue
+                }
 
                 val fgPkg = (if (ShizukuBridge.status.value.isReady) ShizukuBridge.getForegroundPackage() else null)
                     ?: withContext(Dispatchers.IO) {
                         UsageAccessHelper.queryRecentForegroundPackage(applicationContext)
                     }
-                if (fgPkg.isNullOrBlank()) {
-                    if (sessionGamePackage.isNotBlank() &&
-                        (sessionGameSeenInForeground || System.currentTimeMillis() - sessionLaunchTimestampMs > 4500L)) {
-                        consecutiveExitMisses++
-                        if (consecutiveExitMisses >= 2) {
-                            exitSessionAndStopService()
-                        }
-                    }
-                    continue
-                }
-
-                val isTransientDialog = fgPkg == "com.android.permissioncontroller" ||
-                    fgPkg == "com.google.android.permissioncontroller" ||
-                    fgPkg == "com.android.packageinstaller" ||
-                    fgPkg.contains("inputmethod")
-
-                if (isTransientDialog && !sessionGameSeenInForeground && System.currentTimeMillis() - sessionLaunchTimestampMs < 4500L) {
-                    consecutiveExitMisses = 0
-                    continue
-                }
-
+                if (target != sessionGamePackage || pendingGameStart?.isActive == true) continue
                 if (fgPkg == "com.android.systemui" && transientSystemUiPolls < 5) {
                     transientSystemUiPolls++
                     consecutiveExitMisses = 0
                     continue
                 }
-                transientSystemUiPolls = 0
-
-                if (sessionGamePackage.isNotBlank()) {
-                    if (fgPkg == sessionGamePackage) {
-                        sessionGameSeenInForeground = true
-                        consecutiveExitMisses = 0
-                    } else if (fgPkg != packageName) {
-                        val elapsed = System.currentTimeMillis() - sessionLaunchTimestampMs
-                        if (sessionGameSeenInForeground || elapsed > 4500L) {
-                            consecutiveExitMisses++
-                            if (consecutiveExitMisses >= 2) {
-                                exitSessionAndStopService()
-                            }
-                        }
-                    } else {
-                        // User returned directly to Nexora app after game entered foreground
-                        if (sessionGameSeenInForeground) {
-                            consecutiveExitMisses++
-                            if (consecutiveExitMisses >= 2) {
-                                exitSessionAndStopService()
-                            }
-                        }
-                    }
-                } else {
-                    // Opened as in-app preview/config: if user leaves Nexora to home or another app, close overlay
-                    val elapsed = System.currentTimeMillis() - sessionLaunchTimestampMs
-                    if (fgPkg != packageName && elapsed > 1800L) {
-                        consecutiveExitMisses++
-                        if (consecutiveExitMisses >= 2) {
-                            exitSessionAndStopService()
-                        }
-                    } else {
-                        consecutiveExitMisses = 0
-                    }
+                if (fgPkg != "com.android.systemui") transientSystemUiPolls = 0
+                consecutiveExitMisses = if (fgPkg == target) 0 else consecutiveExitMisses + 1
+                if (consecutiveExitMisses >= 2) {
+                    finishGameSession(keepFloating = true)
                 }
             }
         }
     }
 
-    private fun exitSessionAndStopService() {
+    private fun exitSessionAndStopService() = finishGameSession(keepFloating = false)
+
+    private fun finishGameSession(keepFloating: Boolean) {
         if (isShuttingDown) return
-        isShuttingDown = true
+        isShuttingDown = !keepFloating
 
         nativeMotorSyncJob?.cancel()
         dragCirclePersistJob?.cancel()
@@ -604,31 +550,32 @@ class NexoraFloatingService : Service() {
             runCatching { Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, level) }
             runCatching { Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, mode) }
         }
+        originalVolume = null
+        originalBrightness = null
         val wasRecording = FloatingOverlayBus.state.value.isRecordingScreen
         val recPath = activeRecordingPath
         val hadHzOverride = FloatingOverlayBus.state.value.sessionHzOverride > 0
         val hadAnimOrPerfOverride = sessionAppliedSystemAnimOrPerf
         sessionGamePackage = ""
-        sessionGameSeenInForeground = false
         sessionAppliedSystemAnimOrPerf = false
         lastNativeMotorSignature = ""
         lastNativeCurveSignature = ""
         lastObservedTouchBusSignature = ""
-        isSensiScreenMenuMode = false
+        if (!keepFloating) isSensiScreenMenuMode = false
 
         FloatingOverlayBus.update {
             it.copy(
-                isServiceRunning = false,
-                isBubbleVisible = false,
-                alwaysShowBubble = false,
-                isMenuExpanded = false,
-                isDragAdjustOpen = false,
-                isOverlayAjustesOpen = false,
-                isMacroPanelOpen = false,
-                isHzPanelOpen = false,
-                isStableAimPanelOpen = false,
-                isFocusAreaPanelOpen = false,
-                isAudioPanelOpen = false,
+                isServiceRunning = keepFloating && it.isServiceRunning,
+                isBubbleVisible = keepFloating && it.isBubbleVisible,
+                alwaysShowBubble = keepFloating && it.alwaysShowBubble,
+                isMenuExpanded = keepFloating && it.isMenuExpanded,
+                isDragAdjustOpen = keepFloating && it.isDragAdjustOpen,
+                isOverlayAjustesOpen = keepFloating && it.isOverlayAjustesOpen,
+                isMacroPanelOpen = keepFloating && it.isMacroPanelOpen,
+                isHzPanelOpen = keepFloating && it.isHzPanelOpen,
+                isStableAimPanelOpen = keepFloating && it.isStableAimPanelOpen,
+                isFocusAreaPanelOpen = keepFloating && it.isFocusAreaPanelOpen,
+                isAudioPanelOpen = keepFloating && it.isAudioPanelOpen,
                 activeGamePackage = "",
                 activeGameName = "",
                 crosshairEnabled = false,
@@ -636,9 +583,11 @@ class NexoraFloatingService : Service() {
                 sessionHzOverride = 0
             )
         }
-        hideAllOverlayWindowsImmediately()
+        if (!keepFloating) hideAllOverlayWindowsImmediately()
 
-        cleanupScope.launch(NonCancellable) {
+        val previousCleanup = sessionCleanupJob
+        sessionCleanupJob = cleanupScope.launch(NonCancellable) {
+            previousCleanup?.join()
             runCatching { ShizukuBridge.stopNativeTouchMotor() }
             if (wasRecording) {
                 runCatching { ShizukuBridge.stopScreenRecording() }
@@ -661,7 +610,7 @@ class NexoraFloatingService : Service() {
             }
             runCatching { preferencesRepository.setResolutionOverridden(false) }
         }
-        stopSelf()
+        if (!keepFloating) stopSelf()
     }
 
     private fun hideAllOverlayWindowsImmediately() {

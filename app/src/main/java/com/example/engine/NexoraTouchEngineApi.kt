@@ -207,7 +207,7 @@ object NexoraTouchEngineApi {
 
     /**
      * Evaluates an X or Y sensitivity multiplier along the active graphics curve [0.5x..5.0x]
-     * from normalized swipe velocity uNorm in [0f..1f]. Mirrors nexora_touch_motor.cpp 1:1.
+     * from normalized swipe velocity uNorm in [0f..1f].
      */
     fun evaluateSensitivityCurve(
         mode: com.example.overlay.SensiCurveMode,

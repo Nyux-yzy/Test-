@@ -44,8 +44,8 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         sensiY: Float,
         touchBoost: Boolean
     ): String {
-        curSensiX = sensiX.coerceIn(0.5f, 5.0f)
-        curSensiY = sensiY.coerceIn(0.5f, 5.0f)
+        curSensiX = sensiX.coerceIn(0.5f, 20.0f)
+        curSensiY = sensiY.coerceIn(0.5f, 20.0f)
         curSensiEnabled = true
         curTouchBoost = touchBoost
         val (pointerSpeed, outSpeed) = applyUnifiedTouchCalibration()
@@ -81,8 +81,8 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         dragIntensity: Float,
         touchBoost: Boolean
     ): String {
-        curSensiX = sensiX.coerceIn(0.5f, 5.0f)
-        curSensiY = sensiY.coerceIn(0.5f, 5.0f)
+        curSensiX = sensiX.coerceIn(0.5f, 20.0f)
+        curSensiY = sensiY.coerceIn(0.5f, 20.0f)
         curSensiEnabled = sensiEnabled
         curAcceleration = acceleration
         curTouchBoost = touchBoost
@@ -209,8 +209,8 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         sensiX: Float,
         sensiY: Float
     ): String {
-        curSensiX = sensiX.coerceIn(0.5f, 5.0f)
-        curSensiY = sensiY.coerceIn(0.5f, 5.0f)
+        curSensiX = sensiX.coerceIn(0.5f, 20.0f)
+        curSensiY = sensiY.coerceIn(0.5f, 20.0f)
         curSensiEnabled = sensiEnabled
         curAcceleration = sensiAccel
 
@@ -249,8 +249,8 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         deadzonePx: Float
     ): String {
         curCurveMode = curveMode.coerceIn(0, 3)
-        curCurveMidX = midX.coerceIn(0.5f, 5.0f)
-        curCurveMidY = midY.coerceIn(0.5f, 5.0f)
+        curCurveMidX = midX.coerceIn(0.5f, 20.0f)
+        curCurveMidY = midY.coerceIn(0.5f, 20.0f)
         curCurveSmoothing = smoothing.coerceIn(0, 100)
         curCurveDeadzonePx = deadzonePx.coerceIn(0f, 4f)
 
@@ -422,13 +422,13 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
             return 0 to outSpeed
         }
 
-        val baseX = if (curSensiEnabled) curSensiX.coerceIn(0.5f, 5.0f) else 1.0f
-        val baseY = if (curSensiEnabled) curSensiY.coerceIn(0.5f, 5.0f) else 1.0f
-        val midAvg = ((curCurveMidX + curCurveMidY) * 0.5f).coerceIn(0.5f, 5.0f)
+        val baseX = if (curSensiEnabled) curSensiX.coerceIn(0.5f, 20.0f) else 1.0f
+        val baseY = if (curSensiEnabled) curSensiY.coerceIn(0.5f, 20.0f) else 1.0f
+        val midAvg = ((curCurveMidX + curCurveMidY) * 0.5f).coerceIn(0.5f, 20.0f)
         val peak = maxOf(baseX, baseY)
         val avg = (baseX + baseY) / 2f
         val curveBlend = if (curSensiEnabled) midAvg * 0.25f + avg * 0.35f + peak * 0.40f else avg * 0.45f + peak * 0.55f
-        val weighted = curveBlend.coerceIn(0.5f, 5.0f)
+        val weighted = curveBlend.coerceIn(0.5f, 20.0f)
 
         val basePointerSpeed = when {
             weighted < 1.0f -> ((weighted - 1.0f) * 10f).roundToInt().coerceIn(-5, -1)

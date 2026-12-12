@@ -22,9 +22,6 @@ interface INexoraPrivilegedService {
     String applyTouchProfile(float sensiX, float sensiY, boolean sensiEnabled, boolean acceleration, boolean dragEnabled, float dragIntensity, boolean touchBoost) = 25;
     String injectDragSwipeHold(float startX, float startY, float endX, float endY, int moveDurationMs, int holdDurationMs, int initialDelayMs) = 27;
     String setStableAimTuning(boolean enabled, int stablePercent) = 28;
-    String updateNativeTouchMotor(int screenW, int screenH, int rotation, boolean dragEnabled, int dragPercent, float dragCxPx, float dragCyPx, float dragRadiusPx, boolean stableEnabled, int stablePercent, int stableDelayMs, float stableCxPx, float stableCyPx, float stableRadiusPx, boolean focusEnabled, float focusCxPx, float focusCyPx, float focusRadiusPx, int touchAreaMode, boolean sensiEnabled, boolean sensiAccel, float sensiX, float sensiY) = 29;
-    String stopNativeTouchMotor() = 30;
-    String getNativeTouchMotorStatus() = 31;
     String updateSensitivityCurve(int curveMode, float midX, float midY, int smoothing, float deadzonePx) = 37;
     String readSessionTouchSetting(String key) = 40;
     void writeSessionTouchSetting(String key, String value) = 41;

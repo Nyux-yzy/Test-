@@ -540,7 +540,7 @@ void compute_slot_trajectory(
     float prevScrY = 0.0f;
     raw_to_screen(slot.prevRawX, slot.prevRawY, caps, cfg, prevScrX, prevScrY);
 
-    constexpr float sensitivityBoost = 2.0f;
+    constexpr float sensitivityBoost = 1.0f;
     const float scaleX = cfg.sensiEnabled ? cfg.sensiX * sensitivityBoost : 1.0f;
     const float scaleY = cfg.sensiEnabled ? cfg.sensiY * sensitivityBoost : 1.0f;
     float stepDx = rawScrX - prevScrX;
@@ -549,7 +549,7 @@ void compute_slot_trajectory(
     const float oldY = slot.outScrY;
     const float expectedY = oldY + stepDy * scaleY;
     slot.outScrX = clampf_val(slot.outScrX + stepDx * scaleX, 0.0f, maxScrX);
-    slot.outScrY = clampf_val(expectedY, 0.0f, maxScrY);
+    slot.outScrY = clampf_val(expectedY, 0.5f, maxScrY);
 
     LOGI("ID=%d | X=%.2f | Y=%.2f | DeltaY=%.2f | "
          "Antes=%.2f | Esperado=%.2f | Saida=%.2f | "

@@ -711,7 +711,7 @@ class FloatingModMenuViewBuilder(
         headerRow.addView(hideBtn)
         box.addView(headerRow)
 
-        val maxDrawerHeight = if (isLandscape) dp(116) else dp(300)
+        val maxDrawerHeight = if (isLandscape) dp(104) else dp(260)
         val scroll = object : ScrollView(context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val cappedSpec = MeasureSpec.makeMeasureSpec(maxDrawerHeight, MeasureSpec.AT_MOST)
@@ -914,7 +914,7 @@ class FloatingModMenuViewBuilder(
         sensiCurveMiniView = curveMini
         leftCol.addView(curveMini, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
-            if (isLandscape) dp(38) else dp(44)
+            if (isLandscape) dp(30) else dp(36)
         ).apply { bottomMargin = dp(4) })
 
         val curveRow = LinearLayout(context).apply {
@@ -923,7 +923,6 @@ class FloatingModMenuViewBuilder(
         }
         sensiCurveButtons.clear()
         val curvePills = listOf(
-            SensiCurveMode.LINEAR to "Lin",
             SensiCurveMode.CATMULL_ROM to "S-Curv",
             SensiCurveMode.EXPONENTIAL to "Prog",
             SensiCurveMode.NEAREST to "Degrau"
@@ -1549,7 +1548,9 @@ class FloatingModMenuViewBuilder(
         draftTouchAreaMode = cur.touchAreaMode
         draftSensiX = cur.sensiX.coerceIn(0.5f, 20.0f)
         draftSensiY = cur.sensiY.coerceIn(0.5f, 20.0f)
-        draftSensiCurveMode = cur.sensiCurveMode
+        draftSensiCurveMode = if (cur.sensiCurveMode == SensiCurveMode.LINEAR) {
+            SensiCurveMode.CATMULL_ROM
+        } else cur.sensiCurveMode
         updateDraftSensiUi()
         mainMenuRoot?.visibility = View.GONE
         sensiScreenRoot?.visibility = View.VISIBLE

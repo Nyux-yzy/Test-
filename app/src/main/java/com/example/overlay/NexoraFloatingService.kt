@@ -2356,13 +2356,13 @@ class NexoraFloatingService : Service() {
 
     private fun computeMenuWidthPx(isLandscape: Boolean): Int {
         val dm = resources.displayMetrics
-        val targetMax = if (isLandscape) (660 * dm.density).roundToInt() else (340 * dm.density).roundToInt()
+        val targetMax = if (isLandscape) (610 * dm.density).roundToInt() else (324 * dm.density).roundToInt()
         return (dm.widthPixels - (20 * dm.density).roundToInt()).coerceAtMost(targetMax).coerceAtLeast((280 * dm.density).roundToInt())
     }
 
     private fun computeSensiMenuWidthPx(isLandscape: Boolean): Int {
         val dm = resources.displayMetrics
-        val targetMax = if (isLandscape) (670 * dm.density).roundToInt() else (370 * dm.density).roundToInt()
+        val targetMax = if (isLandscape) (600 * dm.density).roundToInt() else (336 * dm.density).roundToInt()
         return (dm.widthPixels - (20 * dm.density).roundToInt())
             .coerceAtMost(targetMax)
             .coerceAtLeast((290 * dm.density).roundToInt())
@@ -2370,10 +2370,10 @@ class NexoraFloatingService : Service() {
 
     private fun computeSensiMenuHeightPx(isLandscape: Boolean): Int {
         val dm = resources.displayMetrics
-        val targetMax = if (isLandscape) (348 * dm.density).roundToInt() else (540 * dm.density).roundToInt()
+        val targetMax = if (isLandscape) (252 * dm.density).roundToInt() else (460 * dm.density).roundToInt()
         return (dm.heightPixels - (20 * dm.density).roundToInt())
             .coerceAtMost(targetMax)
-            .coerceAtLeast((260 * dm.density).roundToInt())
+            .coerceAtLeast(1)
     }
 
     private fun updateMenuWindowMode(sensiOpen: Boolean) {
@@ -2403,7 +2403,7 @@ class NexoraFloatingService : Service() {
 
     private fun computeDragPanelWidthPx(): Int {
         val dm = resources.displayMetrics
-        val targetMax = (315 * dm.density).roundToInt()
+        val targetMax = (296 * dm.density).roundToInt()
         return (dm.widthPixels - (24 * dm.density).roundToInt()).coerceAtMost(targetMax).coerceAtLeast((250 * dm.density).roundToInt())
     }
 

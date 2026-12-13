@@ -545,16 +545,18 @@ void compute_slot_trajectory(
     const float scaleY = cfg.sensiEnabled ? cfg.sensiY * sensitivityBoost : 1.0f;
     float stepDx = rawScrX - prevScrX;
     float stepDy = rawScrY - prevScrY;
-    
-LOGI("ID=%d | Y anterior=%.2f | Y atual=%.2f | DeltaY=%.2f | Ganho=%.2f",
-     slot.trackingId,
-     prevScrY,
-     rawScrY,
-     stepDy,
-     scaleY);
-     
+
+    const float oldY = slot.outScrY;
+    const float expectedY = oldY + stepDy * scaleY;
     slot.outScrX = clampf_val(slot.outScrX + stepDx * scaleX, 0.0f, maxScrX);
-    slot.outScrY = clampf_val(slot.outScrY + stepDy * scaleY, 0.0f, maxScrY);
+    slot.outScrY = clampf_val(expectedY, 0.0f, maxScrY);
+
+    LOGI("ID=%d | X=%.2f | Y=%.2f | DeltaY=%.2f | "
+         "Antes=%.2f | Esperado=%.2f | Saida=%.2f | "
+         "DeltaSaida=%.2f | Saturou=%d | Ganho=%.2f",
+         slot.trackingId, rawScrX, rawScrY, stepDy,
+         oldY, expectedY, slot.outScrY, slot.outScrY - oldY,
+         expectedY < 0.0f || expectedY > maxScrY, scaleY);
 
     screen_to_raw(slot.outScrX, slot.outScrY, caps, cfg, slot.outRawX, slot.outRawY);
     slot.prevRawX = slot.rawX;

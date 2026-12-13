@@ -155,12 +155,9 @@ class FloatingModMenuViewBuilder(
     private var draftTouchAreaMode: TouchAreaMode = TouchAreaMode.RIGHT_SIDE
     private var draftSensiX: Float = 2.61f
     private var draftSensiY: Float = 2.30f
-    private var draftSensiCurveMode: SensiCurveMode = SensiCurveMode.CATMULL_ROM
     private var sensiEnableSwitch: NexoraVioletDiamondSwitch? = null
     private var sensiAccelSwitch: NexoraVioletDiamondSwitch? = null
     private var sensiAccelCardView: LinearLayout? = null
-    private var sensiCurveMiniView: NexoraSensiCurveMiniView? = null
-    private val sensiCurveButtons = mutableMapOf<SensiCurveMode, TextView>()
     private var sensiZonePreviewView: NexoraSensiZonePreviewView? = null
     private var sensiReadoutTv: TextView? = null
     private var sensiYReadoutTv: TextView? = null
@@ -903,58 +900,6 @@ class FloatingModMenuViewBuilder(
         sensiAccelCardView = accelCard
         sensiAccelSwitch = accelSwitch
 
-        val curveMini = NexoraSensiCurveMiniView(context, monoFont).apply {
-            curveMode = draftSensiCurveMode
-            midGainX = com.example.engine.NexoraTouchEngineApi.deriveCoherentMidGain(draftSensiX, draftSensiCurveMode)
-            midGainY = com.example.engine.NexoraTouchEngineApi.deriveCoherentMidGain(draftSensiY, draftSensiCurveMode)
-            peakGainX = draftSensiX
-            peakGainY = draftSensiY
-            accelerationEnabled = draftSensiAccel
-        }
-        sensiCurveMiniView = curveMini
-        leftCol.addView(curveMini, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            if (isLandscape) dp(30) else dp(36)
-        ).apply { bottomMargin = dp(4) })
-
-        val curveRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        sensiCurveButtons.clear()
-        val curvePills = listOf(
-            SensiCurveMode.CATMULL_ROM to "S-Curv",
-            SensiCurveMode.EXPONENTIAL to "Prog",
-            SensiCurveMode.NEAREST to "Degrau"
-        )
-        curvePills.forEachIndexed { idx, (mode, label) ->
-            val btn = TextView(context).apply {
-                text = label
-                gravity = Gravity.CENTER
-                maxLines = 1
-                setSingleLine(true)
-                setTextColor(COL_TEXT_DIM)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 8f)
-                typeface = spaceFont ?: Typeface.DEFAULT_BOLD
-                setTypeface(typeface, Typeface.BOLD)
-                setPadding(dp(2), dp(4), dp(2), dp(4))
-                setOnClickListener {
-                    if (!draftSensiEnabled || !it.isEnabled) return@setOnClickListener
-                    performHapticIfEnabled(this)
-                    draftSensiCurveMode = mode
-                    updateDraftSensiUi()
-                }
-            }
-            sensiCurveButtons[mode] = btn
-            curveRow.addView(btn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (idx < curvePills.lastIndex) marginEnd = dp(3)
-            })
-        }
-        leftCol.addView(curveRow, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
-
         // ── CENTER COLUMN: Tactical Zone Preview + 4 Pills + Readout + CANCELAR/SALVAR ──
         val centerCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -1064,7 +1009,7 @@ class FloatingModMenuViewBuilder(
                     draftTouchAreaMode,
                     draftSensiX,
                     draftSensiY,
-                    draftSensiCurveMode
+                    FloatingOverlayBus.state.value.sensiCurveMode
                 )
                 onCloseScreen()
             }
@@ -1176,7 +1121,7 @@ class FloatingModMenuViewBuilder(
                     draftTouchAreaMode,
                     draftSensiX,
                     draftSensiY,
-                    draftSensiCurveMode
+                    FloatingOverlayBus.state.value.sensiCurveMode
                 )
                 onCloseScreen()
                 onOpenFocusAreaPanel()
@@ -1249,30 +1194,6 @@ class FloatingModMenuViewBuilder(
         sensiAccelSwitch?.apply {
             isEnabled = funcsEnabled
             isClickable = funcsEnabled
-        }
-
-        sensiCurveMiniView?.apply {
-            curveMode = draftSensiCurveMode
-            midGainX = com.example.engine.NexoraTouchEngineApi.deriveCoherentMidGain(draftSensiX, draftSensiCurveMode)
-            midGainY = com.example.engine.NexoraTouchEngineApi.deriveCoherentMidGain(draftSensiY, draftSensiCurveMode)
-            peakGainX = draftSensiX
-            peakGainY = draftSensiY
-            accelerationEnabled = draftSensiAccel
-            alpha = if (funcsEnabled) 1.0f else 0.40f
-        }
-        sensiCurveButtons.forEach { (mode, tv) ->
-            val selected = funcsEnabled && mode == draftSensiCurveMode
-            tv.isEnabled = funcsEnabled
-            tv.isClickable = funcsEnabled
-            tv.alpha = if (funcsEnabled) 1.0f else 0.40f
-            applyPillStyleIfChanged(
-                tv = tv,
-                stateKey = "curve_${funcsEnabled}:$selected",
-                fillColor = if (selected) COL_VIOLET else 0xFF171A2B.toInt(),
-                strokeColor = if (selected) COL_VIOLET else 0xFF283548.toInt(),
-                textColor = if (selected) 0xFF130F22.toInt() else COL_TEXT_DIM,
-                radiusDp = 6
-            )
         }
 
         sensiZonePreviewView?.apply {
@@ -1548,9 +1469,6 @@ class FloatingModMenuViewBuilder(
         draftTouchAreaMode = cur.touchAreaMode
         draftSensiX = cur.sensiX.coerceIn(0.5f, 20.0f)
         draftSensiY = cur.sensiY.coerceIn(0.5f, 20.0f)
-        draftSensiCurveMode = if (cur.sensiCurveMode == SensiCurveMode.LINEAR) {
-            SensiCurveMode.CATMULL_ROM
-        } else cur.sensiCurveMode
         updateDraftSensiUi()
         mainMenuRoot?.visibility = View.GONE
         sensiScreenRoot?.visibility = View.VISIBLE

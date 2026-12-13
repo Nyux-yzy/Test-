@@ -2370,7 +2370,7 @@ class NexoraFloatingService : Service() {
 
     private fun computeSensiMenuHeightPx(isLandscape: Boolean): Int {
         val dm = resources.displayMetrics
-        val targetMax = if (isLandscape) (252 * dm.density).roundToInt() else (460 * dm.density).roundToInt()
+        val targetMax = if (isLandscape) (218 * dm.density).roundToInt() else (460 * dm.density).roundToInt()
         return (dm.heightPixels - (20 * dm.density).roundToInt())
             .coerceAtMost(targetMax)
             .coerceAtLeast(1)

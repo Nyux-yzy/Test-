@@ -545,7 +545,14 @@ void compute_slot_trajectory(
     const float scaleY = cfg.sensiEnabled ? cfg.sensiY * sensitivityBoost : 1.0f;
     float stepDx = rawScrX - prevScrX;
     float stepDy = rawScrY - prevScrY;
-
+    
+LOGI("ID=%d | Y anterior=%.2f | Y atual=%.2f | DeltaY=%.2f | Ganho=%.2f",
+     slot.trackingId,
+     prevScrY,
+     rawScrY,
+     stepDy,
+     scaleY);
+     
     slot.outScrX = clampf_val(slot.outScrX + stepDx * scaleX, 0.0f, maxScrX);
     slot.outScrY = clampf_val(slot.outScrY + stepDy * scaleY, 0.0f, maxScrY);
 

@@ -38,6 +38,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         NexoraTouchMotorBridge.sync(width, height, rotation, enabled, sx, sy)
 
     override fun destroy() {
+        synchronized(this) { restoreGraphics() }
         NexoraTouchMotorBridge.stop()
         stopRecordingInternal()
         exitProcess(0)
@@ -504,68 +505,120 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         return path
     }
 
-    @Synchronized
-    override fun applyPixel70(packageName: String?): String {
-        val pkg = packageName?.takeIf {
-            it.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")) &&
-                it != BuildConfig.APPLICATION_ID
-        } ?: return "Pacote inválido para Pixel 70%."
-        val keys = listOf(
-            "angle_gl_driver_selection_pkgs",
-            "angle_gl_driver_selection_values",
-            "angle_egl_features"
-        )
-        val before = mutableMapOf<String, String>()
-        val written = mutableListOf<String>()
+    private class GraphicsSession(val pkg: String) {
+        val undo = mutableListOf<() -> Unit>()
+        var seen = false
+        var misses = 0
+        var restoring = false
+        val deadline = SystemClock.elapsedRealtime() + 45000L
+    }
+
+    private var graphics: GraphicsSession? = null
+    private val graphicsTimer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
+    private var graphicsTask: java.util.concurrent.ScheduledFuture<*>? = null
+
+    private fun restoreGraphics(): String {
+        val session = graphics ?: return "OK"
+        session.restoring = true
+        for (index in session.undo.indices.reversed()) {
+            try {
+                session.undo[index]()
+                session.undo.removeAt(index)
+            } catch (e: Exception) {
+                android.util.Log.w("NexoraGraphics", "Falha ao restaurar " + session.pkg, e)
+            }
+        }
+        if (session.undo.isNotEmpty()) return "Restauração pendente. Verifique o Shizuku."
+        graphicsTask?.cancel(false)
+        graphicsTask = null
+        graphics = null
+        return "OK"
+    }
+
+    private fun monitorGraphics(session: GraphicsSession) {
+        val foreground = runCatching { detectRawForegroundPackage() }.getOrNull()
+        synchronized(this) {
+            if (graphics !== session) return
+            if (session.restoring) { restoreGraphics(); return }
+            if (foreground == session.pkg) {
+                session.seen = true
+                session.misses = 0
+            } else if (session.seen) {
+                if (++session.misses >= 2) restoreGraphics()
+            } else if (SystemClock.elapsedRealtime() >= session.deadline) restoreGraphics()
+        }
+    }
+
+    @Synchronized override fun endGraphics(pkg: String?): String =
+        if (pkg == graphics?.pkg) restoreGraphics() else "OK"
+
+    override fun applyPixel70(packageName: String?): String = beginGraphics(packageName,3,true,true,70)
+
+    @Synchronized override fun beginGraphics(pkg: String?, detail: Int, sharp: Boolean, steps: Boolean, scale: Int): String {
+        if (pkg.isNullOrBlank() || !packageRegex.matches(pkg) || pkg == BuildConfig.APPLICATION_ID ||
+            detail !in 0..4 || scale !in 30..100 || scale % 10 != 0) return "Configuração inválida"
+        val cleanup = restoreGraphics()
+        if (cleanup != "OK") return cleanup
+        if (detail == 0 && !sharp && !steps && scale == 100) return "OK"
+        val session = GraphicsSession(pkg)
+        graphics = session
+        graphicsTask = graphicsTimer.scheduleWithFixedDelay({ monitorGraphics(session) }, 1, 1, TimeUnit.SECONDS)
         try {
-            keys.forEach { key ->
-                before[key] = runPixelCommand("settings", "get", "global", key)
+            if (scale < 100) {
+                val modes = runPixelCommand("cmd","game","list-modes",pkg).lowercase(Locale.ROOT)
+                val prior = Regex("""current (?:game )?mode:\s*(standard|performance|battery|custom)""")
+                    .find(modes)?.groupValues?.get(1) ?: error("Modo Leve indisponível para este jogo")
+                val configs = runPixelCommand("cmd","game","list-configs",pkg).lowercase(Locale.ROOT)
+                val custom = Regex("""game mode:\s*4\b[^\]]*""").find(configs)?.value
+                val oldScale = custom?.let {
+                    Regex("""scaling(?: factor)?:\s*(-?[0-9.]+)""").find(it)?.groupValues?.get(1)?.toFloatOrNull()
+                        ?: error("Escala anterior desconhecida")
+                }
+                val oldFps = custom?.let { Regex("""fps:\s*([0-9]+)""").find(it)?.groupValues?.get(1)?.toIntOrNull() }
+                fun setScale(value: String) {
+                    val args = mutableListOf("cmd","game","set","--downscale",value)
+                    if (oldFps != null && oldFps > 0) args.addAll(listOf("--fps",oldFps.toString()))
+                    args.add(pkg)
+                    runPixelCommand(*args.toTypedArray())
+                }
+                session.undo.add { runPixelCommand("cmd","game","mode",prior,pkg); Unit }
+                session.undo.add { setScale(if (oldScale != null && oldScale > 0f) oldScale.toString() else "disable") }
+                setScale((scale / 100f).toString())
+                runPixelCommand("cmd","game","mode","custom",pkg)
             }
-            val packages = before.getValue(keys[0]).angleEntries().toMutableList()
-            val drivers = before.getValue(keys[1]).angleEntries().toMutableList()
-            val features = before.getValue(keys[2]).angleEntries().toMutableList()
-            check(packages.size == drivers.size) { "As listas do ANGLE estão desalinhadas." }
-            var index = packages.indexOf(pkg)
-            if (index < 0) {
-                index = packages.size
-                packages.add(pkg)
-                drivers.add("angle")
-            }
-            drivers[index] = "angle"
-            while (features.size <= index) features.add("")
-            features[index] = "forceNearestFiltering:forceNearestMipFiltering:forceTextureLodOffset4"
-
-            val values = listOf(packages, drivers, features)
-            keys.zip(values).forEach { (key, entries) ->
-                runPixelCommand("settings", "put", "global", key, entries.joinToString(","))
-                written.add(key)
-            }
-
-            runPixelCommand("cmd", "game", "set", "--downscale", "0.7", pkg)
-            runPixelCommand("cmd", "game", "mode", "custom", pkg)
-        } catch (failure: Exception) {
-            var restored = true
-            for (key in written.asReversed()) {
-                val previous = before.getValue(key)
-                val result = runCatching {
-                    if (previous == "null") {
-                        runPixelCommand("settings", "delete", "global", key)
-                    } else {
-                        runPixelCommand("settings", "put", "global", key, previous)
+            if (detail > 0 || sharp || steps) {
+                val keys = listOf("angle_gl_driver_selection_pkgs","angle_gl_driver_selection_values","angle_egl_features")
+                val before = keys.map { runPixelCommand("settings","get","global",it) }
+                val columns = before.map { it.angleEntries().toMutableList() }
+                val packages = columns[0]
+                check(packages.size == columns[1].size) { "Listas ANGLE desalinhadas" }
+                val index = packages.indexOf(pkg).let { if (it < 0) packages.size else it }
+                if (index == packages.size) { packages.add(pkg); columns[1].add("angle") }
+                columns[1][index] = "angle"
+                while (columns[2].size <= index) columns[2].add("")
+                columns[2][index] = buildList {
+                    if (sharp) add("forceNearestFiltering")
+                    if (steps) add("forceNearestMipFiltering")
+                    if (detail > 0) add("forceTextureLodOffset" + listOf(0,1,2,4,8)[detail])
+                }.joinToString(":")
+                keys.forEachIndexed { i,key ->
+                    val value = columns[i].joinToString(",")
+                    if (before[i] != value) {
+                        session.undo.add {
+                            if (before[i] == "null") runPixelCommand("settings","delete","global",key)
+                            else runPixelCommand("settings","put","global",key,before[i])
+                            Unit
+                        }
+                        runPixelCommand("settings","put","global",key,value)
                     }
                 }
-                if (result.isFailure) restored = false
             }
-            val details = failure.message ?: "Falha ao aplicar as configurações."
-            return if (restored) "Pixel 70%: $details"
-            else "Pixel 70%: $details A restauração do ANGLE ficou incompleta."
+            runPixelCommand("am","force-stop",pkg)
+            return "OK"
+        } catch (e: Exception) {
+            val result = restoreGraphics()
+            return if (result != "OK") result else "Gráficos: " + e.message
         }
-
-        return runCatching { runPixelCommand("am", "force-stop", pkg) }
-            .fold(
-                onSuccess = { "OK" },
-                onFailure = { "Pixel 70% aplicado. Feche o Free Fire e tente abrir novamente." }
-            )
     }
 
     private fun String.angleEntries(): List<String> =

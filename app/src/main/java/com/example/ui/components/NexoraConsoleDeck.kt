@@ -304,7 +304,7 @@ fun NexoraConsoleDeck(
                             ) {
                                 Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Ajustar")
+                                Text("Gráficos")
                             }
 
                             OutlinedButton(

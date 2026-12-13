@@ -100,8 +100,13 @@ fun NexoraHomeScreen(
         }
     }
 
+    val graphicsGame = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<GameProfile?>(null) }
+    graphicsGame.value?.let { game ->
+        com.example.ui.screens.space.GraphicsDialog(game) { graphicsGame.value = null }
+    }
+
     fun launchWithFloating(profile: GameProfile) {
-        viewModel.launchGame(profile) {
+        viewModel.launchGame(profile, graphicsContext = context.applicationContext) {
             if (Settings.canDrawOverlays(context)) {
                 NexoraFloatingService.startForGameLaunch(
                     context = context,

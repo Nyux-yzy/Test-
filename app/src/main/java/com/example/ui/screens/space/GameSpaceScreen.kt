@@ -84,8 +84,13 @@ fun GameSpaceScreen(
 
     val overlayState by FloatingOverlayBus.state.collectAsStateWithLifecycle()
 
+    val graphicsGame = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<GameProfile?>(null) }
+    graphicsGame.value?.let { game ->
+        com.example.ui.screens.space.GraphicsDialog(game) { graphicsGame.value = null }
+    }
+
     fun launchWithFloating(profile: GameProfile) {
-        viewModel.launchGame(profile) {
+        viewModel.launchGame(profile, graphicsContext = context.applicationContext) {
             if (Settings.canDrawOverlays(context)) {
                 NexoraFloatingService.startForGameLaunch(
                     context = context,
@@ -203,7 +208,7 @@ fun GameSpaceScreen(
                         autoFloatingEnabled = overlayState.autoGameSpaceMode,
                         isBoosting = state.isBoosting,
                         onSelectQuickMode = viewModel::quickSetMode,
-                        onEditProfile = ::launchWithFloating,
+                        onEditProfile = { graphicsGame.value = it },
                         onLaunchGame = ::launchWithFloating,
                         onBoostNow = viewModel::runBoost
                     )
@@ -262,7 +267,7 @@ fun GameSpaceScreen(
                             pair.forEach { profile ->
                                 GameProfileCard(
                                     profile = profile,
-                                    onEditProfile = { launchWithFloating(profile) },
+                                    onEditProfile = { graphicsGame.value = profile },
                                     onLaunch = { launchWithFloating(profile) },
                                     onUnpin = { viewModel.unpinGame(profile.packageName) },
                                     modifier = Modifier.weight(1f)
@@ -277,7 +282,7 @@ fun GameSpaceScreen(
                     items(state.pinnedGames, key = { it.packageName }) { profile ->
                         GameProfileCard(
                             profile = profile,
-                            onEditProfile = { launchWithFloating(profile) },
+                            onEditProfile = { graphicsGame.value = profile },
                             onLaunch = { launchWithFloating(profile) },
                             onUnpin = { viewModel.unpinGame(profile.packageName) }
                         )
@@ -412,7 +417,7 @@ private fun GameProfileCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Ajustar")
+                    Text("Gráficos")
                 }
 
                 Button(

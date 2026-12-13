@@ -338,7 +338,7 @@ class GameSpaceViewModel(
 
     fun launchGame(
         profile: GameProfile,
-        pixel70: Boolean = false,
+        graphicsContext: android.content.Context? = null,
         startFloating: (() -> Boolean)? = null
     ) {
         if (launchJob?.isActive == true) return
@@ -346,8 +346,9 @@ class GameSpaceViewModel(
             val savedPrefs = preferencesRepository.readInitialOverlayPrefs()
             val savedSensiX = savedPrefs.sensiX.coerceIn(0.5f, 20.0f)
             val savedSensiY = savedPrefs.sensiY.coerceIn(0.5f, 20.0f)
-            if (pixel70) {
-                val result = ShizukuBridge.applyPixel70(profile.packageName)
+            val plan = graphicsContext?.let { GraphicsPlan.read(it, profile.packageName) } ?: GraphicsPlan()
+            if (plan.enabled) {
+                val result = ShizukuBridge.beginGraphics(profile.packageName, plan)
                 if (result != "OK") {
                     _launchFeedback.value = result
                     return@launch
@@ -358,9 +359,11 @@ class GameSpaceViewModel(
                 floatingStarted = runCatching { startFloating?.invoke() == true }.getOrDefault(false)
             }
             if (!gameStarted) {
+                if (plan.enabled) ShizukuBridge.endGraphics(profile.packageName)
                 _launchFeedback.value = "Não foi possível abrir ${profile.appName} neste dispositivo."
                 return@launch
             }
+            if (plan.enabled && graphicsContext != null) plan.copy(enabled = false).save(graphicsContext, profile.packageName)
             if (startFloating != null && !floatingStarted) {
                 _launchFeedback.value = "Não foi possível iniciar o floating. Confira a permissão de sobreposição do Nexora."
             }

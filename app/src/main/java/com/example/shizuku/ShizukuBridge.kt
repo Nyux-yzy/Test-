@@ -52,7 +52,7 @@ object ShizukuBridge {
             .daemon(false)
             .processNameSuffix("nexora_shizuku")
             .debuggable(BuildConfig.DEBUG)
-            .version(BuildConfig.VERSION_CODE * 100 + 1)
+            .version(BuildConfig.VERSION_CODE * 100 + 2)
             .tag("nexora_priv_service")
     }
 
@@ -253,6 +253,18 @@ object ShizukuBridge {
     internal suspend fun writeSessionTouchSetting(key: String, value: String) = withContext(Dispatchers.IO) {
         checkNotNull(ensureServiceBound()) { "Conecte o Shizuku para aplicar ou restaurar o perfil." }
             .writeSessionTouchSetting(key, value)
+    }
+
+    suspend fun beginGraphics(pkg: String, plan: com.example.ui.screens.space.GraphicsPlan): String =
+        withContext(Dispatchers.IO) {
+            val service = ensureServiceBound() ?: return@withContext "Conecte o Shizuku para ajustar os gráficos."
+            runCatching { service.beginGraphics(pkg,plan.detail,plan.sharp,plan.steps,plan.scale) }
+                .getOrElse { "Falha nos gráficos: " + it.message }
+        }
+
+    suspend fun endGraphics(pkg: String) = withContext(Dispatchers.IO) {
+        runCatching { privilegedService?.endGraphics(pkg) }
+        Unit
     }
 
     suspend fun applyPixel70(packageName: String): String = withContext(Dispatchers.IO) {

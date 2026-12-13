@@ -14,6 +14,12 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
 
+  externalNativeBuild {
+    cmake {
+      path = file("src/main/cpp/CMakeLists.txt")
+      version = "3.22.1"
+    }
+  }
   defaultConfig {
     applicationId = "com.aistudio.nexoraspace.kxrmzp"
     minSdk = 24
@@ -74,6 +80,7 @@ android {
     includeInBundle = true
   }
   packaging {
+    jniLibs.useLegacyPackaging = true
     resources {
       excludes += listOf(
         "/META-INF/{AL2.0,LGPL2.1}",

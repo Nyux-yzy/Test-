@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(nexora_touch_motor LANGUAGES CXX)
+add_library(nexora_touch_motor SHARED nexora_touch_motor2_corrigido.cpp)
+target_compile_features(nexora_touch_motor PRIVATE cxx_std_17)
+target_link_libraries(nexora_touch_motor PRIVATE log)

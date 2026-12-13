@@ -34,7 +34,11 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
     @Volatile private var lastAppliedPointerSpeed: Int = 0
     @Volatile private var lastAppliedSpeedOut: String = "OK"
 
+    override fun syncTouchMotor(width: Int, height: Int, rotation: Int, enabled: Boolean, sx: Float, sy: Float): String =
+        NexoraTouchMotorBridge.sync(width, height, rotation, enabled, sx, sy)
+
     override fun destroy() {
+        NexoraTouchMotorBridge.stop()
         stopRecordingInternal()
         exitProcess(0)
     }
@@ -291,6 +295,7 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
     }
 
     override fun resetTouchSensitivity(): String {
+        NexoraTouchMotorBridge.stop()
         curSensiX = 1.0f
         curSensiY = 1.0f
         curSensiEnabled = false

@@ -52,7 +52,7 @@ object ShizukuBridge {
             .daemon(false)
             .processNameSuffix("nexora_shizuku")
             .debuggable(BuildConfig.DEBUG)
-            .version(BuildConfig.VERSION_CODE)
+            .version(BuildConfig.VERSION_CODE * 100 + 1)
             .tag("nexora_priv_service")
     }
 
@@ -449,6 +449,13 @@ object ShizukuBridge {
         val service = ensureServiceBound() ?: return@withContext "Shizuku-Next não conectado."
         runCatching { service.setBatterySaverMode(enabled) }.getOrElse { "Erro: ${it.message}" }
     }
+
+    suspend fun syncTouchMotor(w: Int, h: Int, rotation: Int, enabled: Boolean, x: Float, y: Float): String =
+        withContext(Dispatchers.IO) {
+            val binder = privilegedService ?: return@withContext "Shizuku desconectado"
+            runCatching { binder.syncTouchMotor(w, h, rotation, enabled, x, y) }
+                .getOrElse { "Falha: " + it.message }
+        }
 
     suspend fun applyTouchProfile(
         sensiX: Float,

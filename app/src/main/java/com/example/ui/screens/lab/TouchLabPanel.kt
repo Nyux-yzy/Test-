@@ -700,7 +700,7 @@ private fun SensitivityGraphicsEnginePanel() {
 
                 Text(
                     text = if (shizukuStatus.isReady) {
-                        if (shizukuStatus.isNativeMotorActive) "EVDEV ATIVO" else "SHIZUKU PRONTO"
+                        "SHIZUKU PRONTO"
                     } else {
                         "SIMULAÇÃO LOCAL"
                     },

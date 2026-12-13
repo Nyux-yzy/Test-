@@ -485,8 +485,6 @@ class NexoraDragAdjustPanelController(
         circleSizeDp: Int,
         opacityPercent: Int,
         shizukuReady: Boolean,
-        nativeMotorActive: Boolean = false,
-        nativeMotorLabel: String = ""
     ) {
         val density = rootView.resources.displayMetrics.density
         if (enableBtn.tag != dragEnabled) {
@@ -513,10 +511,6 @@ class NexoraDragAdjustPanelController(
 
         if (shizukuReady) {
             motorStatusTv.text = when {
-                nativeMotorActive && dragEnabled && safePct > 0 ->
-                    "✓ Motor Nativo EVDEV ativo • Drag ${safePct}% no círculo"
-                dragEnabled && safePct > 0 && nativeMotorLabel.isNotBlank() ->
-                    "✓ $nativeMotorLabel • Drag ${safePct}%"
                 dragEnabled && safePct > 0 ->
                     "✓ Shizuku-Next ativo • Resposta de arrasto ${safePct}%"
                 else ->

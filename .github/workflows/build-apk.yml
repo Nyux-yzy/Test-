@@ -2,11 +2,11 @@ name: Build Nexora APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ build/nexora-free-fire-pixel-70 ]
   workflow_dispatch:
 
 concurrency:
-  group: nexora-apk-build
+  group: nexora-free-fire-pixel-70-build
   cancel-in-progress: true
 
 jobs:

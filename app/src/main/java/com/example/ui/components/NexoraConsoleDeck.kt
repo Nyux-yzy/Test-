@@ -238,7 +238,7 @@ fun NexoraConsoleDeck(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${profile.targetFps} FPS • ${profile.modeEnum.label} • ${profile.resolutionScale}%",
+                                    text = "${profile.targetFps} FPS • ${profile.modeEnum.label}",
                                     style = NexoraMonoStyles.metricSmall,
                                     color = primaryColor
                                 )

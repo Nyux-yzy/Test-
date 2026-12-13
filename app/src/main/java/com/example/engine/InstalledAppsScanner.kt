@@ -11,7 +11,7 @@ import kotlinx.coroutines.withContext
 
 class InstalledAppsScanner(private val context: Context) {
 
-    suspend fun scanLaunchableApps(): List<InstalledAppInfo> = withContext(Dispatchers.IO) {
+    suspend fun scanLaunchableApps(gamesOnly: Boolean = false): List<InstalledAppInfo> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val launcherIntent = Intent(Intent.ACTION_MAIN, null).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
@@ -35,10 +35,12 @@ class InstalledAppsScanner(private val context: Context) {
                 val pkg = appInfo.packageName ?: return@mapNotNull null
                 if (pkg == selfPackage) return@mapNotNull null
 
+                val isGame = isApplicationGame(appInfo)
+                if (gamesOnly && !isGame) return@mapNotNull null
+
                 val label = info.loadLabel(pm)?.toString()?.trim().orEmpty()
                     .ifEmpty { pkg }
 
-                val isGame = isApplicationGame(appInfo)
                 InstalledAppInfo(
                     packageName = pkg,
                     appName = label,
@@ -62,10 +64,11 @@ class InstalledAppsScanner(private val context: Context) {
         return (appInfo.flags and ApplicationInfo.FLAG_IS_GAME) != 0
     }
 
-    fun launchPackage(packageName: String): Boolean {
+    fun launchPackage(packageName: String, beforeLaunch: () -> Unit = {}): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return runCatching {
+            beforeLaunch()
             context.startActivity(intent)
             true
         }.getOrDefault(false)

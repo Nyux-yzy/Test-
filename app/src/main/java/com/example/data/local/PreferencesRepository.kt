@@ -12,12 +12,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AppLanguageOption
 import com.example.data.model.AudioPresetType
-import com.example.data.model.GpuOptimizationConfig
-import com.example.data.model.GraphicsConsoleConfig
+import com.example.data.model.GameSystemConfig
 import com.example.data.model.HudConfig
-import com.example.data.model.SavedResolutionState
-import com.example.data.model.TexturaLeveConfig
-import com.example.data.model.TextureDetailLevel
 import com.example.data.model.TouchMappingProfile
 import com.example.data.model.NexoraSavedProfile
 import com.example.overlay.SensiCurveMode
@@ -54,8 +50,6 @@ data class InitialOverlayPrefsSnapshot(
     val touchAreaMode: TouchAreaMode,
     val touchZoneApiEnabled: Boolean,
     val showTouchZoneBorder: Boolean,
-    val reducedGraphicsScale: Float,
-    val texturaLeveConfig: TexturaLeveConfig,
     val overlayBubbleScale: Int,
     val overlayBubbleOpacity: Int,
     val overlayMenuVibration: Boolean,
@@ -80,8 +74,6 @@ data class InitialOverlayPrefsSnapshot(
     val focusCircleOpacity: Int,
     val focusCircleXPercent: Float,
     val focusCircleYPercent: Float,
-    val graphicsConsoleConfig: GraphicsConsoleConfig,
-    val savedResolutionState: SavedResolutionState,
     val isResolutionOverridden: Boolean
 )
 
@@ -120,16 +112,9 @@ class PreferencesRepository(private val context: Context) {
         val TOUCH_AREA_MODE = stringPreferencesKey("touch_area_mode")
         val TOUCH_ZONE_API_ENABLED = booleanPreferencesKey("touch_zone_api_enabled")
         val SHOW_TOUCH_ZONE_BORDER = booleanPreferencesKey("show_touch_zone_border")
-        val REDUCED_GRAPHICS_SCALE = floatPreferencesKey("reduced_graphics_scale")
         val AUTO_GAME_SPACE_MODE = booleanPreferencesKey("auto_game_space_mode")
         val AUTO_EXPAND_ON_GAME_OPEN = booleanPreferencesKey("auto_expand_on_game_open")
         val CONSOLE_LAYOUT_MODE = booleanPreferencesKey("console_layout_mode")
-        val TEXTURA_ENABLED = booleanPreferencesKey("textura_enabled")
-        val TEXTURA_DETAIL = stringPreferencesKey("textura_detail")
-        val TEXTURA_CRISP_PIXELS = booleanPreferencesKey("textura_crisp_pixels")
-        val TEXTURA_STEPPED_DISTANCE = booleanPreferencesKey("textura_stepped_distance")
-        val TEXTURA_PRESERVE_SENSI_HUD = booleanPreferencesKey("textura_preserve_sensi_hud")
-        val TEXTURA_FORCE_GPU = booleanPreferencesKey("textura_force_gpu")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val SHIZUKU_ACTIVE_SECONDS = longPreferencesKey("shizuku_active_seconds")
         val SAVED_PROFILES_JSON = stringPreferencesKey("saved_profiles_json")
@@ -137,8 +122,6 @@ class PreferencesRepository(private val context: Context) {
         val VISUAL_TOKEN_ID = stringPreferencesKey("visual_token_id")
         val TOUCH_MAPPING_PROFILES_JSON = stringPreferencesKey("touch_mapping_profiles_json")
         val ACTIVE_TOUCH_MAPPING_ID = stringPreferencesKey("active_touch_mapping_id")
-        val RESOLUTION_STATE_JSON = stringPreferencesKey("resolution_state_json")
-        val GPU_OPT_CONFIG_JSON = stringPreferencesKey("gpu_opt_config_json")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
         val IS_RESOLUTION_OVERRIDDEN = booleanPreferencesKey("is_resolution_overridden")
@@ -161,8 +144,6 @@ class PreferencesRepository(private val context: Context) {
         val STABLE_AIM_OPACITY = intPreferencesKey("stable_aim_opacity")
         val STABLE_AIM_DELAY_MS = intPreferencesKey("stable_aim_delay_ms")
         val GRAPHICS_CONSOLE_JSON = stringPreferencesKey("graphics_console_json")
-        val GAME_LEVE_MODE_ENABLED = booleanPreferencesKey("game_leve_mode_enabled")
-        val GAME_LEVE_SCALE_PCT = intPreferencesKey("game_leve_scale_pct")
         val SENSI_ENABLED = booleanPreferencesKey("sensi_enabled")
         val SENSI_ACCELERATION = booleanPreferencesKey("sensi_acceleration")
         val SENSI_CURVE_MODE = intPreferencesKey("sensi_curve_mode")
@@ -220,11 +201,11 @@ class PreferencesRepository(private val context: Context) {
     }
 
     val sensiX: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
-        (prefs[Keys.SENSI_X] ?: 1.25f).coerceIn(0.5f, 5.0f)
+        (prefs[Keys.SENSI_X] ?: 1.25f).coerceIn(0.5f, 20.0f)
     }
 
     val sensiY: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
-        (prefs[Keys.SENSI_Y] ?: 1.45f).coerceIn(0.5f, 5.0f)
+        (prefs[Keys.SENSI_Y] ?: 1.45f).coerceIn(0.5f, 20.0f)
     }
 
     val dragBoostEnabled: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
@@ -275,10 +256,6 @@ class PreferencesRepository(private val context: Context) {
         prefs[Keys.SHOW_TOUCH_ZONE_BORDER] ?: false
     }
 
-    val reducedGraphicsScale: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
-        prefs[Keys.REDUCED_GRAPHICS_SCALE] ?: 1.0f
-    }
-
     val autoGameSpaceMode: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.AUTO_GAME_SPACE_MODE] ?: false
     }
@@ -293,20 +270,6 @@ class PreferencesRepository(private val context: Context) {
 
     val onboardingCompleted: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.ONBOARDING_COMPLETED] ?: false
-    }
-
-    val texturaLeveConfig: Flow<TexturaLeveConfig> = context.nexoraDataStore.data.map { prefs ->
-        val detailName = prefs[Keys.TEXTURA_DETAIL] ?: TextureDetailLevel.ORIGINAL.name
-        val detail = runCatching { TextureDetailLevel.valueOf(detailName) }
-            .getOrDefault(TextureDetailLevel.ORIGINAL)
-        TexturaLeveConfig(
-            enabled = prefs[Keys.TEXTURA_ENABLED] ?: false,
-            detailLevel = detail,
-            crispPixels = prefs[Keys.TEXTURA_CRISP_PIXELS] ?: true,
-            steppedDistance = prefs[Keys.TEXTURA_STEPPED_DISTANCE] ?: false,
-            preserveSensiAndHud = prefs[Keys.TEXTURA_PRESERVE_SENSI_HUD] ?: true,
-            forceGpuDriver = prefs[Keys.TEXTURA_FORCE_GPU] ?: false
-        )
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -345,8 +308,8 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setSensiXY(x: Float, y: Float) {
         context.nexoraDataStore.edit {
-            it[Keys.SENSI_X] = Math.max(0.5f, Math.min(5.0f, x))
-            it[Keys.SENSI_Y] = Math.max(0.5f, Math.min(5.0f, y))
+            it[Keys.SENSI_X] = Math.max(0.5f, Math.min(20.0f, x))
+            it[Keys.SENSI_Y] = Math.max(0.5f, Math.min(20.0f, y))
         }
     }
 
@@ -397,12 +360,6 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun setReducedGraphicsScale(scaleFactor: Float) {
-        context.nexoraDataStore.edit {
-            it[Keys.REDUCED_GRAPHICS_SCALE] = scaleFactor.coerceIn(0.30f, 1.0f)
-        }
-    }
-
     suspend fun setAutoGameSpaceConfig(autoMode: Boolean, autoExpand: Boolean) {
         context.nexoraDataStore.edit {
             it[Keys.AUTO_GAME_SPACE_MODE] = autoMode
@@ -419,18 +376,6 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setOnboardingCompleted(completed: Boolean) {
         context.nexoraDataStore.edit {
             it[Keys.ONBOARDING_COMPLETED] = completed
-        }
-    }
-
-    suspend fun setTexturaLeveConfig(config: TexturaLeveConfig) {
-        context.nexoraDataStore.edit {
-            it[Keys.TEXTURA_ENABLED] = config.enabled
-            it[Keys.TEXTURA_DETAIL] = config.detailLevel.name
-            it[Keys.TEXTURA_CRISP_PIXELS] = config.crispPixels
-            it[Keys.TEXTURA_STEPPED_DISTANCE] = config.steppedDistance
-            it[Keys.TEXTURA_PRESERVE_SENSI_HUD] = config.preserveSensiAndHud
-            it[Keys.TEXTURA_FORCE_GPU] = config.forceGpuDriver
-            it[Keys.REDUCED_GRAPHICS_SCALE] = if (config.enabled) config.detailLevel.scaleFactor else 1.0f
         }
     }
 
@@ -588,30 +533,6 @@ class PreferencesRepository(private val context: Context) {
         context.nexoraDataStore.edit { it[Keys.ACTIVE_TOUCH_MAPPING_ID] = profileId }
     }
 
-    val savedResolutionState: Flow<SavedResolutionState> = context.nexoraDataStore.data.map { prefs ->
-        val raw = prefs[Keys.RESOLUTION_STATE_JSON].orEmpty()
-        if (raw.isBlank()) SavedResolutionState()
-        else runCatching { json.decodeFromString<SavedResolutionState>(raw) }.getOrDefault(SavedResolutionState())
-    }
-
-    suspend fun setSavedResolutionState(state: SavedResolutionState) {
-        context.nexoraDataStore.edit {
-            it[Keys.RESOLUTION_STATE_JSON] = json.encodeToString(state)
-        }
-    }
-
-    val gpuOptimizationConfig: Flow<GpuOptimizationConfig> = context.nexoraDataStore.data.map { prefs ->
-        val raw = prefs[Keys.GPU_OPT_CONFIG_JSON].orEmpty()
-        if (raw.isBlank()) GpuOptimizationConfig()
-        else runCatching { json.decodeFromString<GpuOptimizationConfig>(raw) }.getOrDefault(GpuOptimizationConfig())
-    }
-
-    suspend fun setGpuOptimizationConfig(config: GpuOptimizationConfig) {
-        context.nexoraDataStore.edit {
-            it[Keys.GPU_OPT_CONFIG_JSON] = json.encodeToString(config)
-        }
-    }
-
     val notificationsEnabled: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
         prefs[Keys.NOTIFICATIONS_ENABLED] ?: true
     }
@@ -721,30 +642,15 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    val graphicsConsoleConfig: Flow<GraphicsConsoleConfig> = context.nexoraDataStore.data.map { prefs ->
+    val gameSystemConfig: Flow<GameSystemConfig> = context.nexoraDataStore.data.map { prefs ->
         val raw = prefs[Keys.GRAPHICS_CONSOLE_JSON].orEmpty()
-        if (raw.isBlank()) GraphicsConsoleConfig()
-        else runCatching { json.decodeFromString<GraphicsConsoleConfig>(raw) }.getOrDefault(GraphicsConsoleConfig())
+        if (raw.isBlank()) GameSystemConfig()
+        else runCatching { json.decodeFromString<GameSystemConfig>(raw) }.getOrDefault(GameSystemConfig())
     }
 
-    suspend fun setGraphicsConsoleConfig(config: GraphicsConsoleConfig) {
+    suspend fun setGameSystemConfig(config: GameSystemConfig) {
         context.nexoraDataStore.edit {
             it[Keys.GRAPHICS_CONSOLE_JSON] = json.encodeToString(config)
-        }
-    }
-
-    val modoLeveEnabled: Flow<Boolean> = context.nexoraDataStore.data.map { prefs ->
-        prefs[Keys.GAME_LEVE_MODE_ENABLED] ?: false
-    }
-
-    val modoLeveScalePct: Flow<Int> = context.nexoraDataStore.data.map { prefs ->
-        (prefs[Keys.GAME_LEVE_SCALE_PCT] ?: 70).coerceIn(30, 90)
-    }
-
-    suspend fun setModoLeveConfig(enabled: Boolean, scalePct: Int) {
-        context.nexoraDataStore.edit {
-            it[Keys.GAME_LEVE_MODE_ENABLED] = enabled
-            it[Keys.GAME_LEVE_SCALE_PCT] = scalePct.coerceIn(30, 90)
         }
     }
 
@@ -761,11 +667,11 @@ class PreferencesRepository(private val context: Context) {
     }
 
     val sensiCurveMidX: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
-        (prefs[Keys.SENSI_CURVE_MID_X] ?: 1.25f).coerceIn(0.5f, 5.0f)
+        (prefs[Keys.SENSI_CURVE_MID_X] ?: 1.25f).coerceIn(0.5f, 20.0f)
     }
 
     val sensiCurveMidY: Flow<Float> = context.nexoraDataStore.data.map { prefs ->
-        (prefs[Keys.SENSI_CURVE_MID_Y] ?: 1.45f).coerceIn(0.5f, 5.0f)
+        (prefs[Keys.SENSI_CURVE_MID_Y] ?: 1.45f).coerceIn(0.5f, 20.0f)
     }
 
     val sensiCurveSmoothing: Flow<Int> = context.nexoraDataStore.data.map { prefs ->
@@ -808,8 +714,8 @@ class PreferencesRepository(private val context: Context) {
     ) {
         context.nexoraDataStore.edit {
             it[Keys.SENSI_CURVE_MODE] = mode.code
-            it[Keys.SENSI_CURVE_MID_X] = midX.coerceIn(0.5f, 5.0f)
-            it[Keys.SENSI_CURVE_MID_Y] = midY.coerceIn(0.5f, 5.0f)
+            it[Keys.SENSI_CURVE_MID_X] = midX.coerceIn(0.5f, 20.0f)
+            it[Keys.SENSI_CURVE_MID_Y] = midY.coerceIn(0.5f, 20.0f)
             it[Keys.SENSI_CURVE_SMOOTHING] = smoothing.coerceIn(0, 100)
             it[Keys.SENSI_DEADZONE_PX] = deadzonePx.coerceIn(0.0f, 4.0f)
         }
@@ -831,25 +737,6 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun readInitialOverlayPrefs(): InitialOverlayPrefsSnapshot {
         val prefs = context.nexoraDataStore.data.first()
-        val detailName = prefs[Keys.TEXTURA_DETAIL] ?: TextureDetailLevel.ORIGINAL.name
-        val detail = runCatching { TextureDetailLevel.valueOf(detailName) }
-            .getOrDefault(TextureDetailLevel.ORIGINAL)
-        val texConfig = TexturaLeveConfig(
-            enabled = prefs[Keys.TEXTURA_ENABLED] ?: false,
-            detailLevel = detail,
-            crispPixels = prefs[Keys.TEXTURA_CRISP_PIXELS] ?: true,
-            steppedDistance = prefs[Keys.TEXTURA_STEPPED_DISTANCE] ?: false,
-            preserveSensiAndHud = prefs[Keys.TEXTURA_PRESERVE_SENSI_HUD] ?: true,
-            forceGpuDriver = prefs[Keys.TEXTURA_FORCE_GPU] ?: false
-        )
-        val gfxRaw = prefs[Keys.GRAPHICS_CONSOLE_JSON].orEmpty()
-        val gfxConsole = if (gfxRaw.isBlank()) GraphicsConsoleConfig()
-        else runCatching { sharedJson.decodeFromString<GraphicsConsoleConfig>(gfxRaw) }.getOrDefault(GraphicsConsoleConfig())
-
-        val resRaw = prefs[Keys.RESOLUTION_STATE_JSON].orEmpty()
-        val resState = if (resRaw.isBlank()) SavedResolutionState()
-        else runCatching { sharedJson.decodeFromString<SavedResolutionState>(resRaw) }.getOrDefault(SavedResolutionState())
-
         val touchAreaRaw = prefs[Keys.TOUCH_AREA_MODE] ?: TouchAreaMode.FULL_SCREEN.name
         val touchArea = runCatching { TouchAreaMode.valueOf(touchAreaRaw) }.getOrDefault(TouchAreaMode.FULL_SCREEN)
 
@@ -858,11 +745,11 @@ class PreferencesRepository(private val context: Context) {
             autoExpandOnGameOpen = prefs[Keys.AUTO_EXPAND_ON_GAME_OPEN] ?: false,
             sensiEnabled = prefs[Keys.SENSI_ENABLED] ?: true,
             sensiAcceleration = prefs[Keys.SENSI_ACCELERATION] ?: true,
-            sensiX = (prefs[Keys.SENSI_X] ?: 1.25f).coerceIn(0.5f, 5.0f),
-            sensiY = (prefs[Keys.SENSI_Y] ?: 1.45f).coerceIn(0.5f, 5.0f),
+            sensiX = (prefs[Keys.SENSI_X] ?: 1.25f).coerceIn(0.5f, 20.0f),
+            sensiY = (prefs[Keys.SENSI_Y] ?: 1.45f).coerceIn(0.5f, 20.0f),
             sensiCurveMode = SensiCurveMode.fromCode(prefs[Keys.SENSI_CURVE_MODE] ?: SensiCurveMode.LINEAR.code),
-            sensiCurveMidX = (prefs[Keys.SENSI_CURVE_MID_X] ?: (prefs[Keys.SENSI_X] ?: 1.25f)).coerceIn(0.5f, 5.0f),
-            sensiCurveMidY = (prefs[Keys.SENSI_CURVE_MID_Y] ?: (prefs[Keys.SENSI_Y] ?: 1.45f)).coerceIn(0.5f, 5.0f),
+            sensiCurveMidX = (prefs[Keys.SENSI_CURVE_MID_X] ?: (prefs[Keys.SENSI_X] ?: 1.25f)).coerceIn(0.5f, 20.0f),
+            sensiCurveMidY = (prefs[Keys.SENSI_CURVE_MID_Y] ?: (prefs[Keys.SENSI_Y] ?: 1.45f)).coerceIn(0.5f, 20.0f),
             sensiCurveSmoothing = (prefs[Keys.SENSI_CURVE_SMOOTHING] ?: 15).coerceIn(0, 100),
             sensiDeadzonePx = (prefs[Keys.SENSI_DEADZONE_PX] ?: 0.0f).coerceIn(0.0f, 4.0f),
             dragBoostEnabled = prefs[Keys.DRAG_BOOST_ENABLED] ?: true,
@@ -875,8 +762,6 @@ class PreferencesRepository(private val context: Context) {
             touchAreaMode = touchArea,
             touchZoneApiEnabled = prefs[Keys.TOUCH_ZONE_API_ENABLED] ?: false,
             showTouchZoneBorder = prefs[Keys.SHOW_TOUCH_ZONE_BORDER] ?: false,
-            reducedGraphicsScale = prefs[Keys.REDUCED_GRAPHICS_SCALE] ?: 1.0f,
-            texturaLeveConfig = texConfig,
             overlayBubbleScale = (prefs[Keys.OVERLAY_BUBBLE_SCALE] ?: 100).coerceIn(60, 150),
             overlayBubbleOpacity = (prefs[Keys.OVERLAY_BUBBLE_OPACITY] ?: 100).coerceIn(20, 100),
             overlayMenuVibration = prefs[Keys.OVERLAY_MENU_VIBRATION] ?: false,
@@ -901,8 +786,6 @@ class PreferencesRepository(private val context: Context) {
             focusCircleOpacity = (prefs[Keys.FOCUS_CIRCLE_OPACITY] ?: 45).coerceIn(10, 100),
             focusCircleXPercent = (prefs[Keys.FOCUS_CIRCLE_X_PCT] ?: 0.72f).coerceIn(0.10f, 0.90f),
             focusCircleYPercent = (prefs[Keys.FOCUS_CIRCLE_Y_PCT] ?: 0.56f).coerceIn(0.12f, 0.88f),
-            graphicsConsoleConfig = gfxConsole,
-            savedResolutionState = resState,
             isResolutionOverridden = prefs[Keys.IS_RESOLUTION_OVERRIDDEN] ?: false
         )
     }

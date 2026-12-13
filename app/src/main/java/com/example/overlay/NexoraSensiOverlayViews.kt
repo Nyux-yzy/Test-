@@ -424,22 +424,22 @@ class NexoraSensiCurveMiniView(
         }
     var midGainX: Float = 1.85f
         set(value) {
-            field = value.coerceIn(0.5f, 5.0f)
+            field = value.coerceIn(0.5f, 20.0f)
             invalidate()
         }
     var midGainY: Float = 2.25f
         set(value) {
-            field = value.coerceIn(0.5f, 5.0f)
+            field = value.coerceIn(0.5f, 20.0f)
             invalidate()
         }
     var peakGainX: Float = 2.61f
         set(value) {
-            field = value.coerceIn(0.5f, 5.0f)
+            field = value.coerceIn(0.5f, 20.0f)
             invalidate()
         }
     var peakGainY: Float = 2.30f
         set(value) {
-            field = value.coerceIn(0.5f, 5.0f)
+            field = value.coerceIn(0.5f, 20.0f)
             invalidate()
         }
     var accelerationEnabled: Boolean = true
@@ -517,7 +517,7 @@ class NexoraSensiCurveMiniView(
         canvas.drawLine(padL + gw * 0.5f, padT, padL + gw * 0.5f, padT + gh, gridPaint)
 
         fun gainToY(gain: Float): Float {
-            val norm = ((gain.coerceIn(0.5f, 5.0f) - 0.5f) / 4.5f).coerceIn(0f, 1f)
+            val norm = ((gain.coerceIn(0.5f, 20.0f) - 0.5f) / 19.5f).coerceIn(0f, 1f)
             return padT + gh * (1f - norm)
         }
 
@@ -693,8 +693,6 @@ class NexoraFocusAreaPanelController(
         sizeDp: Int,
         opacityPct: Int,
         shizukuReady: Boolean,
-        nativeMotorActive: Boolean = false,
-        nativeMotorLabel: String = ""
     ) {
         val safeSize = sizeDp.coerceIn(60, 240)
         val safeOpacity = opacityPct.coerceIn(10, 100)
@@ -705,8 +703,6 @@ class NexoraFocusAreaPanelController(
 
         if (shizukuReady) {
             motorStatusTv.text = when {
-                nativeMotorActive -> "✓ Motor Nativo EVDEV ativo • Sensi no círculo de foco"
-                nativeMotorLabel.isNotBlank() -> "✓ $nativeMotorLabel"
                 else -> "✓ Shizuku-Next ativo • Sensi aplicada sem bloquear toque"
             }
             motorStatusTv.setTextColor(0xFF34D399.toInt())

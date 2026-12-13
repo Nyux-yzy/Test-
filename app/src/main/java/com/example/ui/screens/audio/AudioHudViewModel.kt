@@ -8,13 +8,16 @@ import com.example.data.model.DeviceTelemetry
 import com.example.engine.AudioEqualizerEngine
 import com.example.engine.DeviceTelemetryEngine
 import com.example.data.model.HudConfig
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class AudioHudUiState(
     val selectedPreset: AudioPresetType = AudioPresetType.FOOTSTEPS,
@@ -33,7 +36,16 @@ class AudioHudViewModel(
 
     private val _mediaVolumeRatio = MutableStateFlow(audioEngine.getMediaVolumeRatio())
     private val _isPlayingCue = MutableStateFlow(false)
-    private val _telemetry = MutableStateFlow(telemetryEngine.snapshot())
+    private val telemetry = flow {
+        while (true) {
+            val (snapshot, volume) = withContext(Dispatchers.IO) {
+                telemetryEngine.snapshot() to audioEngine.getMediaVolumeRatio()
+            }
+            _mediaVolumeRatio.value = volume
+            emit(snapshot)
+            delay(2500L)
+        }
+    }
 
     val uiState: StateFlow<AudioHudUiState> = combine(
         preferencesRepository.audioPreset,
@@ -41,7 +53,7 @@ class AudioHudViewModel(
         _mediaVolumeRatio,
         _isPlayingCue,
         preferencesRepository.hudConfig,
-        _telemetry
+        telemetry
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         AudioHudUiState(
@@ -57,16 +69,6 @@ class AudioHudViewModel(
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = AudioHudUiState(mediaVolumeRatio = audioEngine.getMediaVolumeRatio())
     )
-
-    init {
-        viewModelScope.launch {
-            while (true) {
-                _telemetry.value = telemetryEngine.snapshot()
-                _mediaVolumeRatio.value = audioEngine.getMediaVolumeRatio()
-                delay(2500L)
-            }
-        }
-    }
 
     fun selectPreset(preset: AudioPresetType) {
         viewModelScope.launch {

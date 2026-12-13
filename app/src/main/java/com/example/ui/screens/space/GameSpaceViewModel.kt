@@ -7,7 +7,7 @@ import com.example.data.local.PreferencesRepository
 import com.example.data.model.BackgroundAppMemoryItem
 import com.example.data.model.DeviceTelemetry
 import com.example.data.model.GameProfile
-import com.example.data.model.GraphicsConsoleConfig
+import com.example.data.model.GameSystemConfig
 import com.example.data.model.InstalledAppInfo
 import com.example.data.model.PerformanceMode
 import com.example.engine.DeviceTelemetryEngine
@@ -15,7 +15,10 @@ import com.example.engine.InstalledAppsScanner
 import com.example.engine.NetworkPingEngine
 import com.example.overlay.FloatingOverlayBus
 import com.example.shizuku.ShizukuBridge
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -42,10 +45,7 @@ data class GameSpaceUiState(
     val ramHistory: List<Int> = emptyList(),
     val tempHistory: List<Float> = emptyList(),
     val heavyBackgroundApps: List<BackgroundAppMemoryItem> = emptyList(),
-    val graphicsConfig: GraphicsConsoleConfig = GraphicsConsoleConfig(),
-    val modoLeveEnabled: Boolean = false,
-    val modoLeveScalePct: Int = 70,
-    val nativeGpuHardware: String = ""
+    val systemConfig: GameSystemConfig = GameSystemConfig(),
 )
 
 class GameSpaceViewModel(
@@ -56,10 +56,12 @@ class GameSpaceViewModel(
     private val pingEngine: NetworkPingEngine
 ) : ViewModel() {
 
-    private val initialTelemetry = telemetryEngine.snapshot()
+    private val initialTelemetry = DeviceTelemetry()
     private val _telemetry = MutableStateFlow(initialTelemetry)
     private val _installedApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
-    private val _isScanning = MutableStateFlow(true)
+    private val _isScanning = MutableStateFlow(false)
+    private var installedAppsLoaded = false
+    private var installedAppsScan: Job? = null
     private val _isBoosting = MutableStateFlow(false)
     private val _lastBoostSummary = MutableStateFlow<String?>(null)
     private val _selectedProfile = MutableStateFlow<GameProfile?>(null)
@@ -71,13 +73,18 @@ class GameSpaceViewModel(
     private val _ramHistory = MutableStateFlow(List(24) { initialTelemetry.ramUsagePercent })
     private val _tempHistory = MutableStateFlow(List(16) { initialTelemetry.batteryTempCelsius })
     private val _heavyApps = MutableStateFlow<List<BackgroundAppMemoryItem>>(emptyList())
-    private val _nativeGpuHardware = MutableStateFlow("")
 
     private val lastPingMs = MutableStateFlow<Int?>(null)
 
+    val pinnedGames: StateFlow<List<GameProfile>> = gameRepository.pinnedGames.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
     private val baseFlow = combine(
         _telemetry,
-        gameRepository.pinnedGames,
+        pinnedGames,
         _installedApps,
         _isScanning,
         _isBoosting
@@ -105,21 +112,12 @@ class GameSpaceViewModel(
         listOf(cpuH, gpuH, ramH, tempH, heavy)
     }
 
-    private val configFlow = combine(
-        preferencesRepository.graphicsConsoleConfig,
-        preferencesRepository.modoLeveEnabled,
-        preferencesRepository.modoLeveScalePct,
-        _nativeGpuHardware
-    ) { gfx, leveOn, levePct, gpuHw ->
-        listOf(gfx, leveOn, levePct, gpuHw)
-    }
-
     val uiState: StateFlow<GameSpaceUiState> = combine(
         baseFlow,
         midFlow,
         extraFlow,
-        configFlow
-    ) { left, right, extra, cfg ->
+        preferencesRepository.gameSystemConfig
+    ) { left, right, extra, systemConfig ->
         @Suppress("UNCHECKED_CAST")
         GameSpaceUiState(
             telemetry = left[0] as DeviceTelemetry,
@@ -137,10 +135,7 @@ class GameSpaceViewModel(
             ramHistory = extra[2] as List<Int>,
             tempHistory = extra[3] as List<Float>,
             heavyBackgroundApps = extra[4] as List<BackgroundAppMemoryItem>,
-            graphicsConfig = cfg[0] as GraphicsConsoleConfig,
-            modoLeveEnabled = cfg[1] as Boolean,
-            modoLeveScalePct = cfg[2] as Int,
-            nativeGpuHardware = cfg[3] as String
+            systemConfig = systemConfig
         )
     }.stateIn(
         scope = viewModelScope,
@@ -148,18 +143,20 @@ class GameSpaceViewModel(
         initialValue = GameSpaceUiState(telemetry = initialTelemetry)
     )
 
-    init {
-        startTelemetryLoop()
-        refreshInstalledApps()
-        measureInitialPing()
-        refreshHeavyBackgroundApps()
-        refreshNativeGpuHardware()
+    private val detectedGamesScan = viewModelScope.launch {
+        try {
+            gameRepository.syncDetectedGames(appsScanner.scanLaunchableApps(gamesOnly = true))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("GameSpaceViewModel", "Falha ao detectar jogos", e)
+        }
     }
 
-    fun refreshNativeGpuHardware() {
-        viewModelScope.launch {
-            _nativeGpuHardware.value = ShizukuBridge.inspectNativeGpuHardware()
-        }
+    init {
+        startTelemetryLoop()
+        measureInitialPing()
+        refreshHeavyBackgroundApps()
     }
 
     private fun startTelemetryLoop() {
@@ -185,13 +182,13 @@ class GameSpaceViewModel(
         viewModelScope.launch {
             val sample = pingEngine.measureLatency()
             lastPingMs.value = sample.latencyMs
-            _telemetry.value = telemetryEngine.snapshot(sample.latencyMs)
+            _telemetry.value = withContext(Dispatchers.IO) { telemetryEngine.snapshot(sample.latencyMs) }
         }
     }
 
     fun refreshHeavyBackgroundApps() {
         viewModelScope.launch {
-            val pinnedPkgs = uiState.value.pinnedGames.map { it.packageName }.toSet()
+            val pinnedPkgs = gameRepository.pinnedGames.first().map { it.packageName }.toSet()
             val list = withContext(Dispatchers.IO) {
                 telemetryEngine.listHeavyBackgroundApps(pinnedPkgs)
             }
@@ -212,12 +209,23 @@ class GameSpaceViewModel(
     }
 
     fun refreshInstalledApps() {
-        viewModelScope.launch {
+        if (installedAppsScan?.isActive == true) return
+        installedAppsScan = viewModelScope.launch {
             _isScanning.value = true
-            val apps = appsScanner.scanLaunchableApps()
-            _installedApps.value = apps
-            gameRepository.syncDetectedGames(apps)
-            _isScanning.value = false
+            try {
+                detectedGamesScan.join()
+                val apps = appsScanner.scanLaunchableApps()
+                gameRepository.syncDetectedGames(apps)
+                _installedApps.value = apps
+                installedAppsLoaded = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("GameSpaceViewModel", "Falha ao carregar apps", e)
+                _launchFeedback.value = "Não foi possível carregar os apps."
+            } finally {
+                _isScanning.value = false
+            }
         }
     }
 
@@ -244,91 +252,26 @@ class GameSpaceViewModel(
         }
     }
 
-    fun updateGraphicsConfig(config: GraphicsConsoleConfig, targetPackage: String) {
+    fun setBatterySaver(enabled: Boolean) {
         viewModelScope.launch {
-            preferencesRepository.setGraphicsConsoleConfig(config)
-            FloatingOverlayBus.update {
-                it.copy(
-                    graphicsPreset = config.graphicsPreset,
-                    textureLodBias = config.textureLodBias,
-                    gpuDriverMode = config.driverMode,
-                    disableVsync = config.disableVsync,
-                    msaa4x = config.msaa4x,
-                    colorMode = config.colorMode,
-                    colorSaturation = config.colorSaturation,
-                    reducedGraphicsScale = config.gameScalePct / 100f,
-                    sessionHzOverride = config.refreshRateHz
-                )
-            }
-            val activeOverlay = FloatingOverlayBus.state.value
-            val inGameSession = activeOverlay.isServiceRunning && activeOverlay.activeGamePackage.isNotBlank()
-            if (inGameSession && ShizukuBridge.status.value.isReady) {
-                if (config.refreshRateHz > 0) {
-                    ShizukuBridge.setRefreshRateHz(config.refreshRateHz)
-                } else {
-                    ShizukuBridge.resetRefreshRate()
-                }
-                val anim = when (config.systemAnimScale) {
-                    "FAST" -> 0.5f
-                    "OFF" -> 0.0f
-                    else -> 1.0f
-                }
-                ShizukuBridge.setSystemAnimationScale(anim)
-                ShizukuBridge.setFixedPerformanceMode(config.fixedPerfMode)
-                ShizukuBridge.setBatterySaverMode(config.batterySaver)
-                val modeCode = when (config.gameMode) {
-                    "STANDARD" -> 1
-                    "BATTERY" -> 3
-                    else -> 2
-                }
-                ShizukuBridge.updateNativeGraphicsMotor(
-                    packageName = targetPackage,
-                    presetKey = config.graphicsPreset,
-                    fpsLimit = config.fpsLimit,
-                    downscaleFactor = config.gameScalePct / 100f,
-                    gameModeCode = modeCode,
-                    msaa4x = config.msaa4x,
-                    colorSaturation = config.colorSaturation,
-                    colorMode = config.colorMode,
-                    textureLodBias = config.textureLodBias,
-                    driverMode = config.driverMode,
-                    disableVsync = config.disableVsync,
-                    crispPixels = activeOverlay.texturaCrispPixels,
-                    steppedDistance = activeOverlay.texturaSteppedDistance,
-                    forceGpu = activeOverlay.texturaForceGpu,
-                    preserveSensiAndHud = activeOverlay.texturaPreserveSensiAndHud
-                )
+            val current = preferencesRepository.gameSystemConfig.first()
+            preferencesRepository.setGameSystemConfig(current.copy(batterySaver = enabled))
+            if (FloatingOverlayBus.state.value.isServiceRunning && ShizukuBridge.status.value.isReady) {
+                ShizukuBridge.setBatterySaverMode(enabled)
             }
         }
     }
 
-    fun applyGraphicsPreset(presetKey: String, targetPackage: String) {
-        val next = uiState.value.graphicsConfig.applyPreset(presetKey)
-        updateGraphicsConfig(next, targetPackage)
-        val label = when (presetKey) {
-            "ULTRA_BAIXO" -> "Massinha (Ultra Baixo)"
-            "BAIXO" -> "Baixo (Performance)"
-            "ALTO" -> "Alto (Nítido)"
-            "ULTRA_MAX" -> "Ultra Máximo"
-            else -> "Equilibrado"
-        }
-        _launchFeedback.value = "Motor Gráfico: $label aplicado."
-    }
-
-    fun resetGraphicsConfig(targetPackage: String) {
-        val def = GraphicsConsoleConfig()
-        updateGraphicsConfig(def, targetPackage)
+    fun setFastChargingBoost(enabled: Boolean) {
         viewModelScope.launch {
-            if (ShizukuBridge.status.value.isReady) {
-                ShizukuBridge.stopNativeGraphicsMotor(true)
-            }
+            val current = preferencesRepository.gameSystemConfig.first()
+            preferencesRepository.setGameSystemConfig(current.copy(fastChargingBoost = enabled))
         }
-        _launchFeedback.value = "Gráficos restaurados ao padrão."
     }
 
     fun openAddAppSheet() {
         _isAddSheetOpen.value = true
-        if (_installedApps.value.isEmpty()) {
+        if (!installedAppsLoaded) {
             refreshInstalledApps()
         }
     }
@@ -391,73 +334,37 @@ class GameSpaceViewModel(
         }
     }
 
-    fun setModoLeveEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            preferencesRepository.setModoLeveConfig(enabled, 70)
-        }
-    }
+    private var launchJob: Job? = null
 
-    fun launchGame(profile: GameProfile, startFloating: () -> Boolean = { false }) {
-        viewModelScope.launch {
+    fun launchGame(
+        profile: GameProfile,
+        pixel70: Boolean = false,
+        startFloating: (() -> Boolean)? = null
+    ) {
+        if (launchJob?.isActive == true) return
+        launchJob = viewModelScope.launch {
             val savedPrefs = preferencesRepository.readInitialOverlayPrefs()
-            val savedSensiX = savedPrefs.sensiX.coerceIn(0.5f, 5.0f)
-            val savedSensiY = savedPrefs.sensiY.coerceIn(0.5f, 5.0f)
-            val modoLeveOn = preferencesRepository.modoLeveEnabled.first()
-            val savedGraphics = savedPrefs.graphicsConsoleConfig
-            val gfx = if (modoLeveOn) savedGraphics.applyPreset("ULTRA_BAIXO") else savedGraphics
-            val tex = savedPrefs.texturaLeveConfig
-            val effectiveScale = when {
-                modoLeveOn -> gfx.gameScalePct / 100f
-                tex.enabled -> tex.detailLevel.scalePct / 100f
-                gfx.gameScalePct in 30..99 -> gfx.gameScalePct / 100f
-                else -> 1.0f
-            }
-            val shizukuReady = ShizukuBridge.status.value.isReady
-            if (modoLeveOn && !shizukuReady) {
-                _launchFeedback.value = "Ative o Shizuku para usar o Modo Leve 70%."
-                return@launch
-            }
-            if (shizukuReady) {
-                val modeCode = when (gfx.gameMode) {
-                    "STANDARD" -> 1
-                    "BATTERY" -> 3
-                    else -> 2
+            val savedSensiX = savedPrefs.sensiX.coerceIn(0.5f, 20.0f)
+            val savedSensiY = savedPrefs.sensiY.coerceIn(0.5f, 20.0f)
+            if (pixel70) {
+                val result = ShizukuBridge.applyPixel70(profile.packageName)
+                if (result != "OK") {
+                    _launchFeedback.value = result
+                    return@launch
                 }
-                ShizukuBridge.updateNativeGraphicsMotor(
-                    packageName = profile.packageName,
-                    presetKey = gfx.graphicsPreset,
-                    fpsLimit = gfx.fpsLimit,
-                    downscaleFactor = effectiveScale,
-                    gameModeCode = modeCode,
-                    msaa4x = gfx.msaa4x,
-                    colorSaturation = gfx.colorSaturation,
-                    colorMode = gfx.colorMode,
-                    textureLodBias = gfx.textureLodBias,
-                    driverMode = gfx.driverMode,
-                    disableVsync = gfx.disableVsync,
-                    crispPixels = tex.crispPixels,
-                    steppedDistance = tex.steppedDistance,
-                    forceGpu = tex.forceGpuDriver,
-                    preserveSensiAndHud = tex.preserveSensiAndHud
-                )
             }
-            if (shizukuReady && gfx.graphicsPreset == "ULTRA_BAIXO" &&
-                gfx.driverMode == "ANGLE_VULKAN" && gfx.textureLodBias == 4.0f &&
-                effectiveScale == 0.70f
-            ) {
-                ShizukuBridge.forceStopPackage(profile.packageName)
+            var floatingStarted = false
+            val gameStarted = appsScanner.launchPackage(profile.packageName) {
+                floatingStarted = runCatching { startFloating?.invoke() == true }.getOrDefault(false)
             }
-            if (!appsScanner.launchPackage(profile.packageName)) {
-                if (shizukuReady) ShizukuBridge.stopNativeGraphicsMotor(true)
+            if (!gameStarted) {
                 _launchFeedback.value = "Não foi possível abrir ${profile.appName} neste dispositivo."
                 return@launch
             }
-            val floatingStarted = runCatching { startFloating() }.getOrDefault(false)
-            gameRepository.recordLaunch(profile.packageName)
-            if (shizukuReady && !floatingStarted) {
-                // No session owner can detect exit and restore device settings.
-                ShizukuBridge.stopNativeGraphicsMotor(true)
+            if (startFloating != null && !floatingStarted) {
+                _launchFeedback.value = "Não foi possível iniciar o floating. Confira a permissão de sobreposição do Nexora."
             }
+            gameRepository.recordLaunch(profile.packageName)
             FloatingOverlayBus.update {
                 it.copy(
                     sensiX = savedSensiX,
@@ -472,26 +379,9 @@ class GameSpaceViewModel(
                     touchAreaMode = savedPrefs.touchAreaMode,
                     activeGamePackage = if (floatingStarted) it.activeGamePackage else profile.packageName,
                     activeGameName = if (floatingStarted) it.activeGameName else profile.appName,
-                    reducedGraphicsScale = effectiveScale,
-                    graphicsPreset = gfx.graphicsPreset,
-                    textureLodBias = gfx.textureLodBias,
-                    gpuDriverMode = gfx.driverMode,
-                    disableVsync = gfx.disableVsync,
-                    msaa4x = gfx.msaa4x,
-                    colorMode = gfx.colorMode,
-                    colorSaturation = gfx.colorSaturation,
-                    texturaCrispPixels = tex.crispPixels,
-                    texturaSteppedDistance = tex.steppedDistance,
-                    texturaPreserveSensiAndHud = tex.preserveSensiAndHud,
-                    texturaForceGpu = tex.forceGpuDriver,
                     performanceMode = profile.modeEnum.label,
-                    focusModeEnabled = profile.focusModeEnabled,
-                    sessionHzOverride = gfx.refreshRateHz
+                    focusModeEnabled = profile.focusModeEnabled
                 )
-            }
-            _launchFeedback.value = run {
-                val shizukuSuffix = if (shizukuReady) " • Shizuku-Next ON" else ""
-                "Perfil ${profile.modeEnum.label} (${profile.targetFps} FPS$shizukuSuffix) aplicado."
             }
         }
     }

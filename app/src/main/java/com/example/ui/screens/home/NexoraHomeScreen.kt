@@ -41,7 +41,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +71,9 @@ import com.example.ui.components.NexoraTopBar
 import com.example.ui.screens.space.AddAppSheet
 import com.example.ui.screens.space.GameSpaceViewModel
 import com.example.ui.theme.NexoraMonoStyles
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlin.math.roundToInt
 
 @Composable
@@ -84,14 +86,14 @@ fun NexoraHomeScreen(
     onOpenSystemSettings: () -> Unit = onOpenProfile,
     modifier: Modifier = Modifier
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val overlayState by FloatingOverlayBus.state.collectAsStateWithLifecycle()
-    val shizukuStatus by ShizukuBridge.status.collectAsStateWithLifecycle()
+    val state = viewModel.uiState
+    val pinnedGames = viewModel.pinnedGames.collectAsStateWithLifecycle().value
+    val feedback = state.collectSelection { it.launchFeedbackMessage }
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(state.launchFeedbackMessage) {
-        val msg = state.launchFeedbackMessage
+    LaunchedEffect(feedback) {
+        val msg = feedback
         if (msg != null) {
             snackbarHostState.showSnackbar(msg)
             viewModel.clearLaunchFeedback()
@@ -111,15 +113,12 @@ fun NexoraHomeScreen(
         }
     }
 
-    val lastPlayedGame = remember(state.pinnedGames) {
-        state.pinnedGames.maxByOrNull { it.lastLaunchedAt } ?: state.pinnedGames.firstOrNull()
+    val lastPlayedGame = remember(pinnedGames) {
+        pinnedGames.maxByOrNull { it.lastLaunchedAt } ?: pinnedGames.firstOrNull()
     }
-    val otherGames = remember(state.pinnedGames, lastPlayedGame) {
-        state.pinnedGames.filter { it.packageName != lastPlayedGame?.packageName }
+    val otherGames = remember(pinnedGames, lastPlayedGame) {
+        pinnedGames.filter { it.packageName != lastPlayedGame?.packageName }
     }
-
-    val clampedX = overlayState.sensiX.coerceIn(0.5f, 5.0f)
-    val clampedY = overlayState.sensiY.coerceIn(0.5f, 5.0f)
 
     Box(
         modifier = modifier
@@ -146,6 +145,7 @@ fun NexoraHomeScreen(
             }
 
             item(key = "brand_hero") {
+                val shizukuReady = ShizukuBridge.status.collectSelection { it.isReady }
                 NexoraHeroBlueSurface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -171,7 +171,7 @@ fun NexoraHomeScreen(
                                 color = Color(0xFFBACDF0)
                             )
                             Text(
-                                text = if (shizukuStatus.isReady) "Pronto para jogar" else "Equilibrado",
+                                text = if (shizukuReady) "Pronto para jogar" else "Equilibrado",
                                 style = MaterialTheme.typography.headlineMedium.copy(
                                     fontSize = 26.sp,
                                     fontWeight = FontWeight.Bold
@@ -207,7 +207,13 @@ fun NexoraHomeScreen(
             }
 
             item(key = "live_metrics_row") {
-                val telemetry = state.telemetry
+                val metrics = state.collectSelection {
+                    Triple(
+                        it.telemetry.ramUsagePercent,
+                        it.telemetry.batteryLevel,
+                        it.telemetry.storageFreeGb.roundToInt()
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -215,19 +221,19 @@ fun NexoraHomeScreen(
                     NexoraMetricTile(
                         icon = Icons.Outlined.Memory,
                         label = "Memória",
-                        value = "${telemetry.ramUsagePercent}%",
+                        value = "${metrics.first}%",
                         modifier = Modifier.weight(1f)
                     )
                     NexoraMetricTile(
                         icon = Icons.Outlined.BatteryChargingFull,
                         label = "Bateria",
-                        value = "${telemetry.batteryLevel}%",
+                        value = "${metrics.second}%",
                         modifier = Modifier.weight(1f)
                     )
                     NexoraMetricTile(
                         icon = Icons.Outlined.Storage,
                         label = "Espaço livre",
-                        value = "${telemetry.storageFreeGb.roundToInt()} GB",
+                        value = "${metrics.third} GB",
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -256,15 +262,21 @@ fun NexoraHomeScreen(
             }
 
             item(key = "sensi_status_strip") {
-                val sensiValue = if (overlayState.sensiEnabled) {
-                    String.format("%.2fx • %.2fx", clampedX, clampedY)
-                } else {
-                    "STANDBY"
+                val (curveLabel, x, y) = FloatingOverlayBus.state.collectSelection { overlay ->
+                    Triple(
+                        overlay.sensiCurveMode.label,
+                        overlay.sensiX.coerceIn(0.5f, 20.0f).takeIf { overlay.sensiEnabled },
+                        overlay.sensiY.coerceIn(0.5f, 20.0f).takeIf { overlay.sensiEnabled }
+                    )
+                }
+                val sensiValue = remember(x, y) {
+                    if (x != null && y != null) String.format("%.2fx • %.2fx", x, y)
+                    else "STANDBY"
                 }
                 NexoraActionRowCard(
                     icon = Icons.Outlined.Tune,
                     title = "Sensi no Flutuante",
-                    subtitle = "${overlayState.sensiCurveMode.label} • $sensiValue",
+                    subtitle = "$curveLabel • $sensiValue",
                     onClick = onOpenSensitivityEngine,
                     testTag = "home_sensi_graphics_engine_card"
                 )
@@ -291,7 +303,7 @@ fun NexoraHomeScreen(
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "${state.pinnedGames.size}/10",
+                            text = "${pinnedGames.size}/10",
                             style = NexoraMonoStyles.metricSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -404,15 +416,21 @@ fun NexoraHomeScreen(
         )
     }
 
-    if (state.isAddAppSheetOpen) {
+    if (state.collectSelection { it.isAddAppSheetOpen }) {
         AddAppSheet(
-            installedApps = state.installedApps,
-            pinnedPackages = state.pinnedGames.map { it.packageName }.toSet(),
-            isLoading = state.isScanningApps,
+            installedApps = state.collectSelection { it.installedApps },
+            pinnedPackages = pinnedGames.map { it.packageName }.toSet(),
+            isLoading = state.collectSelection { it.isScanningApps },
             onPinApp = viewModel::pinApp,
             onDismiss = viewModel::closeAddAppSheet
         )
     }
+}
+
+@Composable
+private fun <T, R> StateFlow<T>.collectSelection(select: (T) -> R): R {
+    val selection = remember(this, select) { map(select).distinctUntilChanged() }
+    return selection.collectAsStateWithLifecycle(initialValue = select(value)).value
 }
 
 @Composable
@@ -478,7 +496,7 @@ private fun LastPlayedHeroCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${profile.targetFps} FPS • ${profile.modeEnum.label} • ${profile.resolutionScale}%",
+                    text = "${profile.targetFps} FPS • ${profile.modeEnum.label}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -560,7 +578,7 @@ private fun OtherLibraryGameRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${profile.modeEnum.label} • ${profile.targetFps} FPS • ${profile.resolutionScale}%",
+                    text = "${profile.modeEnum.label} • ${profile.targetFps} FPS",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

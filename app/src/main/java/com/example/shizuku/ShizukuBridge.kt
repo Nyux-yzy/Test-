@@ -24,11 +24,6 @@ data class ShizukuStatus(
     val isServiceBound: Boolean = false,
     val uidLabel: String = "Não conectado",
     val installedPackageName: String? = null,
-    val reducedGraphicsScale: Float = 1.0f,
-    val isNativeMotorActive: Boolean = false,
-    val nativeMotorStatus: String = "Parado",
-    val isGraphicsMotorActive: Boolean = false,
-    val nativeGraphicsMotorStatus: String = "Parado",
     val lastCommandResult: String? = null
 ) {
     val isReady: Boolean
@@ -79,10 +74,6 @@ object ShizukuBridge {
             _status.update {
                 it.copy(
                     isServiceBound = false,
-                    isNativeMotorActive = false,
-                    nativeMotorStatus = "Parado",
-                    isGraphicsMotorActive = false,
-                    nativeGraphicsMotorStatus = "Parado"
                 )
             }
         }
@@ -99,10 +90,6 @@ object ShizukuBridge {
             it.copy(
                 isBinderAlive = false,
                 isServiceBound = false,
-                isNativeMotorActive = false,
-                nativeMotorStatus = "Parado",
-                isGraphicsMotorActive = false,
-                nativeGraphicsMotorStatus = "Parado",
                 uidLabel = "Shizuku-Next parado"
             )
         }
@@ -258,6 +245,23 @@ object ShizukuBridge {
         return privilegedService
     }
 
+    internal suspend fun readSessionTouchSetting(key: String): String = withContext(Dispatchers.IO) {
+        checkNotNull(ensureServiceBound()) { "Conecte o Shizuku para aplicar ou restaurar o perfil." }
+            .readSessionTouchSetting(key)
+    }
+
+    internal suspend fun writeSessionTouchSetting(key: String, value: String) = withContext(Dispatchers.IO) {
+        checkNotNull(ensureServiceBound()) { "Conecte o Shizuku para aplicar ou restaurar o perfil." }
+            .writeSessionTouchSetting(key, value)
+    }
+
+    suspend fun applyPixel70(packageName: String): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound()
+            ?: return@withContext "Conecte o Shizuku para usar Pixel 70%."
+        runCatching { service.applyPixel70(packageName) }
+            .getOrElse { "Erro no Shizuku: ${it.message}" }
+    }
+
     suspend fun applyHighSensitivity(
         sensiX: Float,
         sensiY: Float,
@@ -314,125 +318,11 @@ object ShizukuBridge {
         result
     }
 
-    suspend fun applyReducedGraphics(
-        packageName: String,
-        scaleFactor: Float,
-        performanceMode: Boolean = true
-    ): String = withContext(Dispatchers.IO) {
-        val service = ensureServiceBound()
-        if (service == null) {
-            val msg = "Autorize e conecte o Shizuku-Next primeiro."
-            _status.update { it.copy(lastCommandResult = msg) }
-            return@withContext msg
-        }
-
-        val result = runCatching {
-            service.applyReducedGraphics(packageName, scaleFactor, performanceMode)
-        }.getOrElse { "Erro Shizuku-Next: ${it.message}" }
-
-        _status.update {
-            it.copy(
-                reducedGraphicsScale = scaleFactor,
-                lastCommandResult = result
-            )
-        }
-        result
-    }
-
-    suspend fun resetReducedGraphics(packageName: String): String = withContext(Dispatchers.IO) {
-        val service = ensureServiceBound() ?: return@withContext "Shizuku-Next não conectado."
-        val result = runCatching { service.resetReducedGraphics(packageName) }
-            .getOrElse { "Erro Shizuku-Next: ${it.message}" }
-        _status.update {
-            it.copy(
-                reducedGraphicsScale = 1.0f,
-                isGraphicsMotorActive = false,
-                nativeGraphicsMotorStatus = "Parado",
-                lastCommandResult = result
-            )
-        }
-        result
-    }
-
     suspend fun getForegroundPackage(): String? = withContext(Dispatchers.IO) {
         val service = ensureServiceBound() ?: return@withContext null
         runCatching { service.foregroundPackage }
             .getOrNull()
             ?.takeIf { it.isNotBlank() }
-    }
-
-    suspend fun applyTexturaLeve(
-        packageName: String,
-        scaleFactor: Float,
-        crispPixels: Boolean,
-        steppedDistance: Boolean,
-        performanceMode: Boolean = true,
-        sensiX: Float = 1.8f,
-        sensiY: Float = 2.6f,
-        touchBoost: Boolean = true,
-        preserveSensiAndHud: Boolean = true,
-        forceGpu: Boolean = true
-    ): String = withContext(Dispatchers.IO) {
-        val service = ensureServiceBound()
-        if (service == null) {
-            val msg = "Autorize e conecte o Shizuku-Next para aplicar no sistema."
-            _status.update { it.copy(lastCommandResult = msg) }
-            return@withContext msg
-        }
-
-        val result = runCatching {
-            service.applyTexturaLeve(
-                packageName,
-                scaleFactor,
-                crispPixels,
-                steppedDistance,
-                performanceMode,
-                sensiX,
-                sensiY,
-                touchBoost,
-                preserveSensiAndHud,
-                forceGpu
-            )
-        }.getOrElse { "Erro Shizuku-Next: ${it.message}" }
-
-        val graphicsActive = result.contains("ATIVO:")
-        _status.update {
-            it.copy(
-                reducedGraphicsScale = scaleFactor,
-                isGraphicsMotorActive = graphicsActive,
-                nativeGraphicsMotorStatus = if (graphicsActive) result.substringAfter("ATIVO:").trim() else it.nativeGraphicsMotorStatus,
-                lastCommandResult = result
-            )
-        }
-        result
-    }
-
-    suspend fun forceGpuGraphics(
-        packageName: String,
-        lodScale: Float = 0.50f,
-        forceAngleVulkan: Boolean = true,
-        performanceMode: Boolean = true
-    ): String = withContext(Dispatchers.IO) {
-        val service = ensureServiceBound()
-        if (service == null) {
-            val msg = "Autorize e conecte o Shizuku-Next para forçar a GPU."
-            _status.update { it.copy(lastCommandResult = msg) }
-            return@withContext msg
-        }
-
-        val result = runCatching {
-            service.forceGpuGraphics(packageName, lodScale, forceAngleVulkan, performanceMode)
-        }.getOrElse { "Erro Shizuku-Next: ${it.message}" }
-
-        val graphicsActive = result.contains("ATIVO:")
-        _status.update {
-            it.copy(
-                isGraphicsMotorActive = graphicsActive,
-                nativeGraphicsMotorStatus = if (graphicsActive) result.substringAfter("ATIVO:").trim() else it.nativeGraphicsMotorStatus,
-                lastCommandResult = result
-            )
-        }
-        result
     }
 
     private fun isInjectionResultOk(res: String): Boolean {
@@ -482,29 +372,6 @@ object ShizukuBridge {
         }.getOrElse { "Erro: ${it.message}" }
         _status.update { it.copy(lastCommandResult = res) }
         res
-    }
-
-    suspend fun getDisplayOverrideStatus(): String? = withContext(Dispatchers.IO) {
-        val service = ensureServiceBound() ?: return@withContext null
-        runCatching { service.displayOverrideStatus }.getOrNull()
-    }
-
-    suspend fun applyResolutionAndDensity(
-        widthPx: Int,
-        heightPx: Int,
-        densityDpi: Int
-    ): String = withContext(Dispatchers.IO) {
-        val service = ensureServiceBound()
-        if (service == null) {
-            val msg = "Autorize e conecte o Shizuku-Next para alterar resolução/DPI."
-            _status.update { it.copy(lastCommandResult = msg) }
-            return@withContext msg
-        }
-        val result = runCatching {
-            service.applyResolutionAndDensity(widthPx, heightPx, densityDpi)
-        }.getOrElse { "Erro Shizuku-Next: ${it.message}" }
-        _status.update { it.copy(lastCommandResult = result) }
-        result
     }
 
     suspend fun resetResolutionAndDensity(): String = withContext(Dispatchers.IO) {
@@ -583,23 +450,6 @@ object ShizukuBridge {
         runCatching { service.setBatterySaverMode(enabled) }.getOrElse { "Erro: ${it.message}" }
     }
 
-    suspend fun applyGraphicsConsole(
-        packageName: String,
-        fpsLimit: Int,
-        downscaleFactor: Float,
-        gameModeCode: Int,
-        msaa4x: Boolean,
-        colorSaturation: Float,
-        colorMode: String
-    ): String = withContext(Dispatchers.IO) {
-        val service = ensureServiceBound() ?: return@withContext "Autorize e conecte o Shizuku-Next."
-        val res = runCatching {
-            service.applyGraphicsConsole(packageName, fpsLimit, downscaleFactor, gameModeCode, msaa4x, colorSaturation, colorMode)
-        }.getOrElse { "Erro: ${it.message}" }
-        _status.update { it.copy(lastCommandResult = res) }
-        res
-    }
-
     suspend fun applyTouchProfile(
         sensiX: Float,
         sensiY: Float,
@@ -617,123 +467,6 @@ object ShizukuBridge {
         res
     }
 
-    suspend fun applyFullGraphicsProfile(
-        packageName: String,
-        fpsLimit: Int,
-        downscaleFactor: Float,
-        gameModeCode: Int,
-        msaa4x: Boolean,
-        colorSaturation: Float,
-        colorMode: String,
-        textureLodBias: Float,
-        driverMode: String,
-        disableVsync: Boolean
-    ): String = withContext(Dispatchers.IO) {
-        val service = ensureServiceBound() ?: return@withContext "Autorize e conecte o Shizuku-Next."
-        val res = runCatching {
-            service.applyFullGraphicsProfile(
-                packageName,
-                fpsLimit,
-                downscaleFactor,
-                gameModeCode,
-                msaa4x,
-                colorSaturation,
-                colorMode,
-                textureLodBias,
-                driverMode,
-                disableVsync
-            )
-        }.getOrElse { "Erro: ${it.message}" }
-        val graphicsActive = res.contains("ATIVO:")
-        _status.update {
-            it.copy(
-                isGraphicsMotorActive = graphicsActive,
-                nativeGraphicsMotorStatus = if (graphicsActive) res.substringAfter("ATIVO:").trim() else "Em espera",
-                lastCommandResult = res
-            )
-        }
-        res
-    }
-
-    suspend fun updateNativeTouchMotor(
-        screenW: Int,
-        screenH: Int,
-        rotation: Int,
-        dragEnabled: Boolean,
-        dragPercent: Int,
-        dragCxPx: Float,
-        dragCyPx: Float,
-        dragRadiusPx: Float,
-        stableEnabled: Boolean,
-        stablePercent: Int,
-        stableDelayMs: Int,
-        stableCxPx: Float,
-        stableCyPx: Float,
-        stableRadiusPx: Float,
-        focusEnabled: Boolean,
-        focusCxPx: Float,
-        focusCyPx: Float,
-        focusRadiusPx: Float,
-        touchAreaMode: Int,
-        sensiEnabled: Boolean,
-        sensiAccel: Boolean,
-        sensiX: Float,
-        sensiY: Float
-    ): String = withContext(Dispatchers.IO) {
-        val service = ensureServiceBound() ?: run {
-            _status.update {
-                it.copy(isNativeMotorActive = false, nativeMotorStatus = "Aguardando Shizuku-Next")
-            }
-            return@withContext "SHIZUKU_OFF"
-        }
-        val res = runCatching {
-            service.updateNativeTouchMotor(
-                screenW, screenH, rotation,
-                dragEnabled, dragPercent, dragCxPx, dragCyPx, dragRadiusPx,
-                stableEnabled, stablePercent, stableDelayMs, stableCxPx, stableCyPx, stableRadiusPx,
-                focusEnabled, focusCxPx, focusCyPx, focusRadiusPx,
-                touchAreaMode, sensiEnabled, sensiAccel, sensiX, sensiY
-            )
-        }.getOrElse { "ERRO:${it.message}" }
-
-        val active = res.startsWith("ATIVO:")
-        val formattedStatus = when {
-            active -> {
-                val dev = res.removePrefix("ATIVO:").substringAfter("|", "Touchscreen")
-                "Motor EVDEV ativo ($dev)"
-            }
-            res.startsWith("STANDBY:") -> "Em espera (toque padrão)"
-            res.startsWith("NO_PERMISSION_") -> "Shizuku UID 2000 (calibração do sistema)"
-            else -> res
-        }
-        _status.update {
-            it.copy(
-                isNativeMotorActive = active,
-                nativeMotorStatus = formattedStatus,
-                lastCommandResult = formattedStatus
-            )
-        }
-        res
-    }
-
-    suspend fun stopNativeTouchMotor(): String = withContext(Dispatchers.IO) {
-        val service = privilegedService
-        val res = if (service != null) {
-            runCatching { service.stopNativeTouchMotor() }.getOrElse { "PARADO" }
-        } else {
-            "PARADO"
-        }
-        _status.update {
-            it.copy(isNativeMotorActive = false, nativeMotorStatus = "Parado")
-        }
-        res
-    }
-
-    suspend fun getNativeTouchMotorStatus(): String = withContext(Dispatchers.IO) {
-        val service = ensureServiceBound() ?: return@withContext "PARADO"
-        runCatching { service.nativeTouchMotorStatus }.getOrElse { "ERRO:${it.message}" }
-    }
-
     suspend fun updateSensitivityCurve(
         curveMode: Int,
         midX: Float,
@@ -745,88 +478,5 @@ object ShizukuBridge {
         runCatching {
             service.updateSensitivityCurve(curveMode, midX, midY, smoothing, deadzonePx)
         }.getOrElse { "ERRO:${it.message}" }
-    }
-
-    suspend fun updateNativeGraphicsMotor(
-        packageName: String,
-        presetKey: String,
-        fpsLimit: Int,
-        downscaleFactor: Float,
-        gameModeCode: Int,
-        msaa4x: Boolean,
-        colorSaturation: Float,
-        colorMode: String,
-        textureLodBias: Float,
-        driverMode: String,
-        disableVsync: Boolean,
-        crispPixels: Boolean,
-        steppedDistance: Boolean,
-        forceGpu: Boolean,
-        preserveSensiAndHud: Boolean
-    ): String = withContext(Dispatchers.IO) {
-        val service = ensureServiceBound() ?: run {
-            _status.update {
-                it.copy(isGraphicsMotorActive = false, nativeGraphicsMotorStatus = "Aguardando Shizuku-Next")
-            }
-            return@withContext "SHIZUKU_OFF"
-        }
-        val res = runCatching {
-            service.updateNativeGraphicsMotor(
-                packageName,
-                presetKey,
-                fpsLimit,
-                downscaleFactor,
-                gameModeCode,
-                msaa4x,
-                colorSaturation,
-                colorMode,
-                textureLodBias,
-                driverMode,
-                disableVsync,
-                crispPixels,
-                steppedDistance,
-                forceGpu,
-                preserveSensiAndHud
-            )
-        }.getOrElse { "ERRO:${it.message}" }
-
-        val active = res.startsWith("ATIVO:")
-        val label = when {
-            active -> res.removePrefix("ATIVO:").trim()
-            res.startsWith("STANDBY:") -> "Em espera (perfil padrão)"
-            else -> res
-        }
-        _status.update {
-            it.copy(
-                isGraphicsMotorActive = active,
-                nativeGraphicsMotorStatus = label,
-                lastCommandResult = if (active) "Motor Gráfico: $label" else label
-            )
-        }
-        res
-    }
-
-    suspend fun stopNativeGraphicsMotor(restoreSystem: Boolean = true): String = withContext(Dispatchers.IO) {
-        val service = privilegedService
-        val res = if (service != null) {
-            runCatching { service.stopNativeGraphicsMotor(restoreSystem) }.getOrElse { "PARADO" }
-        } else {
-            "PARADO"
-        }
-        _status.update {
-            it.copy(isGraphicsMotorActive = false, nativeGraphicsMotorStatus = "Parado")
-        }
-        res
-    }
-
-    suspend fun getNativeGraphicsMotorStatus(): String = withContext(Dispatchers.IO) {
-        val service = ensureServiceBound() ?: return@withContext "PARADO"
-        runCatching { service.nativeGraphicsMotorStatus }.getOrElse { "ERRO:${it.message}" }
-    }
-
-    suspend fun inspectNativeGpuHardware(): String = withContext(Dispatchers.IO) {
-        val service = privilegedService
-        val remote = if (service != null) runCatching { service.inspectNativeGpuHardware() }.getOrNull() else null
-        remote ?: "GPU:Indisponível"
     }
 }

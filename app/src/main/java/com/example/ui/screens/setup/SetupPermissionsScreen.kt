@@ -202,7 +202,7 @@ fun SetupPermissionsScreen(
                         }
 
                         Text(
-                            text = "Ative as permissões abaixo antes de entrar para liberar o Mod Menu pelo Game Space, Sensi 5.00x e a força de GPU nos jogos.",
+                            text = "Ative as permissões abaixo antes de entrar para liberar o Mod Menu pelo Game Space e a Sensi 5.00x nos jogos.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -268,14 +268,14 @@ fun SetupPermissionsScreen(
                     else -> "Baixar Shizuku-Next"
                 }
                 val shizukuDesc = when {
-                    shizukuStatus.isReady -> "Shizuku-Next ativo (${shizukuStatus.uidLabel}) — GPU forçada, Resolução e Sensi 5.00x prontos."
-                    shizukuStatus.isBinderAlive -> "Serviço Shizuku-Next ativo! Toque em Autorizar para liberar GPU e Sensi 5.00x."
+                    shizukuStatus.isReady -> "Shizuku-Next ativo (${shizukuStatus.uidLabel}) — Sensi 5.00x pronta."
+                    shizukuStatus.isBinderAlive -> "Serviço Shizuku-Next ativo! Toque em Autorizar para liberar a Sensi 5.00x."
                     shizukuStatus.isShizukuInstalled -> "Abra o Shizuku-Next, inicie o serviço (ADB/Wi-Fi ou Root) e volte aqui."
-                    else -> "Necessário para forçar a GPU (ANGLE/Vulkan), Textura Leve, Resolução e Sensi X/Y até 5.00x."
+                    else -> "Necessário para aplicar Sensi X/Y até 5.00x."
                 }
                 SetupPermissionRowCard(
                     icon = Icons.Rounded.Security,
-                    title = "3. Shizuku-Next (GPU & Sensi 5x)",
+                    title = "3. Shizuku-Next (Sensi 5x)",
                     description = shizukuDesc,
                     isActive = shizukuStatus.isReady,
                     highlightAccent = tertiaryColor,

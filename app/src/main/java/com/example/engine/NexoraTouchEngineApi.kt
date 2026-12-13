@@ -187,7 +187,7 @@ object NexoraTouchEngineApi {
         peakGain: Float,
         mode: com.example.overlay.SensiCurveMode
     ): Float {
-        val peak = peakGain.coerceIn(0.5f, 5.0f)
+        val peak = peakGain.coerceIn(0.5f, 20.0f)
         return when (mode) {
             com.example.overlay.SensiCurveMode.LINEAR -> peak
             com.example.overlay.SensiCurveMode.CATMULL_ROM -> {
@@ -207,7 +207,7 @@ object NexoraTouchEngineApi {
 
     /**
      * Evaluates an X or Y sensitivity multiplier along the active graphics curve [0.5x..5.0x]
-     * from normalized swipe velocity uNorm in [0f..1f]. Mirrors nexora_touch_motor.cpp 1:1.
+     * from normalized swipe velocity uNorm in [0f..1f].
      */
     fun evaluateSensitivityCurve(
         mode: com.example.overlay.SensiCurveMode,
@@ -217,7 +217,7 @@ object NexoraTouchEngineApi {
         accelerationEnabled: Boolean = true
     ): Float {
         val x = uNorm.coerceIn(0f, 1f)
-        val peak = peakGain.coerceIn(0.5f, 5.0f)
+        val peak = peakGain.coerceIn(0.5f, 20.0f)
         if (!accelerationEnabled && mode == com.example.overlay.SensiCurveMode.LINEAR) {
             return peak
         }
@@ -234,7 +234,7 @@ object NexoraTouchEngineApi {
         }
 
         if (mode == com.example.overlay.SensiCurveMode.LINEAR) {
-            return (startGain + (peak - startGain) * x).coerceIn(0.5f, 5.0f)
+            return (startGain + (peak - startGain) * x).coerceIn(0.5f, 20.0f)
         }
 
         val first = x <= 0.5f
@@ -264,6 +264,6 @@ object NexoraTouchEngineApi {
                 hermite.coerceIn(segMin, segMax)
             }
         }
-        return result.coerceIn(0.5f, 5.0f)
+        return result.coerceIn(0.5f, 20.0f)
     }
 }

@@ -193,7 +193,7 @@ fun SystemScreen(
             }
 
             item(key = "shizuku_card") {
-                ShizukuControlCard(showAdvancedControls = true)
+                ShizukuControlCard()
             }
 
             // Permissions Management (requested only when necessary)
@@ -733,7 +733,7 @@ fun SystemScreen(
                 Text(
                     "Versão ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})\n" +
                         "Pacote: ${BuildConfig.APPLICATION_ID}\n\n" +
-                        "Otimizador de jogos com Game Space horizontal, perfis individuais, calibrador de sensibilidade X/Y, mapeamento de toque em porcentagens, diagnóstico de GPU/tela, Mod Menu flutuante com escala de resolução e integração opcional com Shizuku-Next."
+                        "Otimizador de jogos com Game Space horizontal, perfis individuais, calibrador de sensibilidade X/Y, mapeamento de toque em porcentagens, diagnóstico de GPU/tela, Mod Menu flutuante e integração opcional com Shizuku-Next."
                 )
             },
             confirmButton = {
@@ -748,7 +748,7 @@ fun SystemScreen(
             title = { Text("Política de Privacidade") },
             text = {
                 Text(
-                    "• Processamento local: perfis, mapeamentos de toque, preferências de sensibilidade, GPU e escala de resolução são armazenados localmente no seu aparelho.\n" +
+                    "• Processamento local: perfis, mapeamentos de toque e preferências de sensibilidade são armazenados localmente no seu aparelho.\n" +
                         "• Sem coleta externa de credenciais: o Token Visual exibido no perfil é apenas um identificador de sessão local e não expõe dados sensíveis.\n" +
                         "• Permissões sob demanda: Sobreposição, Acesso de Uso, Shizuku-Next e Notificações são solicitadas somente quando você ativa a função correspondente."
                 )

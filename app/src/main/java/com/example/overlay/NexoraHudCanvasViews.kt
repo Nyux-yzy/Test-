@@ -9,6 +9,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -157,7 +158,6 @@ class NexoraHudWingFrameLayout(context: Context) : FrameLayout(context) {
     private val density = context.resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val path = Path()
-    private val innerTickPath = Path()
 
     var onHudDragStart: (() -> Unit)? = null
     var onHudDragDelta: ((dx: Int, dy: Int) -> Unit)? = null
@@ -177,11 +177,6 @@ class NexoraHudWingFrameLayout(context: Context) : FrameLayout(context) {
         strokeWidth = 1.6f * density
         color = HUD_VIOLET
     }
-    private val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = HUD_VIOLET_GLOW
-    }
-
     init {
         setWillNotDraw(false)
     }
@@ -281,36 +276,6 @@ class NexoraHudWingFrameLayout(context: Context) : FrameLayout(context) {
         path.addRoundRect(surfaceRect, radius, radius, Path.Direction.CW)
         canvas.drawPath(path, fillPaint)
         canvas.drawPath(path, borderPaint)
-
-        // Slim brand rails replace the former wing cutouts.
-        val railY = top + 8f * density
-        accentPaint.color = HUD_VIOLET_GLOW
-        canvas.drawRoundRect(
-            left + 18f * density,
-            railY,
-            left + 58f * density,
-            railY + 3f * density,
-            2f * density,
-            2f * density,
-            accentPaint
-        )
-        accentPaint.color = HUD_CYAN
-        canvas.drawRoundRect(
-            right - 58f * density,
-            railY,
-            right - 18f * density,
-            railY + 3f * density,
-            2f * density,
-            2f * density,
-            accentPaint
-        )
-        accentPaint.color = HUD_VIOLET_GLOW
-
-        val cx = w / 2f
-        innerTickPath.reset()
-        innerTickPath.moveTo(left + 22f * density, bottom - 5f * density)
-        innerTickPath.lineTo(right - 22f * density, bottom - 5f * density)
-        canvas.drawPath(innerTickPath, borderPaint)
 
         super.onDraw(canvas)
     }
@@ -487,7 +452,6 @@ enum class NexoraHexIcon {
     MACRO,
     AJUSTES,
     SENSI,
-    RESOLUCAO,
     LIMPAR_RAM,
     SOM_JOGO,
     DRAG,
@@ -497,7 +461,6 @@ enum class NexoraHexIcon {
     GRAVAR,
     CAPTURA,
     // Legacy/drawer compatibility entries:
-    GRAFICOS,
     CROSSHAIR,
     MONITOR,
     FOCO,
@@ -554,15 +517,25 @@ class NexoraHexButtonView(
         }
 
     init {
-        orientation = VERTICAL
-        gravity = Gravity.CENTER
+        orientation = if (compact) HORIZONTAL else VERTICAL
+        gravity = if (compact) Gravity.CENTER_VERTICAL else Gravity.CENTER
+        if (compact) {
+            minimumHeight = (42 * density).roundToInt()
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFF103352.toInt(), 0xFF081A30.toInt())
+            ).apply {
+                cornerRadius = 10 * density
+                setStroke(density.roundToInt(), 0xFF2D6997.toInt())
+            }
+        }
         isClickable = true
         isFocusable = true
-        val hPad = (2 * density).roundToInt()
+        val hPad = ((if (compact) 5 else 2) * density).roundToInt()
         val vPad = if (compact) (1 * density).roundToInt() else (2 * density).roundToInt()
         setPadding(hPad, vPad, hPad, vPad)
 
-        hexCanvasView = HexIconCanvas(context, iconType, monoFont)
+        hexCanvasView = HexIconCanvas(context, iconType, monoFont, compact)
         val hexSize = ((if (compact) 32 else 38) * density).roundToInt()
         addView(hexCanvasView, LayoutParams(hexSize, hexSize))
 
@@ -570,14 +543,18 @@ class NexoraHexButtonView(
             text = label
             gravity = Gravity.CENTER
             setTextColor(HUD_TEXT)
-            textSize = if (compact) 8.8f else 9.0f
+            textSize = if (compact) 11f else 9f
             includeFontPadding = false
-            maxLines = 1
+            maxLines = if (compact) 2 else 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             typeface = bodyFont ?: Typeface.DEFAULT
         }
-        addView(labelTv, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = if (compact) (1 * density).roundToInt() else (2 * density).roundToInt()
+        addView(labelTv, if (compact) {
+            LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = (2 * density).roundToInt() }
+        } else {
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = (2 * density).roundToInt()
+            }
         })
 
         setOnClickListener { onClickAction() }
@@ -586,7 +563,8 @@ class NexoraHexButtonView(
     private class HexIconCanvas(
         context: Context,
         private val iconType: NexoraHexIcon,
-        private val monoFont: Typeface?
+        private val monoFont: Typeface?,
+        private val compact: Boolean
     ) : View(context) {
 
         private val density = context.resources.displayMetrics.density
@@ -648,21 +626,23 @@ class NexoraHexButtonView(
             val cy = h / 2f
             val r = min(w, h) * 0.45f
 
-            hexPath.reset()
-            for (i in 0 until 6) {
-                val angle = (PI / 3.0) * i - (PI / 2.0)
-                val x = (cx + cos(angle) * r).toFloat()
-                val y = (cy + sin(angle) * r).toFloat()
-                if (i == 0) hexPath.moveTo(x, y) else hexPath.lineTo(x, y)
+            if (!compact || isActive) {
+                hexPath.reset()
+                for (i in 0 until 6) {
+                    val angle = (PI / 3.0) * i - (PI / 2.0)
+                    val x = (cx + cos(angle) * r).toFloat()
+                    val y = (cy + sin(angle) * r).toFloat()
+                    if (i == 0) hexPath.moveTo(x, y) else hexPath.lineTo(x, y)
+                }
+                hexPath.close()
+
+                fillPaint.color = if (isActive) HUD_HEX_ACTIVE else HUD_HEX_FILL
+                strokePaint.color = if (isActive) accentColor else 0x885C4D6E.toInt()
+                canvas.drawPath(hexPath, fillPaint)
+                canvas.drawPath(hexPath, strokePaint)
             }
-            hexPath.close()
 
-            fillPaint.color = if (isActive) HUD_HEX_ACTIVE else HUD_HEX_FILL
-            strokePaint.color = if (isActive) accentColor else 0x885C4D6E.toInt()
-            canvas.drawPath(hexPath, fillPaint)
-            canvas.drawPath(hexPath, strokePaint)
-
-            val iconColor = if (isActive) accentColor else HUD_TEXT
+            val iconColor = if (isActive || compact) accentColor else HUD_TEXT
             iconStroke.color = iconColor
             iconFill.color = iconColor
             val s = r * 0.44f
@@ -691,11 +671,6 @@ class NexoraHexButtonView(
                     canvas.drawLine(cx - s, cy, cx + s, cy, iconStroke)
                     canvas.drawLine(cx, cy - s, cx, cy + s, iconStroke)
                     canvas.drawCircle(cx, cy, 2.2f * density, iconFill)
-                }
-                NexoraHexIcon.RESOLUCAO, NexoraHexIcon.GRAFICOS -> {
-                    val rect = RectF(cx - s, cy - s * 0.72f, cx + s, cy + s * 0.72f)
-                    canvas.drawRoundRect(rect, 2f * density, 2f * density, iconStroke)
-                    canvas.drawLine(cx - s * 0.4f, cy + s * 0.3f, cx + s * 0.4f, cy - s * 0.3f, iconStroke)
                 }
                 NexoraHexIcon.LIMPAR_RAM, NexoraHexIcon.TURBO -> {
                     // Lightning / rocket boost bolt

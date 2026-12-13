@@ -31,17 +31,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -60,6 +60,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,10 +69,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -85,11 +86,11 @@ import com.example.R
 import com.example.data.model.BackgroundAppMemoryItem
 import com.example.data.model.DeviceTelemetry
 import com.example.data.model.GameProfile
-import com.example.data.model.GraphicsConsoleConfig
 import com.example.overlay.NexoraFloatingService
 import com.example.shizuku.ShizukuBridge
 import com.example.ui.components.GameAppIcon
 import com.example.ui.components.NexoraOrbEmblem
+import com.example.ui.screens.lab.TouchCommandLibrary
 import com.example.ui.theme.NexoraEmerald
 import com.example.ui.theme.NexoraMonoStyles
 import kotlinx.coroutines.delay
@@ -101,6 +102,7 @@ import kotlin.math.roundToInt
 
 private enum class ConsoleRailTab(val icon: ImageVector, val label: String) {
     GAMES(Icons.Rounded.SportsEsports, "Jogos"),
+    TOUCH(Icons.Rounded.Tune, "Toque"),
     PERFORMANCE(Icons.Rounded.Speed, "Desempenho"),
     BATTERY(Icons.Rounded.BatteryChargingFull, "Bateria"),
 }
@@ -126,7 +128,7 @@ fun NexoraSpaceConsoleScreen(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var activeTab by remember { mutableStateOf(ConsoleRailTab.GAMES) }
+    var activeTab by rememberSaveable { mutableStateOf(ConsoleRailTab.GAMES) }
     var selectedPackage by remember { mutableStateOf("") }
     var clockText by remember { mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
 
@@ -165,8 +167,8 @@ fun NexoraSpaceConsoleScreen(
         state.pinnedGames.firstOrNull { it.packageName == selectedPackage } ?: state.pinnedGames.firstOrNull()
     }
 
-    fun launchWithFloating(profile: GameProfile) {
-        viewModel.launchGame(profile) {
+    fun launchWithFloating(profile: GameProfile, pixel70: Boolean = false) {
+        viewModel.launchGame(profile, pixel70 = pixel70) {
             if (Settings.canDrawOverlays(context)) {
                 NexoraFloatingService.startForGameLaunch(
                     context = context,
@@ -201,7 +203,8 @@ fun NexoraSpaceConsoleScreen(
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())
                 ) {
                     ConsoleRailTab.entries.forEach { tab ->
                         val selected = activeTab == tab
@@ -293,14 +296,25 @@ fun NexoraSpaceConsoleScreen(
                             isCompact = isCompactPortrait,
                             isShortLandscape = isShortLandscape,
                             onSelectGame = { selectedPackage = it.packageName },
-                            onEditGame = ::launchWithFloating,
+                            onEditGame = { launchWithFloating(it) },
                             onAddGame = viewModel::openAddAppSheet,
-                            onToggleModoLeve = viewModel::setModoLeveEnabled,
                             onLaunchGame = {
-                                selectedGame?.let(::launchWithFloating) ?: viewModel.openAddAppSheet()
+                                selectedGame?.let { launchWithFloating(it) } ?: viewModel.openAddAppSheet()
+                            },
+                            onLaunchPixel70 = selectedGame?.let { profile ->
+                                { launchWithFloating(profile, pixel70 = true) }
                             },
                             modifier = Modifier.weight(1f)
                         )
+                    }
+
+                    ConsoleRailTab.TOUCH -> {
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                                .verticalScroll(rememberScrollState()).padding(bottom = 16.dp)
+                        ) {
+                            TouchCommandLibrary()
+                        }
                     }
 
                     ConsoleRailTab.PERFORMANCE -> {
@@ -315,14 +329,8 @@ fun NexoraSpaceConsoleScreen(
                     ConsoleRailTab.BATTERY -> {
                         BateriaConsoleTab(
                             state = state,
-                            onToggleBatterySaver = { enabled ->
-                                val next = state.graphicsConfig.copy(batterySaver = enabled)
-                                viewModel.updateGraphicsConfig(next, selectedGame?.packageName.orEmpty())
-                            },
-                            onToggleFastChargeBoost = { enabled ->
-                                val next = state.graphicsConfig.copy(fastChargingBoost = enabled)
-                                viewModel.updateGraphicsConfig(next, selectedGame?.packageName.orEmpty())
-                            },
+                            onToggleBatterySaver = viewModel::setBatterySaver,
+                            onToggleFastChargeBoost = viewModel::setFastChargingBoost,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -372,6 +380,7 @@ private fun ConsoleHeaderBar(
                 ConsoleRailTab.GAMES -> "Escolher jogo"
                 ConsoleRailTab.PERFORMANCE -> "Desempenho"
                 ConsoleRailTab.BATTERY -> "Bateria"
+                ConsoleRailTab.TOUCH -> activeTab.label
             },
             style = if (isCompact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
@@ -436,6 +445,7 @@ private fun ConsoleHeaderBar(
                         )
                     }
                 }
+                ConsoleRailTab.TOUCH -> Unit
             }
 
             if (!isCompact && shizukuReady) {
@@ -473,8 +483,8 @@ private fun EscolherJogoTab(
     onSelectGame: (GameProfile) -> Unit,
     onEditGame: (GameProfile) -> Unit,
     onAddGame: () -> Unit,
-    onToggleModoLeve: (Boolean) -> Unit,
     onLaunchGame: () -> Unit,
+    onLaunchPixel70: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -514,8 +524,6 @@ private fun EscolherJogoTab(
                         val isSelected = selectedGame?.packageName == game.packageName
                         ConsoleGameShowcaseCard(
                             profile = game,
-                            modoLeveEnabled = state.modoLeveEnabled,
-                            modoLeveScalePct = state.modoLeveScalePct,
                             isSelected = isSelected,
                             isCompact = isCompact,
                             isShortLandscape = isShortLandscape,
@@ -552,8 +560,7 @@ private fun EscolherJogoTab(
             telemetry = state.telemetry,
             selectedGame = selectedGame,
             isCompact = isCompact,
-            modoLeveEnabled = state.modoLeveEnabled,
-            onToggleModoLeve = onToggleModoLeve,
+            onLaunchPixel70 = onLaunchPixel70,
             onLaunch = onLaunchGame
         )
     }
@@ -1025,7 +1032,7 @@ private fun BateriaConsoleTab(
                             Text("Limita CPU em segundo plano e ativa modo econômico.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF8C9BB0))
                         }
                         Switch(
-                            checked = state.graphicsConfig.batterySaver,
+                            checked = state.systemConfig.batterySaver,
                             onCheckedChange = onToggleBatterySaver,
                             modifier = Modifier.testTag("console_battery_saver_switch")
                         )
@@ -1063,7 +1070,7 @@ private fun BateriaConsoleTab(
                             )
                         }
                         Switch(
-                            checked = state.graphicsConfig.fastChargingBoost,
+                            checked = state.systemConfig.fastChargingBoost,
                             onCheckedChange = onToggleFastChargeBoost
                         )
                     }
@@ -1128,8 +1135,6 @@ private fun ConsolePillOption(
 @Composable
 private fun ConsoleGameShowcaseCard(
     profile: GameProfile,
-    modoLeveEnabled: Boolean,
-    modoLeveScalePct: Int,
     isSelected: Boolean,
     isCompact: Boolean,
     isShortLandscape: Boolean,
@@ -1185,13 +1190,8 @@ private fun ConsoleGameShowcaseCard(
                 color = Color(0x990D1622),
                 modifier = Modifier.border(1.dp, Color(0xFF283C52), RoundedCornerShape(8.dp))
             ) {
-                val badgeText = if (modoLeveEnabled) {
-                    "MODO | LEVE ${modoLeveScalePct}%"
-                } else {
-                    "MODO | ${profile.modeEnum.label.uppercase()}"
-                }
                 Text(
-                    text = badgeText,
+                    text = "MODO | ${profile.modeEnum.label.uppercase()}",
                     style = NexoraMonoStyles.metricSmall,
                     color = Color.White,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -1217,7 +1217,7 @@ private fun ConsoleGameShowcaseCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${profile.targetFps} FPS • ${profile.resolutionScale}% Render",
+                    text = "${profile.targetFps} FPS",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF8C9BB0)
                 )
@@ -1240,8 +1240,7 @@ private fun ConsoleBottomTelemetryDock(
     telemetry: DeviceTelemetry,
     selectedGame: GameProfile?,
     isCompact: Boolean,
-    modoLeveEnabled: Boolean,
-    onToggleModoLeve: (Boolean) -> Unit,
+    onLaunchPixel70: (() -> Unit)?,
     onLaunch: () -> Unit
 ) {
     val shape = RoundedCornerShape(22.dp)
@@ -1270,24 +1269,9 @@ private fun ConsoleBottomTelemetryDock(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Surface(
-                        onClick = { onToggleModoLeve(!modoLeveEnabled) },
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFF0E151E),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                            .border(1.dp, Color(0xFF233549), RoundedCornerShape(16.dp))
-                            .testTag("console_modo_leve_btn")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 10.dp)
-                        ) {
-                            Icon(Icons.Rounded.GridView, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (modoLeveEnabled) "Modo Leve 70% · ON" else "Modo Leve 70%", style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+                    if (onLaunchPixel70 != null) {
+                        OutlinedButton(onClick = onLaunchPixel70) {
+                            Text("Pixel 70%", maxLines = 1)
                         }
                     }
                     Button(
@@ -1325,24 +1309,14 @@ private fun ConsoleBottomTelemetryDock(
                     DockMetric("BATERIA", "${telemetry.batteryLevel}%", Color.White)
                 }
 
-                Surface(
-                    onClick = { onToggleModoLeve(!modoLeveEnabled) },
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFF0E151E),
-                    modifier = Modifier
-                        .height(46.dp)
-                        .border(1.dp, Color(0xFF233549), RoundedCornerShape(16.dp))
-                        .testTag("console_modo_leve_btn")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(horizontal = 14.dp)
-                    ) {
-                        Icon(Icons.Rounded.GridView, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (modoLeveEnabled) "Modo Leve 70% · ON" else "Modo Leve 70%", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                if (onLaunchPixel70 != null) {
+
+                    OutlinedButton(onClick = onLaunchPixel70) {
+
+                        Text("Pixel 70%", maxLines = 1)
+
                     }
+
                 }
 
                 Button(

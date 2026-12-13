@@ -67,8 +67,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.PreferencesRepository
 import com.example.data.model.AudioPresetType
-import com.example.data.model.TexturaLeveConfig
-import com.example.data.model.TextureDetailLevel
 import com.example.data.model.NexoraProfileExportBundle
 import com.example.data.model.NexoraSavedProfile
 import com.example.overlay.FloatingOverlayBus
@@ -281,7 +279,6 @@ fun SavedProfilesManagerCard(
 
     suspend fun snapshotCurrentAsProfile(id: String, name: String): NexoraSavedProfile {
         val bus = FloatingOverlayBus.state.value
-        val gpuCfg = prefs.gpuOptimizationConfig.first()
         return NexoraSavedProfile(
             id = id,
             name = name.trim(),
@@ -289,62 +286,27 @@ fun SavedProfilesManagerCard(
             sensiX = bus.sensiX,
             sensiY = bus.sensiY,
             touchBoost = bus.touchBoostEnabled,
-            dragBoostEnabled = bus.dragBoostEnabled,
+            dragBoostEnabled = false,
             dragPercent = bus.dragPercent,
             dragCircleSizeDp = bus.dragCircleSizeDp,
             dragCircleOpacity = bus.dragCircleOpacity,
             touchAreaMode = bus.touchAreaMode.name,
             performanceMode = bus.performanceMode,
-            reducedGraphicsScale = bus.reducedGraphicsScale,
-            texturaCrispPixels = bus.texturaCrispPixels,
-            texturaSteppedDistance = bus.texturaSteppedDistance,
-            texturaPreserveSensiAndHud = bus.texturaPreserveSensiAndHud,
-            texturaForceGpu = bus.texturaForceGpu,
-            gpuTextureQuality = gpuCfg.textureQuality,
             audioPresetLabel = bus.audioPresetLabel
         )
     }
 
     suspend fun applySavedProfile(profile: NexoraSavedProfile) {
-        val detail = TextureDetailLevel.fromScalePct((profile.reducedGraphicsScale * 100f).roundToInt())
         val audioPreset = AudioPresetType.entries.firstOrNull { it.label == profile.audioPresetLabel }
             ?: AudioPresetType.FOOTSTEPS
 
         FloatingOverlayBus.update { cur ->
             cur.copy(
                 touchBoostEnabled = profile.touchBoost,
-                dragBoostEnabled = profile.dragBoostEnabled,
-                dragPercent = profile.dragPercent,
-                dragBoostIntensity = 1.0f + (profile.dragPercent.coerceIn(0, 100) / 100f) * 2.0f,
-                dragCircleSizeDp = profile.dragCircleSizeDp,
-                dragCircleOpacity = profile.dragCircleOpacity,
                 performanceMode = profile.performanceMode,
-                reducedGraphicsScale = profile.reducedGraphicsScale,
-                texturaCrispPixels = profile.texturaCrispPixels,
-                texturaSteppedDistance = profile.texturaSteppedDistance,
-                texturaPreserveSensiAndHud = profile.texturaPreserveSensiAndHud,
-                texturaForceGpu = profile.texturaForceGpu,
                 audioPresetLabel = audioPreset.label
             )
         }
-        prefs.setDragPanelConfig(
-            enabled = profile.dragBoostEnabled,
-            dragPercent = profile.dragPercent,
-            circleSizeDp = profile.dragCircleSizeDp,
-            circleOpacity = profile.dragCircleOpacity
-        )
-        prefs.setTexturaLeveConfig(
-            TexturaLeveConfig(
-                enabled = detail != TextureDetailLevel.ORIGINAL || profile.texturaForceGpu,
-                detailLevel = detail,
-                crispPixels = profile.texturaCrispPixels,
-                steppedDistance = profile.texturaSteppedDistance,
-                preserveSensiAndHud = profile.texturaPreserveSensiAndHud,
-                forceGpuDriver = profile.texturaForceGpu
-            )
-        )
-        val gpuCur = prefs.gpuOptimizationConfig.first()
-        prefs.setGpuOptimizationConfig(gpuCur.copy(textureQuality = profile.gpuTextureQuality, performanceMode = profile.performanceMode))
         prefs.setAudioPreset(audioPreset, audioPreset.bandLevels)
         prefs.setActiveSavedProfileId(profile.id)
     }
@@ -445,7 +407,7 @@ fun SavedProfilesManagerCard(
 
             if (savedProfiles.isEmpty()) {
                 Text(
-                    text = "Nenhum perfil criado ainda. Toque em Criar para salvar suas configurações atuais de Drag, GPU, Textura e Áudio.",
+                    text = "Nenhum perfil criado ainda. Toque em Criar para salvar suas configurações atuais de Drag e Áudio.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -497,7 +459,7 @@ fun SavedProfilesManagerCard(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "Drag ${prof.dragPercent}% • ${prof.performanceMode} • ${(prof.reducedGraphicsScale * 100f).roundToInt()}% Render",
+                                        text = "Drag ${prof.dragPercent}% • ${prof.performanceMode}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -586,7 +548,7 @@ fun SavedProfilesManagerCard(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Salva suas configurações atuais de Drag, GPU, Textura e Áudio (a Sensi X/Y permanece exclusiva do menu flutuante).",
+                        text = "Salva suas configurações atuais de Drag e Áudio (a Sensi X/Y permanece exclusiva do menu flutuante).",
                         style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedTextField(

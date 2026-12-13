@@ -86,6 +86,10 @@ struct SlotState {
     float outScrX = 0.0f;
     float outScrY = 0.0f;
 
+    float anchorY = 0.0f;
+    float anchorOutY = 0.0f;
+    float anchorGainY = 0.0f;
+
     void resetAll() {
         // Keep the last known raw position as the next trajectory baseline.
         prevRawX = rawX;
@@ -505,6 +509,22 @@ void screen_to_raw(
     outRawY = clamp_i32(minY + static_cast<int32_t>(lroundf(ny * spanY)), minY, maxY);
 }
 
+// Map each side of the contact origin independently. The initial slope
+// is gain. For amplified gestures, the physical edge maps to the virtual
+// edge, and reversing the gesture retraces the same curve.
+float adaptive_y(float y, float origin, float outOrigin, float gain, float maxY) {
+    if (gain == 1.0f && origin == outOrigin) return y;
+    const double d = double(y) - origin;
+    if (d == 0.0) return outOrigin;
+    const double edge = d < 0 ? 0.0 : maxY;
+    const double room = std::abs(edge - origin);
+    const double available = std::abs(edge - outOrigin);
+    if (room == 0 || available == 0) return outOrigin;
+    const double compression = std::max(0.0, gain * room / available - 1.0);
+    return static_cast<float>(outOrigin + d * gain /
+        (1.0 + compression * std::abs(d) / room));
+}
+
 void compute_slot_trajectory(
     SlotState& slot,
     const TouchDeviceCaps& caps,
@@ -532,6 +552,9 @@ void compute_slot_trajectory(
         slot.outScrX = clampf_val(rawScrX, 0.0f, maxScrX);
         slot.outScrY = clampf_val(rawScrY, 0.0f, maxScrY);
         screen_to_raw(slot.outScrX, slot.outScrY, caps, cfg, slot.outRawX, slot.outRawY);
+        slot.anchorY = rawScrY;
+        slot.anchorOutY = slot.outScrY;
+        slot.anchorGainY = 0.0f;
         slot.hasSentOut = true;
         return;
     }
@@ -547,9 +570,16 @@ void compute_slot_trajectory(
     float stepDy = rawScrY - prevScrY;
 
     const float oldY = slot.outScrY;
-    const float expectedY = oldY + stepDy * scaleY;
+    // Rebase on a live gain change so a stationary finger cannot jump.
+    if (slot.anchorGainY != scaleY) {
+        slot.anchorY = prevScrY;
+        slot.anchorOutY = oldY;
+        slot.anchorGainY = scaleY;
+    }
+    const float expectedY = adaptive_y(rawScrY, slot.anchorY, slot.anchorOutY,
+                                       scaleY, maxScrY);
     slot.outScrX = clampf_val(slot.outScrX + stepDx * scaleX, 0.0f, maxScrX);
-    slot.outScrY = clampf_val(expectedY, 0.5f, maxScrY);
+    slot.outScrY = clampf_val(expectedY, 0.0f, maxScrY);
 
     LOGI("ID=%d | X=%.2f | Y=%.2f | DeltaY=%.2f | "
          "Antes=%.2f | Esperado=%.2f | Saida=%.2f | "

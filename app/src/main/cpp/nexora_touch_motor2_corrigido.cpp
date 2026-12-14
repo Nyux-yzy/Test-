@@ -62,6 +62,7 @@ struct MotorConfig {
     int rotation = 0; // 0..3
 
     bool sensiEnabled = true;
+    bool infiniteY = false;
     float sensiX = 1.25f;
     float sensiY = 1.45f;
 };
@@ -86,6 +87,7 @@ struct SlotState {
     float outScrX = 0.0f;
     float outScrY = 0.0f;
 
+    float overflowY = 0.0f;
     float anchorY = 0.0f;
     float anchorOutY = 0.0f;
     float anchorGainY = 0.0f;
@@ -96,6 +98,7 @@ struct SlotState {
         prevRawY = rawY;
         outRawX = rawX;
         outRawY = rawY;
+        overflowY = 0.0f;
         active = false;
         justStarted = false;
         hasSentOut = false;
@@ -542,6 +545,7 @@ void compute_slot_trajectory(
 
     // A new geometry starts a fresh baseline. Never reinterpret the previous output
     // with a different rotation or screen size in the middle of a contact.
+    slot.overflowY = 0.0f;
     if (slot.justStarted || !slot.hasSentOut || geometryChanged) {
         slot.justStarted = false;
         slot.prevRawX = slot.rawX;
@@ -570,23 +574,23 @@ void compute_slot_trajectory(
     float stepDy = rawScrY - prevScrY;
 
     const float oldY = slot.outScrY;
-    // Rebase on a live gain change so a stationary finger cannot jump.
-    if (slot.anchorGainY != scaleY) {
-        slot.anchorY = prevScrY;
-        slot.anchorOutY = oldY;
-        slot.anchorGainY = scaleY;
+    const bool infinite = cfg.infiniteY && cfg.sensiEnabled && scaleY > 1.0f &&
+        caps.hasAbs[ABS_MT_SLOT] && caps.hasAbs[ABS_MT_TRACKING_ID];
+    float expectedY;
+    if (infinite) {
+        slot.anchorGainY = 0.0f; // Rebase if adaptive mode resumes.
+        expectedY = oldY + stepDy * scaleY;
+    } else {
+        if (slot.anchorGainY != scaleY) {
+            slot.anchorY = prevScrY;
+            slot.anchorOutY = oldY;
+            slot.anchorGainY = scaleY;
+        }
+        expectedY = adaptive_y(rawScrY, slot.anchorY, slot.anchorOutY, scaleY, maxScrY);
     }
-    const float expectedY = adaptive_y(rawScrY, slot.anchorY, slot.anchorOutY,
-                                       scaleY, maxScrY);
     slot.outScrX = clampf_val(slot.outScrX + stepDx * scaleX, 0.0f, maxScrX);
     slot.outScrY = clampf_val(expectedY, 0.0f, maxScrY);
-
-    LOGI("ID=%d | X=%.2f | Y=%.2f | DeltaY=%.2f | "
-         "Antes=%.2f | Esperado=%.2f | Saida=%.2f | "
-         "DeltaSaida=%.2f | Saturou=%d | Ganho=%.2f",
-         slot.trackingId, rawScrX, rawScrY, stepDy,
-         oldY, expectedY, slot.outScrY, slot.outScrY - oldY,
-         expectedY < 0.0f || expectedY > maxScrY, scaleY);
+    if (infinite) slot.overflowY = expectedY - slot.outScrY;
 
     screen_to_raw(slot.outScrX, slot.outScrY, caps, cfg, slot.outRawX, slot.outRawY);
     slot.prevRawX = slot.rawX;
@@ -851,6 +855,48 @@ void process_packet(
 
         outEvents.push_back(ev);
     }
+    // Finish the movement to the edge first. Separate UP, DOWN and MOVE
+    // reports prevent a center jump from becoming a reverse swipe.
+    if (packet.back().type == EV_SYN && packet.back().code == SYN_REPORT) {
+        const auto tv = packet.back().time;
+        auto send = [&](unsigned short type, unsigned short code, int value) {
+            outEvents.push_back(input_event{tv, type, code, value});
+        };
+        int contacts = 0;
+        for (int i = 0; i < kMaxSlots; ++i) contacts += slots[i].active;
+        const float height = static_cast<float>(cfgSnapshot.screenH - 1);
+        for (int i = 0; i < kMaxSlots; ++i) {
+            auto& slot = slots[i];
+            if (!slot.active || !emittedSlotXY[i] || slot.overflowY == 0.0f) continue;
+            float remaining = slot.overflowY;
+            slot.overflowY = 0.0f;
+            auto position = [&](float y) {
+                slot.outScrY = y;
+                screen_to_raw(slot.outScrX, y, caps, cfgSnapshot, slot.outRawX, slot.outRawY);
+                send(EV_ABS, ABS_MT_POSITION_X, slot.outRawX);
+                send(EV_ABS, ABS_MT_POSITION_Y, slot.outRawY);
+                send(EV_SYN, SYN_REPORT, 0);
+            };
+            // Gain is capped at 5x, so ten half-screen moves cover a full swipe.
+            for (int n = 0; n < 10 && remaining != 0.0f; ++n) {
+                if (contacts == 1) send(EV_KEY, BTN_TOUCH, 0);
+                send(EV_ABS, ABS_MT_SLOT, i);
+                send(EV_ABS, ABS_MT_TRACKING_ID, -1);
+                send(EV_SYN, SYN_REPORT, 0);
+                if (contacts == 1) send(EV_KEY, BTN_TOUCH, 1);
+                send(EV_ABS, ABS_MT_TRACKING_ID, slot.trackingId);
+                const float center = height * 0.5f;
+                position(center);
+                const float delta = clampf_val(remaining, -center, center);
+                position(center + delta);
+                remaining -= delta;
+            }
+            if (i != scanSlot) {
+                send(EV_ABS, ABS_MT_SLOT, scanSlot);
+                send(EV_SYN, SYN_REPORT, 0);
+            }
+        }
+    }
     emitSlot = curSlot;
 
     write_events_reliable(ufd, outEvents.data(), outEvents.size());
@@ -957,6 +1003,7 @@ void update_config_values(
     jint screenH,
     jint rotation,
     jboolean sensiEnabled,
+    jboolean infiniteY,
     jfloat sensiX,
     jfloat sensiY
 ) {
@@ -965,6 +1012,7 @@ void update_config_values(
     g_cfg.screenH = std::max(100, static_cast<int>(screenH));
     g_cfg.rotation = static_cast<int>(rotation) & 3;
 
+    g_cfg.infiniteY = infiniteY == JNI_TRUE;
     g_cfg.sensiEnabled = (sensiEnabled == JNI_TRUE);
     g_cfg.sensiX = clampf_val(sensiX, 0.5f, 5.0f);
     g_cfg.sensiY = clampf_val(sensiY, 0.5f, 5.0f);
@@ -1080,11 +1128,11 @@ Java_com_example_shizuku_NexoraTouchMotorBridge_nativeStartOrUpdateMotor(
     jfloat /* focusRadiusPx */,
     jint /* touchAreaMode */,
     jboolean sensiEnabled,
-    jboolean /* sensiAccel */,
+    jboolean infiniteY,
     jfloat sensiX,
     jfloat sensiY
 ) {
-    update_config_values(screenW, screenH, rotation, sensiEnabled, sensiX, sensiY);
+    update_config_values(screenW, screenH, rotation, sensiEnabled, infiniteY, sensiX, sensiY);
 
     MotorConfig cfgSnapshot;
     {

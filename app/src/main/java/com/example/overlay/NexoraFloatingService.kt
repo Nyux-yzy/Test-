@@ -532,7 +532,8 @@ class NexoraFloatingService : Service() {
                     val display = windowManager.defaultDisplay
                     display.getRealSize(size)
                     val result = ShizukuBridge.syncTouchMotor(size.x, size.y, display.rotation,
-                        true, touch.sensiX, touch.sensiY)
+                        true, touch.sensiX, touch.sensiY,
+                        getSharedPreferences("nexora_touch", 0).getBoolean("infinite_y", true))
                     motorRequested = true
                     if (!result.startsWith("ATIVO")) {
                         if (result != lastFailure) showBottomToastPill("Motor indisponível · " + result.take(60))

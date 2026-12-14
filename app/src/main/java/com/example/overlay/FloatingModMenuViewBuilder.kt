@@ -152,6 +152,9 @@ class FloatingModMenuViewBuilder(
 
     // Draft state & view refs for the rebuilt "SENSIBILIDADE" screen
     private var draftSensiEnabled: Boolean = true
+    private val yPrefs by lazy { context.getSharedPreferences("nexora_touch", Context.MODE_PRIVATE) }
+    private var draftInfiniteY = true
+    private var infiniteSwitch: NexoraVioletDiamondSwitch? = null
     private var draftSensiAccel: Boolean = true
     private var draftTouchAreaMode: TouchAreaMode = TouchAreaMode.RIGHT_SIDE
     private var draftSensiX: Float = 2.61f
@@ -907,6 +910,12 @@ class FloatingModMenuViewBuilder(
         }
         sensiAccelCardView = accelCard
         sensiAccelSwitch = accelSwitch
+        infiniteSwitch = addSensiSwitchCard(
+            badgeGlyph = "∞",
+            title = "Limite infinito",
+            subtitle = "Reinicia o toque Y acima de 1×",
+            initialChecked = draftInfiniteY
+        ) { checked -> draftInfiniteY = checked }.second
 
         // ── CENTER COLUMN: Tactical Zone Preview + 4 Pills + Readout + CANCELAR/SALVAR ──
         val centerCol = LinearLayout(context).apply {
@@ -1011,6 +1020,7 @@ class FloatingModMenuViewBuilder(
             background = roundedRect(COL_VIOLET, COL_VIOLET, radiusDp = 8, strokeDp = 0f)
             setOnClickListener {
                 performHapticIfEnabled(this)
+                yPrefs.edit().putBoolean("infinite_y", draftInfiniteY).apply()
                 onSaveSensiConfig(
                     draftSensiEnabled,
                     draftSensiAccel,
@@ -1123,6 +1133,7 @@ class FloatingModMenuViewBuilder(
                 performHapticIfEnabled(this)
                 draftTouchAreaMode = TouchAreaMode.FOCUS_CIRCLE
                 updateDraftSensiUi()
+                yPrefs.edit().putBoolean("infinite_y", draftInfiniteY).apply()
                 onSaveSensiConfig(
                     draftSensiEnabled,
                     draftSensiAccel,
@@ -1472,6 +1483,8 @@ class FloatingModMenuViewBuilder(
     private fun showSensiScreen() {
         toggleDrawer(null)
         val cur = FloatingOverlayBus.state.value
+        draftInfiniteY = yPrefs.getBoolean("infinite_y", true)
+        infiniteSwitch?.setChecked(draftInfiniteY, notify = false)
         draftSensiEnabled = cur.sensiEnabled
         draftSensiAccel = cur.sensiAcceleration
         draftTouchAreaMode = cur.touchAreaMode

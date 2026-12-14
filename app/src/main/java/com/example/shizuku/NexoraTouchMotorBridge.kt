@@ -16,7 +16,7 @@ internal object NexoraTouchMotorBridge {
         drag: Boolean, percent: Int, dx: Float, dy: Float, dr: Float,
         stable: Boolean, strength: Int, delay: Int, ax: Float, ay: Float, ar: Float,
         focus: Boolean, fx: Float, fy: Float, fr: Float, area: Int,
-        enabled: Boolean, accel: Boolean, sx: Float, sy: Float
+        enabled: Boolean, infiniteY: Boolean, sx: Float, sy: Float
     ): String
     private external fun nativeStopMotor(): String
 
@@ -29,7 +29,7 @@ internal object NexoraTouchMotorBridge {
         return nativeStopMotor()
     }
 
-    @Synchronized fun sync(w: Int, h: Int, rotation: Int, enabled: Boolean, x: Float, y: Float): String {
+    @Synchronized fun sync(w: Int, h: Int, rotation: Int, enabled: Boolean, x: Float, y: Float, infiniteY: Boolean): String {
         if (!enabled || w < 100 || h < 100 || !x.isFinite() || !y.isFinite() ||
             (x == 1f && y == 1f)) return stop()
         return try {
@@ -39,7 +39,7 @@ internal object NexoraTouchMotorBridge {
             }
             val status = nativeStartOrUpdateMotor(w, h, rotation,
                 false, 0, 0f, 0f, 0f, false, 0, 0, 0f, 0f, 0f,
-                false, 0f, 0f, 0f, 0, true, false, x, y)
+                false, 0f, 0f, 0f, 0, true, infiniteY, x, y)
             active = status.startsWith("ATIVO")
             expiry?.cancel(false)
             val ticket = ++generation

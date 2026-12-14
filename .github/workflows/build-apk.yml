@@ -50,3 +50,13 @@ jobs:
         with:
           name: nexora-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+
+      - name: Package complete source
+        run: git archive --format=zip --prefix=Nexora-1.9/ --output=Nexora-1.9-fonte.zip HEAD
+
+      - name: Upload source archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: nexora-source
+          path: Nexora-1.9-fonte.zip
+          if-no-files-found: error

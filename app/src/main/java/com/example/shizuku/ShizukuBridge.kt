@@ -386,6 +386,13 @@ object ShizukuBridge {
         res
     }
 
+    suspend fun applyResolutionAndDensity(width: Int, height: Int, dpi: Int): String = withContext(Dispatchers.IO) {
+        val service = ensureServiceBound()
+            ?: return@withContext "Conecte o Shizuku para ajustar resolução e DPI."
+        runCatching { service.applyResolutionAndDensity(width, height, dpi) }
+            .getOrElse { "Erro no Shizuku: ${it.message}" }
+    }
+
     suspend fun resetResolutionAndDensity(): String = withContext(Dispatchers.IO) {
         val service = ensureServiceBound()
         if (service == null) {

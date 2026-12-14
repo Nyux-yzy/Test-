@@ -93,6 +93,7 @@ class FloatingModMenuViewBuilder(
     private val onOpenMacroPanel: () -> Unit = {},
     private val onOpenOverlayAjustesPanel: () -> Unit = {},
     private val onOpenStableAimPanel: () -> Unit = {},
+    private val onOpenResolutionPanel: () -> Unit,
     private val onOpenHzPanel: () -> Unit = {},
     private val onToggleScreenRecord: () -> Unit = {},
     private val onCaptureScreenshot: () -> Unit = {},
@@ -562,7 +563,8 @@ class FloatingModMenuViewBuilder(
         )
         addRow(
             tile(NexoraHexIcon.SOM_JOGO, "Som do jogo", onOpenAudioPanel),
-            tile(NexoraHexIcon.TAXA_HZ, "Taxa de Hz", onOpenHzPanel)
+            tile(NexoraHexIcon.TAXA_HZ, "Taxa de Hz", onOpenHzPanel),
+            shortcutTile("▣", "Resolução e DPI", onOpenResolutionPanel)
         )
         addRow(
             tile(NexoraHexIcon.GRAVAR, "Gravar", onToggleScreenRecord),
@@ -581,6 +583,15 @@ class FloatingModMenuViewBuilder(
     }
 
     private fun settingsTile(icon: String, label: String, action: String): View =
+        shortcutTile(icon, label) {
+            val opened = runCatching {
+                context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.isSuccess
+            if (opened) onMinimize()
+            else android.widget.Toast.makeText(context, "Configuração indisponível", android.widget.Toast.LENGTH_SHORT).show()
+        }
+
+    private fun shortcutTile(icon: String, label: String, onClick: () -> Unit): View =
         TextView(context).apply {
             text = "$icon  $label"
             maxLines = 2
@@ -593,11 +604,7 @@ class FloatingModMenuViewBuilder(
             background = roundedRect(COL_CARD, COL_BORDER, radiusDp = 10, strokeDp = 1f)
             setOnClickListener {
                 performHapticIfEnabled(this)
-                val opened = runCatching {
-                    context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }.isSuccess
-                if (opened) onMinimize()
-                else android.widget.Toast.makeText(context, "Configuração indisponível", android.widget.Toast.LENGTH_SHORT).show()
+                onClick()
             }
         }
 
@@ -642,6 +649,7 @@ class FloatingModMenuViewBuilder(
         gridRow3.addView(createHexTile(NexoraHexIcon.GRAVAR, "Gravar") { onToggleScreenRecord() }, hexCellLp())
         gridRow3.addView(createHexTile(NexoraHexIcon.CAPTURA, "Captura") { onCaptureScreenshot() }, hexCellLp())
 
+        gridRow2.addView(shortcutTile("▣", "Resolução e DPI", onOpenResolutionPanel), hexCellLp())
         parent.addView(gridRow1)
         parent.addView(gridRow2)
         parent.addView(gridRow3)

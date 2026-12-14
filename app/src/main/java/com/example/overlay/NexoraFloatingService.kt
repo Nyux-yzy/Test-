@@ -1,6 +1,7 @@
 package com.example.overlay
 
 import android.animation.ValueAnimator
+import android.app.AlertDialog
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -19,6 +20,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.IBinder
 import android.provider.Settings
+import android.text.InputType
 import android.util.DisplayMetrics
 import android.view.Choreographer
 import android.view.Display
@@ -28,6 +30,8 @@ import android.view.Surface
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.widget.EditText
+import android.widget.LinearLayout
 import androidx.core.app.NotificationCompat
 import androidx.core.content.res.ResourcesCompat
 import com.example.MainActivity
@@ -554,11 +558,107 @@ class NexoraFloatingService : Service() {
         }
     }
 
+    private var resolutionDialog: AlertDialog? = null
+    private var resolutionJob: Job? = null
+
+    @Suppress("DEPRECATION")
+    private fun openResolutionPanel() {
+        if (!isGameSessionActive()) {
+            showBottomToastPill("Abra um jogo pelo Game Space para ajustar a resolução")
+            return
+        }
+        if (!ShizukuBridge.status.value.isReady) {
+            showBottomToastPill("Conecte o Shizuku para ajustar resolução e DPI")
+            return
+        }
+        if (resolutionDialog != null || resolutionJob?.isActive == true) return
+        val display = windowManager.defaultDisplay
+        val metrics = DisplayMetrics()
+        display.getRealMetrics(metrics)
+        val swap = display.rotation == Surface.ROTATION_90 || display.rotation == Surface.ROTATION_270
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val inset = (20 * resources.displayMetrics.density).roundToInt()
+            setPadding(inset, 0, inset, 0)
+        }
+        fun input(label: String, current: Int) = EditText(this).apply {
+            hint = label
+            contentDescription = label
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(current.toString())
+            panel.addView(this)
+        }
+        val width = input("Largura natural (px)", if (swap) metrics.heightPixels else metrics.widthPixels)
+        val height = input("Altura natural (px)", if (swap) metrics.widthPixels else metrics.heightPixels)
+        val dpi = input("DPI", metrics.densityDpi)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Resolução e DPI")
+            .setView(panel)
+            .setNegativeButton("Fechar", null)
+            .setNeutralButton("Restaurar", null)
+            .setPositiveButton("Aplicar", null)
+            .create()
+        val window = dialog.window ?: return
+        window.setType(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else WindowManager.LayoutParams.TYPE_PHONE
+        )
+        dialog.setOnDismissListener { resolutionDialog = null }
+        if (runCatching { dialog.show() }.isFailure) {
+            showBottomToastPill("Não foi possível abrir Resolução e DPI")
+            return
+        }
+        resolutionDialog = dialog
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val w = width.text.toString().toIntOrNull()
+            val h = height.text.toString().toIntOrNull()
+            val density = dpi.text.toString().toIntOrNull()
+            when {
+                w == null || w !in 480..4000 -> width.error = "Use de 480 a 4000 px"
+                h == null || h !in 480..4000 -> height.error = "Use de 480 a 4000 px"
+                density == null || density !in 160..800 -> dpi.error = "Use de 160 a 800 DPI"
+                else -> {
+                    dialog.dismiss()
+                    runResolutionChange {
+                        val result = ShizukuBridge.applyResolutionAndDensity(w, h, density)
+                        if (result == "OK" || result.startsWith("RESTAURAR:")) {
+                            preferencesRepository.setResolutionOverridden(true)
+                        }
+                        if (result == "OK") "Resolução e DPI aplicados" else result.removePrefix("RESTAURAR: ")
+                    }
+                }
+            }
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            dialog.dismiss()
+            runResolutionChange {
+                if (preferencesRepository.isResolutionOverridden.first()) restoreSessionResolution()
+                else "Nenhum ajuste de resolução nesta sessão"
+            }
+        }
+    }
+
+    private fun runResolutionChange(change: suspend () -> String) {
+        if (!isGameSessionActive() || resolutionJob?.isActive == true) return
+        resolutionJob = serviceScope.launch {
+            val result = withContext(NonCancellable) { change() }
+            if (isGameSessionActive()) showBottomToastPill(result)
+        }
+    }
+
+    private suspend fun restoreSessionResolution(): String {
+        val result = ShizukuBridge.resetResolutionAndDensity()
+        if (result == "Resolução e DPI restaurados") preferencesRepository.setResolutionOverridden(false)
+        return result
+    }
+
     private fun exitSessionAndStopService() = finishGameSession(keepFloating = false)
 
     private fun finishGameSession(keepFloating: Boolean) {
         if (isShuttingDown) return
         isShuttingDown = !keepFloating
+        resolutionDialog?.dismiss()
+        val pendingResolution = resolutionJob
         dragCirclePersistJob?.cancel()
         focusCirclePersistJob?.cancel()
         stableCirclePersistJob?.cancel()
@@ -605,6 +705,7 @@ class NexoraFloatingService : Service() {
         sessionCleanupJob = cleanupScope.launch(NonCancellable) {
             previousCleanup?.join()
             setup?.join()
+            pendingResolution?.join()
             if (wasRecording) {
                 runCatching { ShizukuBridge.stopScreenRecording() }
                 recPath?.let { scanMediaFile(it) }
@@ -613,7 +714,7 @@ class NexoraFloatingService : Service() {
                 runCatching { ShizukuBridge.resetSensitivity() }
                 val resOverridden = runCatching { preferencesRepository.isResolutionOverridden.first() }.getOrDefault(false)
                 if (resOverridden) {
-                    runCatching { ShizukuBridge.resetResolutionAndDensity() }
+                    runCatching { restoreSessionResolution() }
                 }
                 if (hadHzOverride) {
                     runCatching { ShizukuBridge.resetRefreshRate() }
@@ -624,7 +725,6 @@ class NexoraFloatingService : Service() {
                     runCatching { ShizukuBridge.setBatterySaverMode(false) }
                 }
             }
-            runCatching { preferencesRepository.setResolutionOverridden(false) }
             runCatching { SessionTouchProfiles.restore(applicationContext) }
                 .onFailure { android.util.Log.w("NexoraFloating", "Restauração do perfil pendente", it) }
         }
@@ -983,6 +1083,7 @@ class NexoraFloatingService : Service() {
             onOpenStableAimPanel = {
                 FloatingOverlayBus.update { it.copy(isMenuExpanded = false, isStableAimPanelOpen = true) }
             },
+            onOpenResolutionPanel = ::openResolutionPanel,
             onOpenHzPanel = {
                 val curHz = FloatingOverlayBus.state.value.sessionHzOverride.takeIf { it > 0 }
                 FloatingOverlayBus.update { it.copy(isMenuExpanded = false, isHzPanelOpen = true) }

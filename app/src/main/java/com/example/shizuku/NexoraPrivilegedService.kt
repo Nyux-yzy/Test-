@@ -396,10 +396,51 @@ class NexoraPrivilegedService : INexoraPrivilegedService.Stub() {
         return pointerSpeed to outSpeed
     }
 
+    private data class DisplayOverrides(val size: String, val density: String)
+    private var originalDisplayOverrides: DisplayOverrides? = null
+
+    private fun readDisplayOverrides(): DisplayOverrides {
+        val size = runPixelCommand("wm", "size")
+        val density = runPixelCommand("wm", "density")
+        check(Regex("Physical size: \\d+x\\d+").containsMatchIn(size)) { "Resolução atual indisponível." }
+        check(Regex("Physical density: \\d+").containsMatchIn(density)) { "DPI atual indisponível." }
+        return DisplayOverrides(
+            Regex("Override size: (\\d+x\\d+)").find(size)?.groupValues?.get(1) ?: "reset",
+            Regex("Override density: (\\d+)").find(density)?.groupValues?.get(1) ?: "reset"
+        )
+    }
+
+    @Synchronized
+    override fun applyResolutionAndDensity(widthPx: Int, heightPx: Int, densityDpi: Int): String {
+        if (widthPx !in 480..4000 || heightPx !in 480..4000 || densityDpi !in 160..800) {
+            return "Resolução ou DPI fora dos limites."
+        }
+        val previous = runCatching { readDisplayOverrides() }
+            .getOrElse { return it.message ?: "Não foi possível ler a configuração atual." }
+        if (originalDisplayOverrides == null) originalDisplayOverrides = previous
+        return try {
+            runPixelCommand("wm", "size", "${widthPx}x$heightPx")
+            runPixelCommand("wm", "density", densityDpi.toString())
+            "OK"
+        } catch (error: Exception) {
+            val sizeRestored = runCatching { runPixelCommand("wm", "size", previous.size) }.isSuccess
+            val densityRestored = runCatching { runPixelCommand("wm", "density", previous.density) }.isSuccess
+            if (sizeRestored && densityRestored) {
+                error.message ?: "Não foi possível aplicar a resolução."
+            } else {
+                "RESTAURAR: A aplicação falhou. Use Restaurar para tentar recuperar a configuração."
+            }
+        }
+    }
+
+    @Synchronized
     override fun resetResolutionAndDensity(): String {
-        val sizeRes = execCommand(listOf("wm", "size", "reset"))
-        val densityRes = execCommand(listOf("wm", "density", "reset"))
-        return "Resolução e DPI restaurados ao nativo ($sizeRes / $densityRes)"
+        val previous = originalDisplayOverrides ?: DisplayOverrides("reset", "reset")
+        val size = runCatching { runPixelCommand("wm", "size", previous.size) }
+        val density = runCatching { runPixelCommand("wm", "density", previous.density) }
+        if (size.isFailure || density.isFailure) return "Erro ao restaurar resolução ou DPI."
+        originalDisplayOverrides = null
+        return "Resolução e DPI restaurados"
     }
 
     override fun injectTap(x: Float, y: Float): String {

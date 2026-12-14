@@ -29,4 +29,5 @@ interface INexoraPrivilegedService {
     String syncTouchMotor(int width, int height, int rotation, boolean enabled, float sx, float sy) = 42;
     String beginGraphics(String pkg, int detail, boolean sharp, boolean steps, int scale) = 43;
     String endGraphics(String pkg) = 44;
+    String applyResolutionAndDensity(int widthPx, int heightPx, int densityDpi) = 45;
 }

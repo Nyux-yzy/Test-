@@ -26,7 +26,7 @@ interface INexoraPrivilegedService {
     String readSessionTouchSetting(String key) = 40;
     void writeSessionTouchSetting(String key, String value) = 41;
     String applyPixel70(String packageName) = 39;
-    String syncTouchMotor(int width, int height, int rotation, boolean enabled, float sx, float sy) = 42;
+    String syncTouchMotor(int width, int height, int rotation, boolean enabled, float sx, float sy, boolean infiniteY) = 42;
     String beginGraphics(String pkg, int detail, boolean sharp, boolean steps, int scale) = 43;
     String endGraphics(String pkg) = 44;
     String applyResolutionAndDensity(int widthPx, int heightPx, int densityDpi) = 45;

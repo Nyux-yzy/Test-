@@ -469,10 +469,10 @@ object ShizukuBridge {
         runCatching { service.setBatterySaverMode(enabled) }.getOrElse { "Erro: ${it.message}" }
     }
 
-    suspend fun syncTouchMotor(w: Int, h: Int, rotation: Int, enabled: Boolean, x: Float, y: Float): String =
+    suspend fun syncTouchMotor(w: Int, h: Int, rotation: Int, enabled: Boolean, x: Float, y: Float, infiniteY: Boolean = false): String =
         withContext(Dispatchers.IO) {
             val binder = privilegedService ?: return@withContext "Shizuku desconectado"
-            runCatching { binder.syncTouchMotor(w, h, rotation, enabled, x, y) }
+            runCatching { binder.syncTouchMotor(w, h, rotation, enabled, x, y, infiniteY) }
                 .getOrElse { "Falha: " + it.message }
         }
 
